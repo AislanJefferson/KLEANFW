@@ -1337,7 +1337,7 @@ void UI_MAIN_TimeSlice500ms(void)
         return;
 #endif
 
-        if(FUNCTION_IsRx()) {
+        if(FUNCTION_IsRx() && !gScanPriorityHop) {
             DisplayRSSIBar(true);
         }
 #ifdef ENABLE_FEAT_F4HWN // Blink Green Led for white...
@@ -1516,6 +1516,13 @@ static void UI_PrintScanRangeCss(char *String, uint8_t LabelX, uint8_t ValueX, u
 void UI_DisplayMain(void)
 {
     char               String[22];
+
+    /* ScPri: while the scanner only peeks at PriCh1/PriCh2 the LCD keeps the
+     * last list channel, as with ScPri off.  Skipping this redraw is safe:
+     * the next list channel, Found() (APP_StartListening) and every scan
+     * stop request a new one. */
+    if (gScanPriorityHop)
+        return;
 
     center_line = CENTER_LINE_NONE;
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH

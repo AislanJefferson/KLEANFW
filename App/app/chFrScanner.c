@@ -19,9 +19,7 @@
 #include "ui/main.h"
 //#include "debugging.h"
 
-int8_t            gScanStateDir;
-bool              gScanKeepResult;
-bool              gScanPauseMode;
+ScanState_t       gScanState;
 
 #ifdef ENABLE_SCAN_RANGES
 uint32_t          gScanRangeStart;
@@ -312,6 +310,9 @@ static void ScanRssiSparklineReset(void)
 
 static void ScanRssiSparklinePush(uint16_t rssi)
 {
+    if (gScanPriorityHop)
+        return;
+
     scanRssiSparkline[scanRssiSparklineWrite] = rssi;
     scanRssiSparklineWrite++;
     if (scanRssiSparklineWrite >= CHFRSCANNER_RSSI_SPARKLINE_WIDTH)
@@ -791,6 +792,8 @@ void CHFRSCANNER_Start(const bool storeBackupSettings, const int8_t scan_directi
     ScanFastResetState();
 #endif
 
+    gScanPriorityHop = false;
+
     if (IS_MR_CHANNEL(gNextMrChannel))
     {
         bool scanListChanged = false;
@@ -925,6 +928,9 @@ void CHFRSCANNER_Found(void)
     ScanFastResetState();
 #endif
 
+    // A real reception on PriCh1/PriCh2: the radio stays there, show it.
+    gScanPriorityHop = false;
+
     if (gEeprom.SCAN_RESUME_MODE > 80) {
         if (!gScanPauseMode) {
             gScanPauseDelayIn_10ms = scan_pause_delay_in_5_10ms * (gEeprom.SCAN_RESUME_MODE - 80) * 5;
@@ -996,7 +1002,8 @@ void CHFRSCANNER_Stop(void)
         initialCROSS_BAND_RX_TX = CROSS_BAND_OFF;
     }
     
-    gScanStateDir = SCAN_OFF;
+    gScanStateDir    = SCAN_OFF;
+    gScanPriorityHop = false;
 #ifdef ENABLE_FEAT_F4HWN_SCAN_RSSI
     ScanRssiSparklineReset();
 #endif
@@ -1174,7 +1181,9 @@ static void NextMemChannel(void)
         }
     }
 
-    if (!enabled || chan == 0xFFFF)
+    gScanPriorityHop = enabled && chan != 0xFFFF;
+
+    if (!gScanPriorityHop)
     {
         const uint16_t searchStart = gNextMrChannel;
         chan = RADIO_FindNextChannel(gNextMrChannel + gScanStateDir, gScanStateDir, true, gEeprom.SCAN_LIST_DEFAULT);
