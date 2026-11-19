@@ -3,6 +3,24 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+Image 120,788 / 120,832 bytes (44 bytes free); RAM 15,640 / 16,384 bytes
+at link time. Checked by code review and builds only, not radio-tested yet.
+
+### Changed
+
+- Scan with the scan priority on (`ScPri`, `+`): the screen no longer
+  flashes PriCh1/PriCh2 between the list channels. The scanner still checks
+  them as before, but the main screen keeps the list channel, the RSSI
+  sparkline gets only list-channel samples and the RSSI bar stays quiet
+  while it only checks them. A priority channel shows up when the radio
+  receives a signal on it. The `+` in the status bar stays.
+- The scan state (`gScanStateDir`, `gScanKeepResult`, `gScanPauseMode` and
+  the new priority-hop flag) is one struct, so a function that touches
+  several of them loads a single base address: -88 bytes, which pays for
+  the change above.
+
 ## KLEANFW 0.2.1 — 2026-11-19
 
 HOP sets up its receiver by itself: MsgRx ON and VOX OFF while HOP is
