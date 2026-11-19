@@ -27,6 +27,13 @@ extern ScanState_t       gScanState;
 #define gScanPauseMode   gScanState.PauseMode
 #define gScanPriorityHop gScanState.PriorityHop
 
+/* A ScPri hop is hidden only while a scan runs, so a flag left set by a
+ * future path that ends the scan cannot freeze the screen. */
+static inline bool CHFRSCANNER_HidingPriorityHop(void)
+{
+    return gScanPriorityHop && gScanStateDir != 0;  // 0 = SCAN_OFF (misc.h)
+}
+
 #ifdef ENABLE_SCAN_RANGES
 extern uint32_t          gScanRangeStart;
 extern uint32_t          gScanRangeStop;

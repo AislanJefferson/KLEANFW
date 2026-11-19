@@ -1337,7 +1337,7 @@ void UI_MAIN_TimeSlice500ms(void)
         return;
 #endif
 
-        if(FUNCTION_IsRx() && !gScanPriorityHop) {
+        if(FUNCTION_IsRx() && !CHFRSCANNER_HidingPriorityHop()) {
             DisplayRSSIBar(true);
         }
 #ifdef ENABLE_FEAT_F4HWN // Blink Green Led for white...
@@ -1521,7 +1521,7 @@ void UI_DisplayMain(void)
      * last list channel, as with ScPri off.  Skipping this redraw is safe:
      * the next list channel, Found() (APP_StartListening) and every scan
      * stop request a new one. */
-    if (gScanPriorityHop)
+    if (CHFRSCANNER_HidingPriorityHop())
         return;
 
     center_line = CENTER_LINE_NONE;
