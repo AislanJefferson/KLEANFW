@@ -440,6 +440,10 @@ void SetState(State state)
 {
     previousState = currentState;
     currentState = state;
+    // The key that changed the screen acts once: held, it does not repeat on
+    // the new one (EXIT held in STILL closed the Spectrum, a held last digit
+    // or 5 typed again). 17 stays until the key is released.
+    kbd.counter = 17;
     redrawScreen = true;
     redrawStatus = true;
 }
@@ -2748,7 +2752,7 @@ static bool HandleUserInput()
     {
         if (kbd.counter < 16)
             kbd.counter++;
-        else
+        else if (kbd.counter == 16)
             kbd.counter -= 3;
         SYSTEM_DelayMs(20);
     }

@@ -5,7 +5,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
-Image 120,016 / 120,832 bytes (816 bytes free); RAM 15,616 / 16,384 bytes
+Image 120,028 / 120,832 bytes (804 bytes free); RAM 15,616 / 16,384 bytes
 at link time. The fixed Full Watch arrows are radio-tested; the other
 changes are not radio-tested yet. Each item gives its own size change.
 
@@ -53,6 +53,14 @@ changes are not radio-tested yet. Each item gives its own size change.
   showed the digits of the previous entry (or of a frequency typed on the
   main screen) until the first new digit was pressed. +8 B; RAM unchanged.
   Not radio-tested.
+- Spectrum: a key that changes the screen now acts once even when held. The
+  repeat of the held key used to act again on the new screen: EXIT held in
+  the listening screen (or to cancel the key 5 editor) also closed the
+  Spectrum, MENU held to apply a typed frequency reset the Spectrum to its
+  defaults, the last digit held acted as a Spectrum key (5 reopened the
+  editor) and 5 held typed a 5 in the editor. The key works again once
+  released. Repeats on the same screen (UP/DOWN, digits in the editor) are
+  unchanged. +12 B; RAM unchanged. Not radio-tested.
 
 ## KLEANFW 0.2.3 — 2026-11-26
 
