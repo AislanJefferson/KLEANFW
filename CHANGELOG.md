@@ -21,6 +21,12 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   inverted section. Image +104 B in total (+28 B of it for the center
   line); RAM unchanged. Not radio-tested (the first version, without the
   center line, was checked on the radio).
+- Main screen TX: the transmitting VFO shows its modulation (FM/AM/USB) on
+  the attribute line, as in RX, instead of the small TX power bars (with
+  SetGUI CLASSIC at LOW1 a single bar looked like a "."). The TX power is
+  still shown as text (`L1`..`H` / `LOW1`..`HIGH`), and the USER power
+  arrow is no longer hidden in TINY while transmitting. -36 B; RAM
+  unchanged. Not radio-tested.
 - Triple/Quad Watch: the `>>>>` arrows on the center line no longer scroll.
   They are drawn fixed, which removes the partial LCD redraw (and K5Viewer
   update) on every Full Watch step, for less CPU and SPI work and lower

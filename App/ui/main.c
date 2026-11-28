@@ -765,6 +765,7 @@ static void InvertLine(uint8_t *p)
         p[x] = ~p[x];
 }
 
+#ifndef ENABLE_RSSI_BAR
 static void DrawSmallPowerBars(uint8_t *p, unsigned int level)
 {
     if(level>6)
@@ -779,6 +780,8 @@ static void DrawSmallPowerBars(uint8_t *p, unsigned int level)
         memset(p + 2 + i*3, bar, 2);
     }
 }
+#endif
+
 #if defined ENABLE_AUDIO_BAR || defined ENABLE_RSSI_BAR
 
 static void DrawLevelBar(uint8_t xpos, uint8_t line, uint8_t level, uint8_t bars)
@@ -1536,7 +1539,6 @@ void UI_DisplayMain(void)
         }
         const bool         isMainVFO  = (vfo_num == gEeprom.TX_VFO);
         uint8_t           *p_line0    = gFrameBuffer[line + 0];
-        uint8_t           *p_line1    = gFrameBuffer[line + 1];
         enum Vfo_txtr_mode mode       = VFO_MODE_NONE;      
 #else
         const unsigned int line0 = 0;  // text screen line
@@ -1544,7 +1546,6 @@ void UI_DisplayMain(void)
         const unsigned int line       = (vfo_num == 0) ? line0 : line1;
         const bool         isMainVFO  = (vfo_num == gEeprom.TX_VFO);
         uint8_t           *p_line0    = gFrameBuffer[line + 0];
-        uint8_t           *p_line1    = gFrameBuffer[line + 1];
         enum Vfo_txtr_mode mode       = VFO_MODE_NONE;
 #endif
 
@@ -2093,53 +2094,12 @@ void UI_DisplayMain(void)
 
         // ----------------------------------------
 
-        {   // show the TX/RX level
-            int8_t Level = -1;
-
-            if (mode == VFO_MODE_TX)
-            {   // TX power level
-                /*
-                switch (gRxVfo->OUTPUT_POWER)
-                {
-                    case OUTPUT_POWER_LOW1:     Level = 2; break;
-                    case OUTPUT_POWER_LOW2:     Level = 2; break;
-                    case OUTPUT_POWER_LOW3:     Level = 2; break;
-                    case OUTPUT_POWER_LOW4:     Level = 2; break;
-                    case OUTPUT_POWER_LOW5:     Level = 2; break;
-                    case OUTPUT_POWER_MID:      Level = 4; break;
-                    case OUTPUT_POWER_HIGH:     Level = 6; break;
-                }
-
-                if (gRxVfo->OUTPUT_POWER == OUTPUT_POWER_MID) {
-                    Level = 4;
-                } else if (gRxVfo->OUTPUT_POWER == OUTPUT_POWER_HIGH) {
-                    Level = 6;
-                } else {
-                    Level = 2;
-                }
-                */
-
-                // The VFO drawn here (the one transmitting), not gRxVfo: in
-                // CROSS BAND with Dual Watch off gRxVfo is the other VFO.
-                uint8_t currentPower = displayVfo->OUTPUT_POWER;
-
-                if(currentPower == OUTPUT_POWER_USER)
-                    Level = gSetting_set_pwr;
-                else
-                    Level = currentPower - 1;
-            }
-            else 
-            if (mode == VFO_MODE_RX)
-            {   // RX signal level
-                #ifndef ENABLE_RSSI_BAR
-                    // bar graph
-                    if (gVFO_RSSI_bar_level[vfo_num] > 0)
-                        Level = gVFO_RSSI_bar_level[vfo_num];
-                #endif
-            }
-            if(Level >= 0)
-                DrawSmallPowerBars(p_line1 + LCD_WIDTH, Level);
-        }
+#ifndef ENABLE_RSSI_BAR
+        // RX signal level bar graph. No TX power bars: the transmitting VFO
+        // shows its modulation there, as in RX (the power is shown as text).
+        if (mode == VFO_MODE_RX && gVFO_RSSI_bar_level[vfo_num] > 0)
+            DrawSmallPowerBars(gFrameBuffer[line + 2], gVFO_RSSI_bar_level[vfo_num]);
+#endif
 
         // ----------------------------------------
 
@@ -2171,8 +2131,7 @@ void UI_DisplayMain(void)
                 if (code_type < ARRAY_SIZE(code_list))
                     s = code_list[code_type];
 #ifdef ENABLE_FEAT_F4HWN
-                if(gCurrentFunction != FUNCTION_TRANSMIT || activeTxVFO != vfo_num)
-                    t = gModulationStr[mod];
+                t = gModulationStr[mod];
 #endif
                 break;
             }
@@ -2274,11 +2233,6 @@ void UI_DisplayMain(void)
                 //sprintf(String, "%s", pwr_long[currentPower]);
                 //GUI_DisplaySmallest(String, 24, line == 0 ? 17 : 49, false, true);
                 GUI_DisplaySmallest(pwr_long[currentPower], 24, line == 0 ? 17 : 49, false, true);
-
-                // The arrow (x=19..21) would cover the 7th TX power bar
-                // (x=20..21), so it is left out on the VFO that is transmitting.
-                if (mode == VFO_MODE_TX)
-                    userPower = false;
             }
 
             if(userPower == true)
