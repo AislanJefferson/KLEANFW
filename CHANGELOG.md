@@ -3,6 +3,17 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Changed
+
+- Spectrum (F+5) in VFO: a frequency typed with key 5 now lands at the center
+  of the graph with every scan step. From 2.5 kHz up it used to land at the
+  left edge. Near the band limits the window still stops at the band edge.
+  Entering Spectrum from the VFO uses the same helper (same behavior). Image
+  120,404 / 120,832 bytes (-4 B, 428 bytes free); RAM 15,648 bytes. Not
+  radio-tested.
+
 ## KLEANFW 0.2.3 — 2026-11-26
 
 Adds the COMPANDER RX side-key action and three sonde apps, opens QR Map with

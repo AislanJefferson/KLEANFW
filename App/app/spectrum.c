@@ -693,6 +693,15 @@ static void ClampVfoScanWindow()
     }
 }
 
+// Put f at the center of the VFO sweep window (currentFreq is the center
+// below 2.5 kHz and the start from 2.5 kHz), then keep it inside the band.
+static void CenterVfoScanWindowOn(uint32_t f)
+{
+    const uint32_t half = GetBW() >> 1;
+    currentFreq = IsCenterMode() ? f : (f > half ? f - half : F_MIN);
+    ClampVfoScanWindow();
+}
+
 static uint16_t SpectrumChannelAt(uint16_t ordinal)
 {
     uint16_t channel = MR_CHANNEL_FIRST;
@@ -2551,8 +2560,7 @@ static void OnKeyDownFreqInput(KEY_Code_t key)
         SetState(previousState);
         if (currentState == SPECTRUM)
         {
-            currentFreq = tempFreq;
-            ClampVfoScanWindow();
+            CenterVfoScanWindowOn(tempFreq);
             ResetBlacklist();
             RelaunchScan();
         }
@@ -3385,12 +3393,7 @@ void APP_RunSpectrum()
     else
     {
         initialFreq = gTxVfo->pRX->Frequency;
-        const uint32_t halfSpan = (GetStepsCount() / 2u) * GetScanStep();
-        if (IsCenterMode())
-            currentFreq = initialFreq;
-        else
-            currentFreq = initialFreq > halfSpan ? initialFreq - halfSpan : F_MIN;
-        ClampVfoScanWindow();
+        CenterVfoScanWindowOn(initialFreq);
         #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
             gEeprom.CURRENT_STATE = 4;
         #endif
