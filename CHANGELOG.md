@@ -19,6 +19,15 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   radio test. +284 B; RAM unchanged. Radio-tested (the 1 GHz width in
   NAME+FREQ was fixed after the test).
 
+### Changed
+
+- Spectrum key 5 (VFO, graph and listening screen): the frequency is typed
+  in the frequency field at the top center of the same screen (`---.---`,
+  `----.---` from 1 GHz up) instead of a separate screen with big digits.
+  The graph (or the S-meter) stays behind it, frozen while typing. The keys
+  and rules of the editor are unchanged. +32 B; RAM unchanged. Not
+  radio-tested.
+
 ## KLEANFW 0.2.4 — 2026-11-28
 
 Firmware only: the Spectrum key 5 frequency editor works like the main VFO

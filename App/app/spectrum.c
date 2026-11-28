@@ -2091,10 +2091,25 @@ static int FormatFrequency(uint32_t freq, char *buffer) {
     return sprintf(buffer, "%u.%05u", freq / 100000, freq % 100000);
 }
 
+// The key 5 editor draws the screen it was opened from (SPECTRUM or STILL)
+// with the typed digits in the top-center frequency field.
+static State ShownState(void)
+{
+    return currentState == FREQ_INPUT ? previousState : currentState;
+}
+
 static void DrawF(uint32_t f)
 {
     f = NormalizeScanFrequency(f);
-    FormatFrequency(f, String);
+    if (currentState == FREQ_INPUT)
+    {
+        // Same MHz.kHz entry as the main VFO screen: ---.--- / ----.---
+        const bool giga = FreqInputDigits() == 7;
+        const char *ascii = INPUTBOX_GetAscii();
+        sprintf(String, "%.*s.%.3s", 3 + giga, ascii, ascii + 3 + giga);
+    }
+    else
+        FormatFrequency(f, String);
     UI_PrintStringSmallNormal(String, 43, 43, 0);
 
     const bool peakRf = ShowPeakChannelRf();
@@ -2115,7 +2130,7 @@ static void DrawF(uint32_t f)
 static void DrawNums()
 {
 
-    if (currentState == SPECTRUM)
+    if (ShownState() == SPECTRUM)
     {
         if (spectrumChannelMode)
         {
@@ -2579,19 +2594,6 @@ static void OnKeyDownStill(KEY_Code_t key) {
     }
 }
 
-static void RenderFreqInput()
-{
-    const bool giga = FreqInputDigits() == 7;
-    const char *ascii = INPUTBOX_GetAscii();
-    sprintf(String, "%.*s.%.3s", 3 + giga, ascii, ascii + 3 + giga);
-#ifdef ENABLE_BIG_FREQ
-    // 13 px per digit + 3 px for the point: centered on the 128 px screen.
-    UI_DisplayFrequency(String, giga ? 17 : 23, 3, false);
-#else
-    UI_PrintString(String, 2, 127, 3, 8);
-#endif
-}
-
 static void RenderStatus()
 {
     UI_StatusClear();
@@ -2714,18 +2716,12 @@ static void Render()
 {
     UI_DisplayClear();
 
-    switch (currentState)
-    {
-    case SPECTRUM:
-        RenderSpectrum();
-        break;
-    case FREQ_INPUT:
-        RenderFreqInput();
-        break;
-    case STILL:
+    // The key 5 editor keeps the graph (or the listening screen) behind it,
+    // frozen while typing: Tick() neither sweeps nor measures in FREQ_INPUT.
+    if (ShownState() == STILL)
         RenderStill();
-        break;
-    }
+    else
+        RenderSpectrum();
 
     // Display blit is done incrementally (one page per tick) — see Tick().
 }
