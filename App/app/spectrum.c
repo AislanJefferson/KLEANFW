@@ -33,6 +33,7 @@
 #include "bitmaps.h"
 #include "frequencies.h"
 #include "ui/helper.h"
+#include "ui/inputbox.h"
 #include "ui/main.h"
 
 #ifdef ENABLE_FEAT_F4HWN_SCREENSHOT
@@ -138,7 +139,7 @@ SpectrumSettings settings = {.stepsCount = STEPS_64,
                              .dbMax = -50};
 
 uint32_t fMeasure = 0;
-uint32_t currentFreq, tempFreq;
+uint32_t currentFreq;
 // Peak hold: tracks the highest Y per column with timed decay
 #define PEAK_HOLD_DELAY  15           // Sweeps before decay starts
 #define PEAK_HOLD_INIT   0xFF         // "no peak" sentinel (same as SPECTRUM_TOPY_SKIP)
@@ -232,10 +233,6 @@ static uint16_t rssiSmoothed = 0;
 static uint8_t manualDbMaxTimer = 0;
 #define MANUAL_DBMAX_SWEEPS 2
 uint8_t vfo;
-uint8_t freqInputIndex = 0;
-uint8_t freqInputDotIndex = 0;
-KEY_Code_t freqInputArr[10];
-char freqInputString[11];
 
 uint8_t menuState = 0;
 uint16_t listenT = 0;
@@ -691,6 +688,15 @@ static void ClampVfoScanWindow()
         else if (currentFreq > maxStart)
             currentFreq = maxStart;
     }
+}
+
+// Put f at the center of the VFO sweep window (currentFreq is the center
+// below 2.5 kHz and the start from 2.5 kHz), then keep it inside the band.
+static void CenterVfoScanWindowOn(uint32_t f)
+{
+    const uint32_t half = GetBW() >> 1;
+    currentFreq = IsCenterMode() ? f : (f > half ? f - half : F_MIN);
+    ClampVfoScanWindow();
 }
 
 static uint16_t SpectrumChannelAt(uint16_t ordinal)
@@ -1636,15 +1642,6 @@ static void ToggleStepsCount()
     redrawScreen = true;
 }
 
-static void ResetFreqInput()
-{
-    tempFreq = 0;
-    for (int i = 0; i < 10; ++i)
-    {
-        freqInputString[i] = '-';
-    }
-}
-
 static void FreqInput()
 {
     // Tick() does not watch the carrier while typing: close the audio, and
@@ -1654,73 +1651,15 @@ static void FreqInput()
     ToggleRX(false);
     ResetPeak();
     newScanStart = true;
-    freqInputIndex = 0;
-    freqInputDotIndex = 0;
-    ResetFreqInput();
+    gInputBoxIndex = 0;
     SetState(FREQ_INPUT);
 }
 
-static void UpdateFreqInput(KEY_Code_t key)
+// Same entry as the main VFO screen: MHz.kHz with a fixed point, one more
+// MHz digit from 1 GHz up.
+static uint8_t FreqInputDigits(void)
 {
-    if (key != KEY_EXIT && freqInputIndex >= 10)
-    {
-        return;
-    }
-    if (key == KEY_STAR)
-    {
-        if (freqInputIndex == 0 || freqInputDotIndex)
-        {
-            return;
-        }
-        freqInputDotIndex = freqInputIndex;
-    }
-    if (key == KEY_EXIT)
-    {
-        freqInputIndex--;
-        if (freqInputDotIndex == freqInputIndex)
-            freqInputDotIndex = 0;
-    }
-    else
-    {
-        freqInputArr[freqInputIndex++] = key;
-    }
-
-    ResetFreqInput();
-
-    uint8_t dotIndex =
-        freqInputDotIndex == 0 ? freqInputIndex : freqInputDotIndex;
-
-    KEY_Code_t digitKey;
-    for (int i = 0; i < 10; ++i)
-    {
-        if (i < freqInputIndex)
-        {
-            digitKey = freqInputArr[i];
-            freqInputString[i] = digitKey <= KEY_9 ? '0' + digitKey - KEY_0 : '.';
-        }
-        else
-        {
-            freqInputString[i] = '-';
-        }
-    }
-
-    uint32_t base = 100000; // 1MHz in BK units
-    for (int i = dotIndex - 1; i >= 0; --i)
-    {
-        tempFreq += (freqInputArr[i] - KEY_0) * base;
-        base *= 10;
-    }
-
-    base = 10000; // 0.1MHz in BK units
-    if (dotIndex < freqInputIndex)
-    {
-        for (int i = dotIndex + 1; i < freqInputIndex; ++i)
-        {
-            tempFreq += (freqInputArr[i] - KEY_0) * base;
-            base /= 10;
-        }
-    }
-    redrawScreen = true;
+    return currentFreq >= _1GHz_in_KHz ? 7 : 6;
 }
 
 static void Blacklist()
@@ -2529,44 +2468,60 @@ static void OnKeyDown(uint8_t key) {
     }
 }
 
+// Missing digits are zeros (145 = 145.000 MHz), as on the main VFO screen.
+static void ApplyFreqInput(void)
+{
+    uint32_t f = 0;
+    for (uint8_t i = 0; i < FreqInputDigits(); i++)
+        f = f * 10 + (i < gInputBoxIndex ? (uint8_t)gInputBox[i] : 0);
+    f *= 100;
+    gInputBoxIndex = 0;
+    if (f < F_MIN)
+        f = F_MIN;
+    else if (f > F_MAX)
+        f = F_MAX;
+
+    SetState(previousState);
+    if (currentState == SPECTRUM)
+    {
+        CenterVfoScanWindowOn(f);
+        ResetBlacklist();
+        RelaunchScan();
+    }
+    else
+    {
+        // Listen only: the sweep window stays (a scan range too), and the
+        // second PTT takes this frequency, as after UP/DOWN.
+        SetF(f);
+        selectedPeakFrequency = fMeasure;
+    }
+}
+
 static void OnKeyDownFreqInput(KEY_Code_t key)
 {
     switch (key)
     {
     case KEY_0...KEY_9:
-    case KEY_STAR:
+        INPUTBOX_Append(key);
+        if (gInputBoxIndex >= FreqInputDigits())
+            ApplyFreqInput();
+        break;
+    case KEY_MENU:
+        if (gInputBoxIndex)
+            ApplyFreqInput();
+        break;
     case KEY_EXIT:
-        if (freqInputIndex == 0 && key == KEY_EXIT)
+        if (gInputBoxIndex == 0)
         {
             SetState(previousState);
             break;
         }
-        UpdateFreqInput(key);
-        break;
-    case KEY_MENU:
-        if (tempFreq < F_MIN || tempFreq > F_MAX)
-        {
-            break;
-        }
-        SetState(previousState);
-        if (currentState == SPECTRUM)
-        {
-            currentFreq = tempFreq;
-            ClampVfoScanWindow();
-            ResetBlacklist();
-            RelaunchScan();
-        }
-        else
-        {
-            // Listen only: the sweep window stays (a scan range too), and the
-            // second PTT takes this frequency, as after UP/DOWN.
-            SetF(tempFreq);
-            selectedPeakFrequency = fMeasure;
-        }
+        gInputBox[--gInputBoxIndex] = 10;
         break;
     default:
         break;
     }
+    redrawScreen = true;
 }
 
 static void OnKeyDownStill(KEY_Code_t key) {
@@ -2612,7 +2567,18 @@ static void OnKeyDownStill(KEY_Code_t key) {
     }
 }
 
-static void RenderFreqInput() { UI_PrintString(freqInputString, 2, 127, 0, 8); }
+static void RenderFreqInput()
+{
+    const bool giga = FreqInputDigits() == 7;
+    const char *ascii = INPUTBOX_GetAscii();
+    sprintf(String, "%.*s.%.3s", 3 + giga, ascii, ascii + 3 + giga);
+#ifdef ENABLE_BIG_FREQ
+    // 13 px per digit + 3 px for the point: centered on the 128 px screen.
+    UI_DisplayFrequency(String, giga ? 17 : 23, 3, false);
+#else
+    UI_PrintString(String, 2, 127, 3, 8);
+#endif
+}
 
 static void RenderStatus()
 {
@@ -3385,12 +3351,7 @@ void APP_RunSpectrum()
     else
     {
         initialFreq = gTxVfo->pRX->Frequency;
-        const uint32_t halfSpan = (GetStepsCount() / 2u) * GetScanStep();
-        if (IsCenterMode())
-            currentFreq = initialFreq;
-        else
-            currentFreq = initialFreq > halfSpan ? initialFreq - halfSpan : F_MIN;
-        ClampVfoScanWindow();
+        CenterVfoScanWindowOn(initialFreq);
         #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
             gEeprom.CURRENT_STATE = 4;
         #endif
