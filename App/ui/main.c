@@ -2061,9 +2061,11 @@ void UI_DisplayMain(void)
                                 }
                                 // the small name uses pixel rows 0..6 (no
                                 // free row above it on the top VFO): box the
-                                // frequency row below it instead (rows 7..15)
+                                // frequency row below it instead (rows 7..15).
+                                // Digits at x 37..98 (37..105 at 1 GHz+): 2 px
+                                // free on both sides of the text.
                                 hlX0 = 34;
-                                hlX1 = frequency >= _1GHz_in_KHz ? 106 : 99;
+                                hlX1 = frequency >= _1GHz_in_KHz ? 108 : 101;
                                 hlY  = 7;
                             }
 #else

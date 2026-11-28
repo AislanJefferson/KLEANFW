@@ -3,6 +3,15 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- Main screen with two VFOs, ChDisp NAME+FREQ: the active VFO box around the
+  frequency row touched the last digit on the right. It now leaves 2 px free
+  on both sides of the frequency (below and above 1 GHz). 0 B; RAM
+  unchanged. Not radio-tested.
+
 ## KLEANFW 0.2.4 — 2026-11-28
 
 Firmware only: the main screen boxes the active VFO, the Spectrum key 5
