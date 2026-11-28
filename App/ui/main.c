@@ -1537,7 +1537,10 @@ void UI_DisplayMain(void)
         }
         const bool         isMainVFO  = (vfo_num == gEeprom.TX_VFO);
         uint8_t           *p_line0    = gFrameBuffer[line + 0];
-        enum Vfo_txtr_mode mode       = VFO_MODE_NONE;      
+        enum Vfo_txtr_mode mode       = VFO_MODE_NONE;
+        // Two VFOs on screen: the one with squelch open (or transmitting)
+        // gets its name/frequency drawn inverted, see below.
+        bool               rxActive   = false;
 #else
         const unsigned int line0 = 0;  // text screen line
         const unsigned int line1 = 4;
@@ -1719,6 +1722,7 @@ void UI_DisplayMain(void)
             if (FUNCTION_IsRx()) {
                 if (gEeprom.RX_VFO == vfo_num && VfoState[vfo_num] == VFO_STATE_NORMAL) {
 #ifdef ENABLE_FEAT_F4HWN
+                    rxActive = true;
                     RxBlinkLed = 1;
                     RxBlinkLedCounter = 0;
                     RxLine = line;
@@ -1898,6 +1902,13 @@ void UI_DisplayMain(void)
         }
         else
         {
+#ifdef ENABLE_FEAT_F4HWN
+            // Band inverted on the active VFO: x 31..112 over hlH rows (the
+            // scan-list tag sits at x 113+ on row `line`).  A big frequency
+            // (hlFreq) also takes row `line + 1` to the edge (2 small digits).
+            bool hlFreq = true;
+            uint8_t hlH = 16;
+#endif
 #ifdef ENABLE_ALARM
             // The site alarm transmits without VFO_MODE_TX (set above otherwise).
             if (gCurrentFunction == FUNCTION_TRANSMIT)
@@ -1996,6 +2007,9 @@ void UI_DisplayMain(void)
                     case MDF_CHANNEL:   // show the channel number
                         sprintf(String, "CH-%04u", displayChannel + 1);
                         UI_PrintString(String, 36, 0, line, 8);
+#ifdef ENABLE_FEAT_F4HWN
+                        hlFreq = false;
+#endif
                         break;
 
                     case MDF_NAME:      // show the channel name
@@ -2010,6 +2024,9 @@ void UI_DisplayMain(void)
                         if (gEeprom.CHANNEL_DISPLAY_MODE == MDF_NAME) {
                             String[10] = 0;
                             UI_PrintString(String, 33, 0, line, 8);
+#ifdef ENABLE_FEAT_F4HWN
+                            hlFreq = false;
+#endif
                         }
                         else {
 #ifdef ENABLE_FEAT_F4HWN
@@ -2027,6 +2044,9 @@ void UI_DisplayMain(void)
                                 {
                                     UI_PrintStringSmallNormal(String, 32 + 4, 0, line);     
                                 }
+                                // only the name row; the frequency below stays plain
+                                hlFreq = false;
+                                hlH    = 8;
                             }
 #else
                             UI_PrintStringSmallBold(String, 32 + 4, 0, line);
@@ -2083,6 +2103,16 @@ void UI_DisplayMain(void)
                 }
 
             }
+
+#ifdef ENABLE_FEAT_F4HWN
+            if ((rxActive || mode == VFO_MODE_TX) && !isMainOnly())
+            {
+                const uint8_t y = line * 8;
+                UI_GOGU_InvertArea(31, 112, y, hlH);
+                if (hlFreq)
+                    UI_GOGU_InvertArea(113, 127, y + 8, 8);
+            }
+#endif
         }
 
         // ----------------------------------------

@@ -3,6 +3,18 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Added
+
+- Main screen with two VFOs (every RxMode except MAIN ONLY): the VFO that is
+  receiving (squelch open, MONITOR included) or transmitting gets an inverted
+  band over its name, so the active one is easy to spot. Without a name on
+  screen (VFO in frequency, ChDisp FREQ or CHANNEL NUMBER) the band covers the
+  frequency (small digits included) or `CH-xxxx`; with NAME+FREQ only the name
+  row is inverted. The scan-list tag keeps its own look. +104 B; RAM
+  unchanged. Not radio-tested.
+
 ## KLEANFW 0.2.4 — 2026-11-28
 
 Firmware only: the Spectrum key 5 frequency editor works like the main VFO
