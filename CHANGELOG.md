@@ -32,6 +32,18 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   middle of the screen. Resolution is now 1 kHz, as on the VFO screen. Uses
   the main screen input box (`gInputBox`). Image 120,304 / 120,832 bytes
   (-100 B, 528 bytes free); RAM 15,616 bytes (-32 B). Not radio-tested.
+- Scan with the scan priority on (`ScPri`, `+`): the screen no longer
+  flashes PriCh1/PriCh2 between the list channels. The scanner still checks
+  them as before, but the main screen keeps the list channel, the RSSI
+  sparkline gets only list-channel samples and the RSSI bar stays quiet
+  while it only checks them. A priority channel shows up when the radio
+  receives a signal or a Messenger packet on it (a bare carrier with
+  another CTCSS/DCS stays hidden). The `+` in the status bar stays.
+  The scan state (`gScanStateDir`, `gScanKeepResult`, `gScanPauseMode` and
+  the new priority-hop flag) is now one struct, so a function that touches
+  several of them loads a single base address (-88 B), which pays for the
+  change. Image 120,008 / 120,832 bytes (+8 B, 824 bytes free); RAM 15,616
+  bytes (unchanged). Not radio-tested.
 
 ## KLEANFW 0.2.3 — 2026-11-26
 

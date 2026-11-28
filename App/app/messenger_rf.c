@@ -6,6 +6,7 @@
 #include "app/messenger_store.h"
 #include "app/messenger.h"
 #include "app/app.h"
+#include "app/chFrScanner.h"
 #ifdef ENABLE_FMRADIO_EMBEDDED
 #include "app/fm.h"
 #endif
@@ -1746,6 +1747,10 @@ static void try_store_rx_packet(void)
         MSG_RF_FinishRxAttempt(false);
         return;
     }
+
+    /* A real packet on a ScPri hop is a reception: the scanner stays on
+     * PriCh1/PriCh2 to answer it, so show that channel (as Found() does). */
+    gScanPriorityHop = false;
 
     if (pkt.type == MSG_PKT_TYPE_PING) {
         MSG_HeardUpdate(pkt.from, MSG_RF_CurrentRSSIdBm(), MSG_PKT_TYPE_PING);

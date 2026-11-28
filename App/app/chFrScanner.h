@@ -8,9 +8,31 @@
 
 // scan direction, if not equal SCAN_OFF indicates 
 // that we are in a process of scanning channels/frequencies
-extern int8_t            gScanStateDir;
-extern bool              gScanKeepResult;
-extern bool              gScanPauseMode;
+/* One struct, so a function that touches several of these loads a single
+ * base address (each separate global costs its own literal-pool word). */
+typedef struct {
+    int8_t StateDir;
+    bool   KeepResult;
+    bool   PauseMode;
+    /* True while NextMemChannel() only peeks at PriCh1/PriCh2 (ScPri hop,
+     * not a list channel): the main screen keeps showing the list channel
+     * and the RSSI sparkline skips the sample.  Found() clears it on a real
+     * reception; every place that sets gScanStateDir = SCAN_OFF clears it. */
+    bool   PriorityHop;
+} ScanState_t;
+
+extern ScanState_t       gScanState;
+#define gScanStateDir    gScanState.StateDir
+#define gScanKeepResult  gScanState.KeepResult
+#define gScanPauseMode   gScanState.PauseMode
+#define gScanPriorityHop gScanState.PriorityHop
+
+/* A ScPri hop is hidden only while a scan runs, so a flag left set by a
+ * future path that ends the scan cannot freeze the screen. */
+static inline bool CHFRSCANNER_HidingPriorityHop(void)
+{
+    return gScanPriorityHop && gScanStateDir != 0;  // 0 = SCAN_OFF (misc.h)
+}
 
 #ifdef ENABLE_SCAN_RANGES
 extern uint32_t          gScanRangeStart;

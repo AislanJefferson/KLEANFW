@@ -1071,6 +1071,7 @@ Configure em **Keys → F1Shrt, F1Long, F2Shrt, F2Long, M Long** (ou pelo CHIRP)
 ### 8.3 Indicadores
 
 - **Sparkline de RSSI**: gráfico dos últimos passos na linha do VFO.
+- **Prioridade (`ScPri`, `+` no status)**: o scan confere PriCh1/PriCh2 entre os canais da lista, mas a tela e o sparkline mostram só os canais da lista, como com `ScPri` OFF. PriCh1/PriCh2 aparecem quando o rádio recebe um sinal ou uma mensagem num deles.
 
 ### 8.4 Listas de canais
 
