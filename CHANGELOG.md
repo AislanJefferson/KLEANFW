@@ -3,6 +3,23 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Changed
+
+- Main screen: while a channel is active, the lines with its attributes
+  are shown inverted, like SetInv for that section only. Active means it
+  is receiving (green LED: RX, MONITOR, INCOMING) or transmitting (red LED).
+  In DUAL RX, CROSS BAND, MAIN TX DUAL RX and Triple/Quad Watch this is the
+  3 lines of the active VFO; the idle VFO and the center line (RSSI/audio
+  bar) stay normal. In MAIN ONLY it is every non-empty line except the
+  center one (and line 6 too while the DTMF input uses the big font on
+  lines 5-6). The redraw at the end of RX/TX restores the normal colors.
+  The RX VFO marker now blinks by XOR (filled/blank on the main VFO,
+  hollow/filled center on the other one), which also works inside the
+  inverted section. Image 120,484 / 120,832 bytes (+76 B, 348 bytes free);
+  RAM 15,648 bytes (unchanged). Not radio-tested.
+
 ## KLEANFW 0.2.3 — 2026-11-26
 
 Adds the COMPANDER RX side-key action and three sonde apps, opens QR Map with
