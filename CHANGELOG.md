@@ -3,15 +3,6 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
-
-### Fixed
-
-- Main screen with two VFOs, ChDisp NAME+FREQ: the active VFO box around the
-  frequency row touched the last digit on the right. It now leaves 2 px free
-  on both sides of the frequency (below and above 1 GHz). 0 B; RAM
-  unchanged. Not radio-tested.
-
 ## KLEANFW 0.2.4 — 2026-11-28
 
 Firmware only: the main screen boxes the active VFO, the Spectrum key 5
@@ -24,9 +15,10 @@ The EEPROM layout and the apps are the same as 0.2.3 (the CHIRP module only
 gets the new version). Image 120,400 / 120,832 bytes (432 bytes free); RAM
 15,616 / 16,384 bytes at link time. The active VFO box, the in-place key 5
 field, the fixed Full Watch arrows and the BusyCL fix are radio-tested; the
-other changes are not radio-tested yet. Each item gives its own size change.
-Re-published on the same day, first with the active VFO box and the in-place
-key 5 field, then with the BusyCL fix.
+other changes (including the symmetric NAME+FREQ box margin) are not
+radio-tested yet. Each item gives its own size change. Re-published on the
+same day, first with the active VFO box and the in-place key 5 field, then
+with the BusyCL fix, then with the symmetric NAME+FREQ box margin.
 
 ### Added
 
@@ -96,6 +88,10 @@ key 5 field, then with the BusyCL fix.
 
 ### Fixed
 
+- Main screen with two VFOs, ChDisp NAME+FREQ: the active VFO box around the
+  frequency row touched the last digit on the right. It now leaves 2 px free
+  on both sides of the frequency (below and above 1 GHz). 0 B; RAM
+  unchanged. Not radio-tested.
 - BusyCL in MAIN TX DUAL RX and MAIN TX FULL RX: a signal on the other VFO
   no longer blocks the PTT when only the TX channel has BusyCL ON. The PTT is
   now blocked only while the VFO that is receiving listens on the TX
