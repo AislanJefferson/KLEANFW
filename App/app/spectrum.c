@@ -2809,7 +2809,11 @@ static bool HandleUserInput()
         }
 
         if (currentState == FREQ_INPUT)
+        {
+            // No key repeat in the editor, as on the main VFO screen.
             OnKeyDownFreqInput(kbd.current);
+            kbd.counter = 17;
+        }
 
         else if (!OnKeyDownCommon(kbd.current)) {
             if (currentState == SPECTRUM)

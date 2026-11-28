@@ -5,7 +5,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
-Image 120,028 / 120,832 bytes (804 bytes free); RAM 15,616 / 16,384 bytes
+Image 120,036 / 120,832 bytes (796 bytes free); RAM 15,616 / 16,384 bytes
 at link time. The fixed Full Watch arrows are radio-tested; the other
 changes are not radio-tested yet. Each item gives its own size change.
 
@@ -35,6 +35,9 @@ changes are not radio-tested yet. Each item gives its own size change.
   middle of the screen. Resolution is now 1 kHz, as on the VFO screen. Uses
   the main screen input box (`gInputBox`). The listening screen's key 5 uses
   the same editor. -100 B; RAM -32 B. Not radio-tested.
+- Spectrum key 5 editor: keys no longer repeat when held, as on the main VFO
+  screen (a held digit typed it again, a held EXIT deleted every digit and
+  then closed the editor). +8 B; RAM unchanged. Not radio-tested.
 - Scan with the scan priority on (`ScPri`, `+`): the screen no longer
   flashes PriCh1/PriCh2 between the list channels. The scanner still checks
   them as before, but the main screen keeps the list channel, the RSSI
@@ -59,8 +62,7 @@ changes are not radio-tested yet. Each item gives its own size change.
   Spectrum, MENU held to apply a typed frequency reset the Spectrum to its
   defaults, the last digit held acted as a Spectrum key (5 reopened the
   editor) and 5 held typed a 5 in the editor. The key works again once
-  released. Repeats on the same screen (UP/DOWN, digits in the editor) are
-  unchanged. +12 B; RAM unchanged. Not radio-tested.
+  released. Repeats on the same screen (UP/DOWN) are unchanged. +12 B; RAM unchanged. Not radio-tested.
 
 ## KLEANFW 0.2.3 — 2026-11-26
 
