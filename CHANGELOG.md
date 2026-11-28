@@ -11,19 +11,20 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   are shown inverted, like SetInv for that section only. Active means it
   is receiving (green LED: RX, MONITOR, INCOMING) or transmitting (red LED).
   In DUAL RX, CROSS BAND, MAIN TX DUAL RX and Triple/Quad Watch this is the
-  3 lines of the active VFO; the idle VFO and the center line (RSSI/audio
-  bar) stay normal. In MAIN ONLY it is every non-empty line except the
-  center one (and line 6 too while the DTMF input uses the big font on
-  lines 5-6). The redraw at the end of RX/TX restores the normal colors.
+  3 lines of the active VFO; the idle VFO stays normal. In MAIN ONLY it is
+  every non-empty line (line 6 is left normal while the DTMF input uses the
+  big font on lines 5-6). The center line with the RSSI bar (RX) or the
+  audio bar (TX, MicBar ON) is inverted too, also on its own 500/150 ms
+  updates. The redraw at the end of RX/TX restores the normal colors.
   The RX VFO marker now blinks by XOR (filled/blank on the main VFO,
   hollow/filled center on the other one), which also works inside the
-  inverted section. Image 120,484 / 120,832 bytes (+76 B, 348 bytes free);
-  RAM 15,648 bytes (unchanged). Not radio-tested.
+  inverted section. Image +104 B in total (+28 B of it for the center
+  line); RAM unchanged. Not radio-tested (the first version, without the
+  center line, was checked on the radio).
 - Triple/Quad Watch: the `>>>>` arrows on the center line no longer scroll.
   They are drawn fixed, which removes the partial LCD redraw (and K5Viewer
   update) on every Full Watch step, for less CPU and SPI work and lower
-  power use. Image 120,212 / 120,832 bytes (-272 B, 620 bytes free); RAM
-  15,648 bytes (unchanged). Not radio-tested.
+  power use. -272 B; RAM unchanged. Radio-tested.
 
 ## KLEANFW 0.2.3 — 2026-11-26
 
