@@ -14,9 +14,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   NUMBER) the box goes around the frequency (small digits included) or
   `CH-xxxx`; on a channel in FREQ it steps down around the scan-list tag. With
   NAME+FREQ it goes around the frequency row under the name (the small name
-  has no free pixel row above it). An inverted band and a 1 px underline were
-  tried first and dropped after the radio test. +284 B; RAM unchanged. Not
-  radio-tested.
+  has no free pixel row above it), one character wider at 1 GHz and up. An
+  inverted band and a 1 px underline were tried first and dropped after the
+  radio test. +284 B; RAM unchanged. Radio-tested (the 1 GHz width in
+  NAME+FREQ was fixed after the test).
 
 ## KLEANFW 0.2.4 — 2026-11-28
 

@@ -1918,7 +1918,7 @@ void UI_DisplayMain(void)
             // 1 px hollow box around the active VFO's name/frequency, on the
             // pixel rows the fonts leave blank (0 and 15 of the 2 text rows).
             // Default: the big frequency, its 2 small digits included.
-            uint8_t hlX0 = 32, hlX1 = 127, hlY = 0, hlH = 16;
+            uint8_t hlX0 = 32, hlX1 = 127, hlY = 0;
 #endif
 #ifdef ENABLE_ALARM
             // The site alarm transmits without VFO_MODE_TX (set above otherwise).
@@ -2063,9 +2063,8 @@ void UI_DisplayMain(void)
                                 // free row above it on the top VFO): box the
                                 // frequency row below it instead (rows 7..15)
                                 hlX0 = 34;
-                                hlX1 = 99;
+                                hlX1 = frequency >= _1GHz_in_KHz ? 106 : 99;
                                 hlY  = 7;
-                                hlH  = 9;
                             }
 #else
                             UI_PrintStringSmallBold(String, 32 + 4, 0, line);
@@ -2127,7 +2126,7 @@ void UI_DisplayMain(void)
             if ((rxActive || mode == VFO_MODE_TX) && !isMainOnly())
             {
                 const uint8_t y = line * 8 + hlY;
-                UI_MAIN_DrawBox(hlX0, hlX1, y, hlH);
+                UI_MAIN_DrawBox(hlX0, hlX1, y, 16 - hlY);   // bottom: pixel row 15
                 // MR frequency: the scan-list tag holds the top right corner.
                 // XOR a second box there so the outline steps down around it.
                 if (hlX1 == 127 && IS_MR_CHANNEL(displayChannel))
