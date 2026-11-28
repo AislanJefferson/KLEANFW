@@ -5,7 +5,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
-Image 120,036 / 120,832 bytes (796 bytes free); RAM 15,616 / 16,384 bytes
+Image 120,044 / 120,832 bytes (788 bytes free); RAM 15,616 / 16,384 bytes
 at link time. The fixed Full Watch arrows are radio-tested; the other
 changes are not radio-tested yet. Each item gives its own size change.
 
@@ -38,6 +38,12 @@ changes are not radio-tested yet. Each item gives its own size change.
 - Spectrum key 5 editor: keys no longer repeat when held, as on the main VFO
   screen (a held digit typed it again, a held EXIT deleted every digit and
   then closed the editor). +8 B; RAM unchanged. Not radio-tested.
+- Spectrum key 5 editor: `----.---` (one more MHz digit) now follows the
+  frequency shown at the top center of the screen (the listened one on the
+  listening screen) instead of the sweep window start. Around 1 GHz, from a
+  2.5 kHz step up, the window could start below 1 GHz while the shown
+  frequency was above it, or the other way round. +8 B; RAM unchanged. Not
+  radio-tested.
 - Scan with the scan priority on (`ScPri`, `+`): the screen no longer
   flashes PriCh1/PriCh2 between the list channels. The scanner still checks
   them as before, but the main screen keeps the list channel, the RSSI
