@@ -7,6 +7,15 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Changed
 
+- Triple/Quad Watch (and its Main TX variant): F+2 now switches pages.
+  Selecting C shows C in the top slot (where A was) and D in the bottom
+  one (where B was), with A and B on the center-line list; D selects the
+  bottom slot of that page, and D -> A brings back A (top) and B (bottom).
+  In Triple Watch the C page keeps B in the bottom slot. If A or B
+  receives while the C/D page is shown (Triple/Quad Watch), the screen
+  returns to the A/B page with that channel selected. Selecting C/D no
+  longer saves the settings (the radio boots on the A/B page anyway), so
+  it adds no flash writes. -32 B; RAM unchanged. Not radio-tested.
 - Main screen TX: the transmitting VFO shows its modulation (FM/AM/USB) on
   the attribute line, as in RX, instead of the small TX power bars (with
   SetGUI CLASSIC at LOW1 a single bar looked like a "."). The TX power is
