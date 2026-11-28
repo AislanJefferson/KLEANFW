@@ -3,11 +3,16 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.2.4 — 2026-11-28
 
-Image 120,044 / 120,832 bytes (788 bytes free); RAM 15,616 / 16,384 bytes
-at link time. The fixed Full Watch arrows are radio-tested; the other
-changes are not radio-tested yet. Each item gives its own size change.
+Firmware only: the Spectrum key 5 frequency editor works like the main VFO
+screen and lands at the graph center, held keys no longer act twice in the
+Spectrum, the main screen shows the modulation while transmitting, the Full
+Watch arrows no longer scroll and ScPri hops stay hidden while scanning. The
+EEPROM layout and the apps are the same as 0.2.3 (the CHIRP module only gets
+the new version). Image 120,044 / 120,832 bytes (788 bytes free); RAM 15,616 /
+16,384 bytes at link time. The fixed Full Watch arrows are radio-tested; the
+other changes are not radio-tested yet. Each item gives its own size change.
 
 ### Changed
 
@@ -68,7 +73,8 @@ changes are not radio-tested yet. Each item gives its own size change.
   Spectrum, MENU held to apply a typed frequency reset the Spectrum to its
   defaults, the last digit held acted as a Spectrum key (5 reopened the
   editor) and 5 held typed a 5 in the editor. The key works again once
-  released. Repeats on the same screen (UP/DOWN) are unchanged. +12 B; RAM unchanged. Not radio-tested.
+  released. Repeats on the same screen (UP/DOWN) are unchanged. +12 B; RAM
+  unchanged. Not radio-tested.
 
 ## KLEANFW 0.2.3 — 2026-11-26
 

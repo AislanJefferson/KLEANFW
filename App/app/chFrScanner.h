@@ -1,3 +1,5 @@
+/* Modified by AislanJefferson for KLEANFW, 2026 (see git history). */
+
 #ifndef APP_CHFRSCANNER_H
 #define APP_CHFRSCANNER_H
 
