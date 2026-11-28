@@ -5,7 +5,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
-Image 120,008 / 120,832 bytes (824 bytes free); RAM 15,616 / 16,384 bytes
+Image 120,016 / 120,832 bytes (816 bytes free); RAM 15,616 / 16,384 bytes
 at link time. The fixed Full Watch arrows are radio-tested; the other
 changes are not radio-tested yet. Each item gives its own size change.
 
@@ -46,6 +46,13 @@ changes are not radio-tested yet. Each item gives its own size change.
   the new priority-hop flag) is now one struct, so a function that touches
   several of them loads a single base address (-88 B), which pays for the
   change. +8 B; RAM unchanged. Not radio-tested.
+
+### Fixed
+
+- Spectrum key 5: the frequency editor opens empty (`---.---`) again. It
+  showed the digits of the previous entry (or of a frequency typed on the
+  main screen) until the first new digit was pressed. +8 B; RAM unchanged.
+  Not radio-tested.
 
 ## KLEANFW 0.2.3 — 2026-11-26
 

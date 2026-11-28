@@ -1651,7 +1651,12 @@ static void FreqInput()
     ToggleRX(false);
     ResetPeak();
     newScanStart = true;
+    // The editor is drawn from the whole buffer even before the first digit:
+    // clear what an earlier entry (here or on the main screen) left in it.
+    // At index 0 INPUTBOX_Append() fills it with 10 ('-') and KEY_INVALID adds
+    // no digit (8 B smaller than a memset here).
     gInputBoxIndex = 0;
+    INPUTBOX_Append(KEY_INVALID);
     SetState(FREQ_INPUT);
 }
 
