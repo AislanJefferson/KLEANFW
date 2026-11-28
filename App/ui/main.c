@@ -757,14 +757,6 @@ static bool UI_DrawScanProgress(void)
 
 // ----------------------------------------
 
-/* Invert one 128-column display line: the active (RX/TX) channel section
- * and the center RSSI/audio bar line are shown like a local SetInv. */
-static void InvertLine(uint8_t *p)
-{
-    for (uint8_t x = 0; x < LCD_WIDTH; x++)
-        p[x] = ~p[x];
-}
-
 #ifndef ENABLE_RSSI_BAR
 static void DrawSmallPowerBars(uint8_t *p, unsigned int level)
 {
@@ -922,7 +914,6 @@ void UI_DisplayAudioBar(void)
         memset(p_line, 0, LCD_WIDTH);
 
         DrawLevelBar(2, line, barsOld, 25);
-        InvertLine(p_line);     // TX only: the active section is inverted
 
         if (gCurrentFunction == FUNCTION_TRANSMIT)
             ST7565_BlitFullScreen();
@@ -1055,7 +1046,6 @@ void UI_DisplayAudioScope(void)
 
     }
 
-    InvertLine(p_line);     // TX only: the active section is inverted
     ST7565_BlitLine(line);
 }
 #endif  // ENABLE_FEAT_F4HWN_AUDIO_SCOPE
@@ -1098,12 +1088,18 @@ void DisplayRSSIBar(const bool now)
 
     if(RxLine >= 0 && center_line != CENTER_LINE_IN_USE)
     {
+        static bool clean = false;
         uint8_t *p_line0 = gFrameBuffer[RxLine + 0];
 
-        /* Toggle the marker (BITMAP_VFO_Empty is all zero): XOR keeps the
-         * blink right inside the inverted active section too. */
-        for(uint8_t i = 0; i < sizeof(BITMAP_VFO_Default); i++)
-            p_line0[i] ^= BITMAP_VFO_Default[i];
+        clean = !clean;
+
+        if(clean) {
+            for(uint8_t i = 0; i < sizeof(BITMAP_VFO_Default); i++)
+                p_line0[i] = (p_line0[i] & 0x80) | BITMAP_VFO_Default[i];
+        } else {
+            for(uint8_t i = 0; i < sizeof(BITMAP_VFO_Empty); i++)
+                p_line0[i] = (p_line0[i] & 0x80) | BITMAP_VFO_Empty[i];
+        }
 
         ST7565_DrawLine(0, RxLine + 1, p_line0, sizeof(BITMAP_VFO_Default));
     }
@@ -1238,7 +1234,6 @@ void DisplayRSSIBar(const bool now)
     UI_PrintStringSmallNormal(str, 2, 0, line);
 #endif
     DrawLevelBar(bar_x, line, s_level + overS9Bars, 13);
-    InvertLine(p_line);     // RX only: the active section is inverted
 #ifdef ENABLE_FEAT_F4HWN
     if (now && memcmp(oldLine, p_line, LCD_WIDTH) != 0)
         ST7565_BlitLine(line);
@@ -1507,10 +1502,6 @@ void UI_DisplayMain(void)
 #endif
 
     unsigned int activeTxVFO = gRxVfoIsActive ? gEeprom.RX_VFO : gEeprom.TX_VFO;
-#ifdef ENABLE_FEAT_F4HWN
-    // First text line of the VFO section that is receiving or transmitting.
-    int8_t invLine = -1;
-#endif
 
     for (unsigned int vfo_num = 0; vfo_num < 2; vfo_num++)
     {
@@ -1691,10 +1682,6 @@ void UI_DisplayMain(void)
 
         if (gCurrentFunction == FUNCTION_TRANSMIT)
         {   // transmitting
-#ifdef ENABLE_FEAT_F4HWN
-            if (activeTxVFO == vfo_num)
-                invLine = line;
-#endif
 
 #ifdef ENABLE_ALARM
             if (gAlarmState == ALARM_STATE_SITE_ALARM)
@@ -1728,7 +1715,6 @@ void UI_DisplayMain(void)
                     RxBlinkLed = 1;
                     RxBlinkLedCounter = 0;
                     RxLine = line;
-                    invLine = line;
                     RxOnVfofrequency = frequency;
                     // if(!isMainVFO)
                     // {
@@ -2597,33 +2583,6 @@ void UI_DisplayMain(void)
     //#ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
     //}
     //#endif
-
-    /* Invert the lines that show the active (RX or TX) channel, like a SetInv
-     * of that section only. DUAL layouts: the 3 lines of the active VFO.
-     * MAIN ONLY: every line but the center one (5). The center RSSI/audio
-     * bar line is inverted by DisplayRSSIBar/UI_DisplayAudioBar/Scope
-     * themselves, as they also redraw it on their own. Empty lines are left
-     * as they are. */
-    if (invLine >= 0)
-    {
-        const bool mainOnly = isMainOnly();
-        uint8_t *p = mainOnly ? gFrameBuffer[0] : gFrameBuffer[invLine];
-        /* MAIN ONLY DTMF input (CENTER_LINE_IN_USE) uses the big font on
-         * lines 5-6: line 6 is left as is too, so the text is not split. */
-        uint8_t *const end = mainOnly
-            ? gFrameBuffer[0] + (center_line == CENTER_LINE_IN_USE ? 5 : FRAME_LINES) * LCD_WIDTH
-            : p + 3 * LCD_WIDTH;
-        for (; p < end; p += LCD_WIDTH)
-        {
-            if (mainOnly && p == gFrameBuffer[5])
-                continue;
-            uint8_t used = 0;
-            for (uint8_t x = 0; x < LCD_WIDTH; x++)
-                used |= p[x];
-            if (used)
-                InvertLine(p);
-        }
-    }
 #endif
 
     ST7565_BlitFullScreen();

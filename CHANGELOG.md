@@ -7,20 +7,6 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Changed
 
-- Main screen: while a channel is active, the lines with its attributes
-  are shown inverted, like SetInv for that section only. Active means it
-  is receiving (green LED: RX, MONITOR, INCOMING) or transmitting (red LED).
-  In DUAL RX, CROSS BAND, MAIN TX DUAL RX and Triple/Quad Watch this is the
-  3 lines of the active VFO; the idle VFO stays normal. In MAIN ONLY it is
-  every non-empty line (line 6 is left normal while the DTMF input uses the
-  big font on lines 5-6). The center line with the RSSI bar (RX) or the
-  audio bar (TX, MicBar ON) is inverted too, also on its own 500/150 ms
-  updates. The redraw at the end of RX/TX restores the normal colors.
-  The RX VFO marker now blinks by XOR (filled/blank on the main VFO,
-  hollow/filled center on the other one), which also works inside the
-  inverted section. Image +104 B in total (+28 B of it for the center
-  line); RAM unchanged. Not radio-tested (the first version, without the
-  center line, was checked on the radio).
 - Main screen TX: the transmitting VFO shows its modulation (FM/AM/USB) on
   the attribute line, as in RX, instead of the small TX power bars (with
   SetGUI CLASSIC at LOW1 a single bar looked like a "."). The TX power is
