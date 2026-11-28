@@ -3,35 +3,21 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
-
-Image 120,400 / 120,832 bytes (432 bytes free); RAM 15,616 / 16,384 bytes
-at link time. Not radio-tested yet.
-
-### Fixed
-
-- BusyCL in MAIN TX DUAL RX and MAIN TX FULL RX: a signal on the other VFO
-  no longer blocks the PTT when only the TX channel has BusyCL ON. The PTT is
-  now blocked only while the VFO that is receiving listens on the TX
-  channel's RX frequency (the TX channel itself, or another one on the same
-  frequency). A signal on a non-TX channel with BusyCL ON still does not
-  block the TX channel. MAIN ONLY, CROSS BAND and the RESPOND modes keep
-  their behavior. Same rule in `RADIO_PrepareTX()` (VOX and builds without
-  Messenger). +40 B; RAM unchanged. Not radio-tested.
-
 ## KLEANFW 0.2.4 — 2026-11-28
 
 Firmware only: the main screen boxes the active VFO, the Spectrum key 5
 frequency editor works like the main VFO screen, is typed in place in the
 frequency field and lands at the graph center, held keys no longer act twice
 in the Spectrum, the main screen shows the modulation while transmitting, the
-Full Watch arrows no longer scroll and ScPri hops stay hidden while scanning.
+Full Watch arrows no longer scroll, ScPri hops stay hidden while scanning and
+BusyCL in MAIN TX DUAL/FULL RX only reacts to a signal on the TX channel.
 The EEPROM layout and the apps are the same as 0.2.3 (the CHIRP module only
-gets the new version). Image 120,360 / 120,832 bytes (472 bytes free); RAM
+gets the new version). Image 120,400 / 120,832 bytes (432 bytes free); RAM
 15,616 / 16,384 bytes at link time. The active VFO box, the in-place key 5
-field and the fixed Full Watch arrows are radio-tested; the other changes are
-not radio-tested yet. Each item gives its own size change. Re-published on
-the same day with the active VFO box and the in-place key 5 field.
+field, the fixed Full Watch arrows and the BusyCL fix are radio-tested; the
+other changes are not radio-tested yet. Each item gives its own size change.
+Re-published on the same day, first with the active VFO box and the in-place
+key 5 field, then with the BusyCL fix.
 
 ### Added
 
@@ -101,6 +87,14 @@ the same day with the active VFO box and the in-place key 5 field.
 
 ### Fixed
 
+- BusyCL in MAIN TX DUAL RX and MAIN TX FULL RX: a signal on the other VFO
+  no longer blocks the PTT when only the TX channel has BusyCL ON. The PTT is
+  now blocked only while the VFO that is receiving listens on the TX
+  channel's RX frequency (the TX channel itself, or another one on the same
+  frequency). A signal on a non-TX channel with BusyCL ON still does not
+  block the TX channel. MAIN ONLY, CROSS BAND and the RESPOND modes keep
+  their behavior. Same rule in `RADIO_PrepareTX()` (VOX and builds without
+  Messenger). +40 B; RAM unchanged. Radio-tested.
 - Spectrum key 5: the frequency editor opens empty (`---.---`) again. It
   showed the digits of the previous entry (or of a frequency typed on the
   main screen) until the first new digit was pressed. +8 B; RAM unchanged.
