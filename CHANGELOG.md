@@ -19,6 +19,11 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   hollow/filled center on the other one), which also works inside the
   inverted section. Image 120,484 / 120,832 bytes (+76 B, 348 bytes free);
   RAM 15,648 bytes (unchanged). Not radio-tested.
+- Triple/Quad Watch: the `>>>>` arrows on the center line no longer scroll.
+  They are drawn fixed, which removes the partial LCD redraw (and K5Viewer
+  update) on every Full Watch step, for less CPU and SPI work and lower
+  power use. Image 120,212 / 120,832 bytes (-272 B, 620 bytes free); RAM
+  15,648 bytes (unchanged). Not radio-tested.
 
 ## KLEANFW 0.2.3 — 2026-11-26
 

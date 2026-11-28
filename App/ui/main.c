@@ -1393,58 +1393,6 @@ void UI_FormatFrequency(uint32_t freq, char *buffer) {
 }
 
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-#define FULL_WATCH_ARROW_Y     25u
-#define FULL_WATCH_ARROW_WIDTH 16u
-
-static bool gFullWatchArrowsVisible;
-
-static void UI_MAIN_DrawFullWatchArrows(uint8_t x, uint8_t phase)
-{
-    const uint8_t *glyph = gFont3x5['>' - ' '];
-    uint8_t *line = gFrameBuffer[FULL_WATCH_ARROW_Y / 8u];
-    const uint8_t mask = (uint8_t)(0x1Fu << (FULL_WATCH_ARROW_Y % 8u));
-    const uint8_t end = x + FULL_WATCH_ARROW_WIDTH;
-
-    for (uint8_t column = 0; column < FULL_WATCH_ARROW_WIDTH; column++)
-        line[x + column] &= (uint8_t)~mask;
-
-    for (uint8_t arrow = 0; arrow < 4u; arrow++)
-    {
-        const uint8_t arrowX = x + arrow * 4u + phase;
-        if (arrowX + 2u >= end)
-            continue;
-
-        for (uint8_t column = 0; column < 3u; column++)
-            line[arrowX + column] |=
-                (uint8_t)(glyph[column] << (FULL_WATCH_ARROW_Y % 8u));
-    }
-}
-
-void UI_MAIN_UpdateFullWatchArrows(void)
-{
-    if (!gFullWatchArrowsVisible ||
-        gScreenToDisplay != DISPLAY_MAIN ||
-        center_line != CENTER_LINE_NONE ||
-        (gEeprom.KEY_LOCK && gKeypadLocked > 0) ||
-        gUpdateDisplay ||
-        APP_IsScreenSaverDisplayed())
-        return;
-
-    uint8_t count;
-    APP_GetFullWatchBackgroundVfos(&count);
-    if (count == 0)
-        return;
-
-    const uint8_t x = count == 1 ? 53u : 45u;
-    UI_MAIN_DrawFullWatchArrows(x, APP_GetFullWatchScrollPhase());
-    ST7565_DrawLine(x, (FULL_WATCH_ARROW_Y / 8u) + 1u,
-                    &gFrameBuffer[FULL_WATCH_ARROW_Y / 8u][x],
-                    FULL_WATCH_ARROW_WIDTH);
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-    K5VIEWER_Update(false);
-#endif
-}
-
 static void UI_MAIN_DrawFullWatchPriorities(void)
 {
     if (gEeprom.DUAL_WATCH != DUAL_WATCH_FULL ||
@@ -1460,11 +1408,11 @@ static void UI_MAIN_DrawFullWatchPriorities(void)
     if (count == 0)
         return;
 
-    gFullWatchArrowsVisible = true;
     GUI_DisplaySmallest(count == 1 ? "TRIPLE WATCH" : "QUAD WATCH",
                         3u, 25u, false, true);
-    UI_MAIN_DrawFullWatchArrows(count == 1 ? 53u : 45u,
-                                APP_GetFullWatchScrollPhase());
+    /* Static arrows: no scroll animation, so no partial LCD redraw on
+     * every Full Watch step (less CPU and SPI traffic). */
+    GUI_DisplaySmallest(">>>>", count == 1 ? 53u : 45u, 25u, false, true);
 
     for (uint8_t i = 0; i < count; i++)
     {
@@ -1512,9 +1460,6 @@ void UI_DisplayMain(void)
     char               String[22];
 
     center_line = CENTER_LINE_NONE;
-#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-    gFullWatchArrowsVisible = false;
-#endif
 
 #ifdef ENABLE_FEAT_F4HWN_SCAN_PROGRESS
     if (gScanStateDir == SCAN_OFF)
