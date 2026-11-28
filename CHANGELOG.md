@@ -5,7 +5,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
-Image 120,008 / 120,832 bytes (824 bytes free); RAM 15,616 / 16,384 bytes
+Image 120,044 / 120,832 bytes (788 bytes free); RAM 15,616 / 16,384 bytes
 at link time. The fixed Full Watch arrows are radio-tested; the other
 changes are not radio-tested yet. Each item gives its own size change.
 
@@ -35,6 +35,15 @@ changes are not radio-tested yet. Each item gives its own size change.
   middle of the screen. Resolution is now 1 kHz, as on the VFO screen. Uses
   the main screen input box (`gInputBox`). The listening screen's key 5 uses
   the same editor. -100 B; RAM -32 B. Not radio-tested.
+- Spectrum key 5 editor: keys no longer repeat when held, as on the main VFO
+  screen (a held digit typed it again, a held EXIT deleted every digit and
+  then closed the editor). +8 B; RAM unchanged. Not radio-tested.
+- Spectrum key 5 editor: `----.---` (one more MHz digit) now follows the
+  frequency shown at the top center of the screen (the listened one on the
+  listening screen) instead of the sweep window start. Around 1 GHz, from a
+  2.5 kHz step up, the window could start below 1 GHz while the shown
+  frequency was above it, or the other way round. +8 B; RAM unchanged. Not
+  radio-tested.
 - Scan with the scan priority on (`ScPri`, `+`): the screen no longer
   flashes PriCh1/PriCh2 between the list channels. The scanner still checks
   them as before, but the main screen keeps the list channel, the RSSI
@@ -46,6 +55,20 @@ changes are not radio-tested yet. Each item gives its own size change.
   the new priority-hop flag) is now one struct, so a function that touches
   several of them loads a single base address (-88 B), which pays for the
   change. +8 B; RAM unchanged. Not radio-tested.
+
+### Fixed
+
+- Spectrum key 5: the frequency editor opens empty (`---.---`) again. It
+  showed the digits of the previous entry (or of a frequency typed on the
+  main screen) until the first new digit was pressed. +8 B; RAM unchanged.
+  Not radio-tested.
+- Spectrum: a key that changes the screen now acts once even when held. The
+  repeat of the held key used to act again on the new screen: EXIT held in
+  the listening screen (or to cancel the key 5 editor) also closed the
+  Spectrum, MENU held to apply a typed frequency reset the Spectrum to its
+  defaults, the last digit held acted as a Spectrum key (5 reopened the
+  editor) and 5 held typed a 5 in the editor. The key works again once
+  released. Repeats on the same screen (UP/DOWN) are unchanged. +12 B; RAM unchanged. Not radio-tested.
 
 ## KLEANFW 0.2.3 — 2026-11-26
 

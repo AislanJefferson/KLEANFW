@@ -440,6 +440,10 @@ void SetState(State state)
 {
     previousState = currentState;
     currentState = state;
+    // The key that changed the screen acts once: held, it does not repeat on
+    // the new one (EXIT held in STILL closed the Spectrum, a held last digit
+    // or 5 typed again). 17 stays until the key is released.
+    kbd.counter = 17;
     redrawScreen = true;
     redrawStatus = true;
 }
@@ -1651,15 +1655,23 @@ static void FreqInput()
     ToggleRX(false);
     ResetPeak();
     newScanStart = true;
+    // The editor is drawn from the whole buffer even before the first digit:
+    // clear what an earlier entry (here or on the main screen) left in it.
+    // At index 0 INPUTBOX_Append() fills it with 10 ('-') and KEY_INVALID adds
+    // no digit (8 B smaller than a memset here).
     gInputBoxIndex = 0;
+    INPUTBOX_Append(KEY_INVALID);
     SetState(FREQ_INPUT);
 }
 
 // Same entry as the main VFO screen: MHz.kHz with a fixed point, one more
-// MHz digit from 1 GHz up.
+// MHz digit from 1 GHz up. The frequency is the one shown at the top center
+// (the listened one in STILL), not the sweep window start. Neither changes
+// while the editor is open (only the SPECTRUM sweep and SetF write them).
 static uint8_t FreqInputDigits(void)
 {
-    return currentFreq >= _1GHz_in_KHz ? 7 : 6;
+    const uint32_t f = previousState == STILL ? fMeasure : spectrumDisplayFreq;
+    return f >= _1GHz_in_KHz ? 7 : 6;
 }
 
 static void Blacklist()
@@ -2743,7 +2755,7 @@ static bool HandleUserInput()
     {
         if (kbd.counter < 16)
             kbd.counter++;
-        else
+        else if (kbd.counter == 16)
             kbd.counter -= 3;
         SYSTEM_DelayMs(20);
     }
@@ -2800,7 +2812,11 @@ static bool HandleUserInput()
         }
 
         if (currentState == FREQ_INPUT)
+        {
+            // No key repeat in the editor, as on the main VFO screen.
             OnKeyDownFreqInput(kbd.current);
+            kbd.counter = 17;
+        }
 
         else if (!OnKeyDownCommon(kbd.current)) {
             if (currentState == SPECTRUM)
