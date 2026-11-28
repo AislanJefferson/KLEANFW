@@ -1401,6 +1401,18 @@ void UI_FormatFrequency(uint32_t freq, char *buffer) {
     sprintf(buffer, "%3u.%05u", freq / 100000, freq % 100000);
 }
 
+#ifdef ENABLE_FEAT_F4HWN
+// 1 px hollow box, corners left out (rounded look).  XOR: drawing the same box
+// twice erases it, which the stepped frequency box below relies on.
+static void UI_MAIN_DrawBox(uint8_t x0, uint8_t x1, uint8_t y, uint8_t h)
+{
+    UI_GOGU_InvertArea(x0 + 1, x1 - 1, y, 1);
+    UI_GOGU_InvertArea(x0 + 1, x1 - 1, y + h - 1, 1);
+    UI_GOGU_InvertArea(x0, x0, y + 1, h - 2);
+    UI_GOGU_InvertArea(x1, x1, y + 1, h - 2);
+}
+#endif
+
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
 static void UI_MAIN_DrawFullWatchPriorities(void)
 {
@@ -1539,7 +1551,7 @@ void UI_DisplayMain(void)
         uint8_t           *p_line0    = gFrameBuffer[line + 0];
         enum Vfo_txtr_mode mode       = VFO_MODE_NONE;
         // Two VFOs on screen: the one with squelch open (or transmitting)
-        // gets its name/frequency underlined, see below.
+        // gets a box around its name/frequency, see below.
         bool               rxActive   = false;
 #else
         const unsigned int line0 = 0;  // text screen line
@@ -1903,10 +1915,10 @@ void UI_DisplayMain(void)
         else
         {
 #ifdef ENABLE_FEAT_F4HWN
-            // 1 px underline under the active VFO's name/frequency, on a pixel
-            // row the fonts leave blank (big text and digits: 15, small: 7).
+            // 1 px hollow box around the active VFO's name/frequency, on the
+            // pixel rows the fonts leave blank (0 and 15 of the 2 text rows).
             // Default: the big frequency, its 2 small digits included.
-            uint8_t hlX0 = 34, hlX1 = 125, hlY = 15;
+            uint8_t hlX0 = 32, hlX1 = 127, hlY = 0, hlH = 16;
 #endif
 #ifdef ENABLE_ALARM
             // The site alarm transmits without VFO_MODE_TX (set above otherwise).
@@ -2007,8 +2019,8 @@ void UI_DisplayMain(void)
                         sprintf(String, "CH-%04u", displayChannel + 1);
                         UI_PrintString(String, 36, 0, line, 8);
 #ifdef ENABLE_FEAT_F4HWN
-                        hlX0 = 36;
-                        hlX1 = 90;
+                        hlX0 = 34;
+                        hlX1 = 92;
 #endif
                         break;
 
@@ -2025,8 +2037,10 @@ void UI_DisplayMain(void)
                             String[10] = 0;
                             UI_PrintString(String, 33, 0, line, 8);
 #ifdef ENABLE_FEAT_F4HWN
-                            hlX0 = 33;
-                            hlX1 = 31 + strlen(String) * 8;
+                            hlX0 = 31;
+                            hlX1 = 33 + strlen(String) * 8;
+                            if (hlX1 > 112)
+                                hlX1 = 112;   // the scan-list tag starts at 113
 #endif
                         }
                         else {
@@ -2045,10 +2059,13 @@ void UI_DisplayMain(void)
                                 {
                                     UI_PrintStringSmallNormal(String, 32 + 4, 0, line);     
                                 }
-                                // under the name row, above the frequency
-                                hlX0 = 36;
-                                hlX1 = 34 + strlen(String) * 7;
+                                // the small name uses pixel rows 0..6 (no
+                                // free row above it on the top VFO): box the
+                                // frequency row below it instead (rows 7..15)
+                                hlX0 = 34;
+                                hlX1 = 99;
                                 hlY  = 7;
+                                hlH  = 9;
                             }
 #else
                             UI_PrintStringSmallBold(String, 32 + 4, 0, line);
@@ -2109,7 +2126,12 @@ void UI_DisplayMain(void)
 #ifdef ENABLE_FEAT_F4HWN
             if ((rxActive || mode == VFO_MODE_TX) && !isMainOnly())
             {
-                UI_GOGU_InvertArea(hlX0, hlX1, line * 8 + hlY, 1);
+                const uint8_t y = line * 8 + hlY;
+                UI_MAIN_DrawBox(hlX0, hlX1, y, hlH);
+                // MR frequency: the scan-list tag holds the top right corner.
+                // XOR a second box there so the outline steps down around it.
+                if (hlX1 == 127 && IS_MR_CHANNEL(displayChannel))
+                    UI_MAIN_DrawBox(112, 127, y, 8);
             }
 #endif
         }

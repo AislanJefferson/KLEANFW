@@ -9,13 +9,14 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 - Main screen with two VFOs (every RxMode except MAIN ONLY): the VFO that is
   receiving (squelch open, MONITOR included) or transmitting gets a 1 px
-  underline under its name, so the active one is easy to spot. Without a name
-  on screen (VFO in frequency, ChDisp FREQ or CHANNEL NUMBER) it underlines the
-  frequency (small digits included) or `CH-xxxx`; with NAME+FREQ it sits
-  between the name and the frequency. The line uses a pixel row the fonts
-  leave blank, so it touches neither the text nor the scan-list tag. An
-  inverted band was tried first and dropped after the radio test (too heavy
-  on the screen). +144 B; RAM unchanged. Not radio-tested.
+  hollow box (rounded corners) around its name, so the active one is easy to
+  spot. Without a name on screen (VFO in frequency, ChDisp FREQ or CHANNEL
+  NUMBER) the box goes around the frequency (small digits included) or
+  `CH-xxxx`; on a channel in FREQ it steps down around the scan-list tag. With
+  NAME+FREQ it goes around the frequency row under the name (the small name
+  has no free pixel row above it). An inverted band and a 1 px underline were
+  tried first and dropped after the radio test. +284 B; RAM unchanged. Not
+  radio-tested.
 
 ## KLEANFW 0.2.4 — 2026-11-28
 
