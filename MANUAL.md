@@ -689,7 +689,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
   - `NAME + FREQ`: o nome (ou `CH-xxxx`) em cima e a frequência em baixo.
 - **Padrão**: FREQ.
 - **Quando mudar**: `NAME` ou `NAME + FREQ` quando seus canais têm nomes (`ChName` ou CHIRP).
-- Com dois VFOs na tela, o nome (ou a frequência) do VFO com atividade aparece invertido; veja a seção 18.
+- Com dois VFOs na tela, o nome (ou a frequência) do VFO com atividade aparece sublinhado; veja a seção 18.
 
 #### `BLTime`: tempo da luz de fundo
 
@@ -1492,7 +1492,7 @@ Configure em **Radio → RxMode** (ou com a ação **RX MODE**):
 - **F+3** num canal C/D alterna o modo VFO/MR desse canal prioritário sem mexer no A/B.
 - Edições no menu valem para o canal exibido (inclusive C/D).
 - Messenger, Search, Spectrum, CALLTX e PTT seguem o canal exibido.
-- Em todo modo com os dois VFOs na tela (todos menos MAIN ONLY), o VFO que está recebendo (squelch aberto, inclusive com MONITOR) ou transmitindo aparece com uma faixa invertida sobre o nome. Sem nome na tela (VFO em frequência, `ChDisp` FREQ ou CHANNEL NUMBER), a faixa cobre a frequência ou o `CH-xxxx`. Em `NAME + FREQ` só a linha do nome é invertida.
+- Em todo modo com os dois VFOs na tela (todos menos MAIN ONLY), o VFO que está recebendo (squelch aberto, inclusive com MONITOR) ou transmitindo aparece com um sublinhado fino sob o nome. Sem nome na tela (VFO em frequência, `ChDisp` FREQ ou CHANNEL NUMBER), o sublinhado fica sob a frequência (incluindo os 2 dígitos pequenos) ou sob o `CH-xxxx`. Em `NAME + FREQ` ele fica entre o nome e a frequência.
 
 ---
 

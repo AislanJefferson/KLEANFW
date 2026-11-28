@@ -1539,7 +1539,7 @@ void UI_DisplayMain(void)
         uint8_t           *p_line0    = gFrameBuffer[line + 0];
         enum Vfo_txtr_mode mode       = VFO_MODE_NONE;
         // Two VFOs on screen: the one with squelch open (or transmitting)
-        // gets its name/frequency drawn inverted, see below.
+        // gets its name/frequency underlined, see below.
         bool               rxActive   = false;
 #else
         const unsigned int line0 = 0;  // text screen line
@@ -1903,11 +1903,10 @@ void UI_DisplayMain(void)
         else
         {
 #ifdef ENABLE_FEAT_F4HWN
-            // Band inverted on the active VFO: x 31..112 over hlH rows (the
-            // scan-list tag sits at x 113+ on row `line`).  A big frequency
-            // (hlFreq) also takes row `line + 1` to the edge (2 small digits).
-            bool hlFreq = true;
-            uint8_t hlH = 16;
+            // 1 px underline under the active VFO's name/frequency, on a pixel
+            // row the fonts leave blank (big text and digits: 15, small: 7).
+            // Default: the big frequency, its 2 small digits included.
+            uint8_t hlX0 = 34, hlX1 = 125, hlY = 15;
 #endif
 #ifdef ENABLE_ALARM
             // The site alarm transmits without VFO_MODE_TX (set above otherwise).
@@ -2008,7 +2007,8 @@ void UI_DisplayMain(void)
                         sprintf(String, "CH-%04u", displayChannel + 1);
                         UI_PrintString(String, 36, 0, line, 8);
 #ifdef ENABLE_FEAT_F4HWN
-                        hlFreq = false;
+                        hlX0 = 36;
+                        hlX1 = 90;
 #endif
                         break;
 
@@ -2025,7 +2025,8 @@ void UI_DisplayMain(void)
                             String[10] = 0;
                             UI_PrintString(String, 33, 0, line, 8);
 #ifdef ENABLE_FEAT_F4HWN
-                            hlFreq = false;
+                            hlX0 = 33;
+                            hlX1 = 31 + strlen(String) * 8;
 #endif
                         }
                         else {
@@ -2044,9 +2045,10 @@ void UI_DisplayMain(void)
                                 {
                                     UI_PrintStringSmallNormal(String, 32 + 4, 0, line);     
                                 }
-                                // only the name row; the frequency below stays plain
-                                hlFreq = false;
-                                hlH    = 8;
+                                // under the name row, above the frequency
+                                hlX0 = 36;
+                                hlX1 = 34 + strlen(String) * 7;
+                                hlY  = 7;
                             }
 #else
                             UI_PrintStringSmallBold(String, 32 + 4, 0, line);
@@ -2107,10 +2109,7 @@ void UI_DisplayMain(void)
 #ifdef ENABLE_FEAT_F4HWN
             if ((rxActive || mode == VFO_MODE_TX) && !isMainOnly())
             {
-                const uint8_t y = line * 8;
-                UI_GOGU_InvertArea(31, 112, y, hlH);
-                if (hlFreq)
-                    UI_GOGU_InvertArea(113, 127, y + 8, 8);
+                UI_GOGU_InvertArea(hlX0, hlX1, line * 8 + hlY, 1);
             }
 #endif
         }
