@@ -25,8 +25,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   in the frequency field at the top center of the same screen (`---.---`,
   `----.---` from 1 GHz up) instead of a separate screen with big digits.
   The graph (or the S-meter) stays behind it, frozen while typing. The keys
-  and rules of the editor are unchanged. +32 B; RAM unchanged. Not
-  radio-tested.
+  and rules of the editor are unchanged. +32 B; RAM unchanged.
+  Radio-tested.
 
 ## KLEANFW 0.2.4 — 2026-11-28
 
