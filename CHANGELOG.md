@@ -3,7 +3,19 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.2.4 — 2026-11-28
+
+Firmware only: the main screen boxes the active VFO, the Spectrum key 5
+frequency editor works like the main VFO screen, is typed in place in the
+frequency field and lands at the graph center, held keys no longer act twice
+in the Spectrum, the main screen shows the modulation while transmitting, the
+Full Watch arrows no longer scroll and ScPri hops stay hidden while scanning.
+The EEPROM layout and the apps are the same as 0.2.3 (the CHIRP module only
+gets the new version). Image 120,360 / 120,832 bytes (472 bytes free); RAM
+15,616 / 16,384 bytes at link time. The active VFO box, the in-place key 5
+field and the fixed Full Watch arrows are radio-tested; the other changes are
+not radio-tested yet. Each item gives its own size change. Re-published on
+the same day with the active VFO box and the in-place key 5 field.
 
 ### Added
 
@@ -27,20 +39,6 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   The graph (or the S-meter) stays behind it, frozen while typing. The keys
   and rules of the editor are unchanged. +32 B; RAM unchanged.
   Radio-tested.
-
-## KLEANFW 0.2.4 — 2026-11-28
-
-Firmware only: the Spectrum key 5 frequency editor works like the main VFO
-screen and lands at the graph center, held keys no longer act twice in the
-Spectrum, the main screen shows the modulation while transmitting, the Full
-Watch arrows no longer scroll and ScPri hops stay hidden while scanning. The
-EEPROM layout and the apps are the same as 0.2.3 (the CHIRP module only gets
-the new version). Image 120,044 / 120,832 bytes (788 bytes free); RAM 15,616 /
-16,384 bytes at link time. The fixed Full Watch arrows are radio-tested; the
-other changes are not radio-tested yet. Each item gives its own size change.
-
-### Changed
-
 - Main screen TX: the transmitting VFO shows its modulation (FM/AM/USB) on
   the attribute line, as in RX, instead of the small TX power bars (with
   SetGUI CLASSIC at LOW1 a single bar looked like a "."). The TX power is
@@ -61,10 +59,9 @@ other changes are not radio-tested yet. Each item gives its own size change.
   window is above 1 GHz; `*` no longer types a point). The last digit applies
   the frequency, MENU applies it earlier with the missing digits as zeros,
   EXIT deletes one digit and cancels when empty, and a frequency outside the
-  band goes to the band limit (MENU used to ignore it). Big digits in the
-  middle of the screen. Resolution is now 1 kHz, as on the VFO screen. Uses
-  the main screen input box (`gInputBox`). The listening screen's key 5 uses
-  the same editor. -100 B; RAM -32 B. Not radio-tested.
+  band goes to the band limit (MENU used to ignore it). Resolution is now
+  1 kHz, as on the VFO screen. Uses the main screen input box (`gInputBox`).
+  The listening screen's key 5 uses the same editor. -100 B; RAM -32 B. Not radio-tested.
 - Spectrum key 5 editor: keys no longer repeat when held, as on the main VFO
   screen (a held digit typed it again, a held EXIT deleted every digit and
   then closed the editor). +8 B; RAM unchanged. Not radio-tested.
