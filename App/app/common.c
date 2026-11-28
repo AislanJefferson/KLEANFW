@@ -42,10 +42,7 @@ void COMMON_SwitchVFOs()
             gInputBoxIndex = 0;
             gHasVfoBackup = false;
         }
-        /* C/D live in RAM only (the radio always boots on the A/B page):
-         * save just the A/B selection, so C/D add no flash writes. */
-        if (!APP_FullWatchManualTxSelected())
-            gRequestSaveSettings = true;
+        gRequestSaveSettings = true;
         gRequestDisplayScreen = DISPLAY_MAIN;
         return;
     }
