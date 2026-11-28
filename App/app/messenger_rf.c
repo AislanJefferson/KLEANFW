@@ -910,10 +910,14 @@ bool MSG_RF_PrepareManualVoiceTx(void)
     /* BusyCL must be checked here: the restore below drops the RX state to
      * FUNCTION_FOREGROUND, so RADIO_PrepareTX() would never see the busy
      * channel. Test the VFO that will transmit (respond target, or the one
-     * RADIO_SelectVfos() makes gTxVfo) and leave the reception untouched. */
+     * RADIO_SelectVfos() makes gTxVfo) and leave the reception untouched.
+     * With dual RX on, MAIN TX can hear the other VFO: block only when the
+     * VFO receiving (gRxVfo) listens on the TX VFO's RX frequency. */
     const VFO_Info_t *tx_vfo = respond_target != NULL
         ? respond_target : &gEeprom.VfoInfo[gEeprom.TX_VFO];
-    if (gCurrentFunction == FUNCTION_RECEIVE && tx_vfo->BUSY_CHANNEL_LOCK)
+    if (gCurrentFunction == FUNCTION_RECEIVE && tx_vfo->BUSY_CHANNEL_LOCK &&
+        (gEeprom.DUAL_WATCH == DUAL_WATCH_OFF ||
+         gRxVfo->pRX->Frequency == tx_vfo->pRX->Frequency))
         return false;
 
     MSG_RF_HardRestoreVoicePath();

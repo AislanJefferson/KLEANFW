@@ -446,6 +446,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Padrão**: OFF.
 - **Quando mudar**: em canais compartilhados, para não "pisar" em quem já está falando.
 - **Repetidoras**: vale a frequência de RX, que é a saída da repetidora. O offset de TX não interfere. Com `RxCTCS`/`RxDCS` configurado, o bloqueio só age enquanto o código recebido bate.
+- **Com dois VFOs na escuta** (`MAIN TX DUAL RX`, `MAIN TX FULL RX`): vale o `BusyCL` do canal de TX, e só bloqueia se o sinal estiver nele (ou em outro VFO na mesma frequência de RX). Um sinal em outro canal não bloqueia o PTT, mesmo que esse canal tenha `BusyCL` em `ON`. Nos modos `RESPOND` o PTT transmite no canal que está recebendo, então vale o `BusyCL` dele.
 - Quando o PTT é bloqueado, aparece `BUSY` no VFO e a recepção continua normalmente. Sem `RxCTCS`/`RxDCS`, o bloqueio segue até a repetidora derrubar a portadora, inclusive no tempo de cauda (*hang time*).
 
 #### `Compnd`: compander *(canal)*

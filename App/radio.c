@@ -1339,6 +1339,8 @@ void RADIO_SetVfoState(VfoState_t State)
 void RADIO_PrepareTX(void)
 {
     VfoState_t State = VFO_STATE_NORMAL;  // default to OK to TX
+    // VFO receiving now; the dual-RX block below may replace gRxVfo with gTxVfo
+    const uint32_t busyFreq = gRxVfo->pRX->Frequency;
 
     if (gEeprom.DUAL_WATCH != DUAL_WATCH_OFF)
     {   // dual-RX is enabled
@@ -1379,8 +1381,10 @@ void RADIO_PrepareTX(void)
     } else if (SerialConfigInProgress()) {
         // TX is disabled or config upload/download in progress
         State = VFO_STATE_TX_DISABLE;
-    } else if (gCurrentVfo->BUSY_CHANNEL_LOCK && gCurrentFunction == FUNCTION_RECEIVE) {
-        // busy RX'ing a station
+    } else if (gCurrentVfo->BUSY_CHANNEL_LOCK && gCurrentFunction == FUNCTION_RECEIVE &&
+               (gEeprom.DUAL_WATCH == DUAL_WATCH_OFF ||
+                busyFreq == gCurrentVfo->pRX->Frequency)) {
+        // busy RX'ing a station on the TX channel
         State = VFO_STATE_BUSY;
     } else if (gBatteryDisplayLevel == 0) {
         // charge your battery !git co

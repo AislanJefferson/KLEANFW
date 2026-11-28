@@ -3,6 +3,22 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+Image 120,400 / 120,832 bytes (432 bytes free); RAM 15,616 / 16,384 bytes
+at link time. Not radio-tested yet.
+
+### Fixed
+
+- BusyCL in MAIN TX DUAL RX and MAIN TX FULL RX: a signal on the other VFO
+  no longer blocks the PTT when only the TX channel has BusyCL ON. The PTT is
+  now blocked only while the VFO that is receiving listens on the TX
+  channel's RX frequency (the TX channel itself, or another one on the same
+  frequency). A signal on a non-TX channel with BusyCL ON still does not
+  block the TX channel. MAIN ONLY, CROSS BAND and the RESPOND modes keep
+  their behavior. Same rule in `RADIO_PrepareTX()` (VOX and builds without
+  Messenger). +40 B; RAM unchanged. Not radio-tested.
+
 ## KLEANFW 0.2.4 — 2026-11-28
 
 Firmware only: the main screen boxes the active VFO, the Spectrum key 5
