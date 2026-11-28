@@ -757,6 +757,7 @@ static bool UI_DrawScanProgress(void)
 
 // ----------------------------------------
 
+#ifndef ENABLE_RSSI_BAR
 static void DrawSmallPowerBars(uint8_t *p, unsigned int level)
 {
     if(level>6)
@@ -771,6 +772,8 @@ static void DrawSmallPowerBars(uint8_t *p, unsigned int level)
         memset(p + 2 + i*3, bar, 2);
     }
 }
+#endif
+
 #if defined ENABLE_AUDIO_BAR || defined ENABLE_RSSI_BAR
 
 static void DrawLevelBar(uint8_t xpos, uint8_t line, uint8_t level, uint8_t bars)
@@ -1399,58 +1402,6 @@ void UI_FormatFrequency(uint32_t freq, char *buffer) {
 }
 
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-#define FULL_WATCH_ARROW_Y     25u
-#define FULL_WATCH_ARROW_WIDTH 16u
-
-static bool gFullWatchArrowsVisible;
-
-static void UI_MAIN_DrawFullWatchArrows(uint8_t x, uint8_t phase)
-{
-    const uint8_t *glyph = gFont3x5['>' - ' '];
-    uint8_t *line = gFrameBuffer[FULL_WATCH_ARROW_Y / 8u];
-    const uint8_t mask = (uint8_t)(0x1Fu << (FULL_WATCH_ARROW_Y % 8u));
-    const uint8_t end = x + FULL_WATCH_ARROW_WIDTH;
-
-    for (uint8_t column = 0; column < FULL_WATCH_ARROW_WIDTH; column++)
-        line[x + column] &= (uint8_t)~mask;
-
-    for (uint8_t arrow = 0; arrow < 4u; arrow++)
-    {
-        const uint8_t arrowX = x + arrow * 4u + phase;
-        if (arrowX + 2u >= end)
-            continue;
-
-        for (uint8_t column = 0; column < 3u; column++)
-            line[arrowX + column] |=
-                (uint8_t)(glyph[column] << (FULL_WATCH_ARROW_Y % 8u));
-    }
-}
-
-void UI_MAIN_UpdateFullWatchArrows(void)
-{
-    if (!gFullWatchArrowsVisible ||
-        gScreenToDisplay != DISPLAY_MAIN ||
-        center_line != CENTER_LINE_NONE ||
-        (gEeprom.KEY_LOCK && gKeypadLocked > 0) ||
-        gUpdateDisplay ||
-        APP_IsScreenSaverDisplayed())
-        return;
-
-    uint8_t count;
-    APP_GetFullWatchBackgroundVfos(&count);
-    if (count == 0)
-        return;
-
-    const uint8_t x = count == 1 ? 53u : 45u;
-    UI_MAIN_DrawFullWatchArrows(x, APP_GetFullWatchScrollPhase());
-    ST7565_DrawLine(x, (FULL_WATCH_ARROW_Y / 8u) + 1u,
-                    &gFrameBuffer[FULL_WATCH_ARROW_Y / 8u][x],
-                    FULL_WATCH_ARROW_WIDTH);
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-    K5VIEWER_Update(false);
-#endif
-}
-
 static void UI_MAIN_DrawFullWatchPriorities(void)
 {
     if (gEeprom.DUAL_WATCH != DUAL_WATCH_FULL ||
@@ -1466,11 +1417,11 @@ static void UI_MAIN_DrawFullWatchPriorities(void)
     if (count == 0)
         return;
 
-    gFullWatchArrowsVisible = true;
     GUI_DisplaySmallest(count == 1 ? "TRIPLE WATCH" : "QUAD WATCH",
                         3u, 25u, false, true);
-    UI_MAIN_DrawFullWatchArrows(count == 1 ? 53u : 45u,
-                                APP_GetFullWatchScrollPhase());
+    /* Static arrows: no scroll animation, so no partial LCD redraw on
+     * every Full Watch step (less CPU and SPI traffic). */
+    GUI_DisplaySmallest(">>>>", count == 1 ? 53u : 45u, 25u, false, true);
 
     for (uint8_t i = 0; i < count; i++)
     {
@@ -1518,9 +1469,6 @@ void UI_DisplayMain(void)
     char               String[22];
 
     center_line = CENTER_LINE_NONE;
-#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-    gFullWatchArrowsVisible = false;
-#endif
 
 #ifdef ENABLE_FEAT_F4HWN_SCAN_PROGRESS
     if (gScanStateDir == SCAN_OFF)
@@ -1582,7 +1530,6 @@ void UI_DisplayMain(void)
         }
         const bool         isMainVFO  = (vfo_num == gEeprom.TX_VFO);
         uint8_t           *p_line0    = gFrameBuffer[line + 0];
-        uint8_t           *p_line1    = gFrameBuffer[line + 1];
         enum Vfo_txtr_mode mode       = VFO_MODE_NONE;      
 #else
         const unsigned int line0 = 0;  // text screen line
@@ -1590,7 +1537,6 @@ void UI_DisplayMain(void)
         const unsigned int line       = (vfo_num == 0) ? line0 : line1;
         const bool         isMainVFO  = (vfo_num == gEeprom.TX_VFO);
         uint8_t           *p_line0    = gFrameBuffer[line + 0];
-        uint8_t           *p_line1    = gFrameBuffer[line + 1];
         enum Vfo_txtr_mode mode       = VFO_MODE_NONE;
 #endif
 
@@ -2134,53 +2080,12 @@ void UI_DisplayMain(void)
 
         // ----------------------------------------
 
-        {   // show the TX/RX level
-            int8_t Level = -1;
-
-            if (mode == VFO_MODE_TX)
-            {   // TX power level
-                /*
-                switch (gRxVfo->OUTPUT_POWER)
-                {
-                    case OUTPUT_POWER_LOW1:     Level = 2; break;
-                    case OUTPUT_POWER_LOW2:     Level = 2; break;
-                    case OUTPUT_POWER_LOW3:     Level = 2; break;
-                    case OUTPUT_POWER_LOW4:     Level = 2; break;
-                    case OUTPUT_POWER_LOW5:     Level = 2; break;
-                    case OUTPUT_POWER_MID:      Level = 4; break;
-                    case OUTPUT_POWER_HIGH:     Level = 6; break;
-                }
-
-                if (gRxVfo->OUTPUT_POWER == OUTPUT_POWER_MID) {
-                    Level = 4;
-                } else if (gRxVfo->OUTPUT_POWER == OUTPUT_POWER_HIGH) {
-                    Level = 6;
-                } else {
-                    Level = 2;
-                }
-                */
-
-                // The VFO drawn here (the one transmitting), not gRxVfo: in
-                // CROSS BAND with Dual Watch off gRxVfo is the other VFO.
-                uint8_t currentPower = displayVfo->OUTPUT_POWER;
-
-                if(currentPower == OUTPUT_POWER_USER)
-                    Level = gSetting_set_pwr;
-                else
-                    Level = currentPower - 1;
-            }
-            else 
-            if (mode == VFO_MODE_RX)
-            {   // RX signal level
-                #ifndef ENABLE_RSSI_BAR
-                    // bar graph
-                    if (gVFO_RSSI_bar_level[vfo_num] > 0)
-                        Level = gVFO_RSSI_bar_level[vfo_num];
-                #endif
-            }
-            if(Level >= 0)
-                DrawSmallPowerBars(p_line1 + LCD_WIDTH, Level);
-        }
+#ifndef ENABLE_RSSI_BAR
+        // RX signal level bar graph. No TX power bars: the transmitting VFO
+        // shows its modulation there, as in RX (the power is shown as text).
+        if (mode == VFO_MODE_RX && gVFO_RSSI_bar_level[vfo_num] > 0)
+            DrawSmallPowerBars(gFrameBuffer[line + 2], gVFO_RSSI_bar_level[vfo_num]);
+#endif
 
         // ----------------------------------------
 
@@ -2212,8 +2117,7 @@ void UI_DisplayMain(void)
                 if (code_type < ARRAY_SIZE(code_list))
                     s = code_list[code_type];
 #ifdef ENABLE_FEAT_F4HWN
-                if(gCurrentFunction != FUNCTION_TRANSMIT || activeTxVFO != vfo_num)
-                    t = gModulationStr[mod];
+                t = gModulationStr[mod];
 #endif
                 break;
             }
@@ -2315,11 +2219,6 @@ void UI_DisplayMain(void)
                 //sprintf(String, "%s", pwr_long[currentPower]);
                 //GUI_DisplaySmallest(String, 24, line == 0 ? 17 : 49, false, true);
                 GUI_DisplaySmallest(pwr_long[currentPower], 24, line == 0 ? 17 : 49, false, true);
-
-                // The arrow (x=19..21) would cover the 7th TX power bar
-                // (x=20..21), so it is left out on the VFO that is transmitting.
-                if (mode == VFO_MODE_TX)
-                    userPower = false;
             }
 
             if(userPower == true)

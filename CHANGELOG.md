@@ -3,6 +3,21 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Changed
+
+- Main screen TX: the transmitting VFO shows its modulation (FM/AM/USB) on
+  the attribute line, as in RX, instead of the small TX power bars (with
+  SetGUI CLASSIC at LOW1 a single bar looked like a "."). The TX power is
+  still shown as text (`L1`..`H` / `LOW1`..`HIGH`), and the USER power
+  arrow is no longer hidden in TINY while transmitting. -36 B; RAM
+  unchanged. Not radio-tested.
+- Triple/Quad Watch: the `>>>>` arrows on the center line no longer scroll.
+  They are drawn fixed, which removes the partial LCD redraw (and K5Viewer
+  update) on every Full Watch step, for less CPU and SPI work and lower
+  power use. -272 B; RAM unchanged. Radio-tested.
+
 ## KLEANFW 0.2.3 — 2026-11-26
 
 Adds the COMPANDER RX side-key action and three sonde apps, opens QR Map with
