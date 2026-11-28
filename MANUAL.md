@@ -1457,7 +1457,7 @@ Em MR, as teclas 1, 7, 2, 8, 5 e 0 ficam inativas: o gráfico mostra a lista int
 |---|---|
 | **UP/DOWN** | Ajuste fino (ou ajuste do ganho, com o menu de ganho aberto) |
 | **MENU** | Percorre os ganhos LNAs → LNA → PGA |
-| **5** | Digitar uma frequência para a escuta (só em VFO), com o mesmo editor do gráfico (seção 17.1). A faixa do gráfico não muda, e o segundo PTT leva essa frequência |
+| **5** | Digitar uma frequência para a escuta (só em VFO), com o mesmo editor do gráfico (seção 17.1), no campo do topo central sobre o medidor S. A faixa do gráfico não muda, e o segundo PTT leva essa frequência |
 | **SIDE1** | Monitor |
 | **0** | Muda a modulação da escuta (só em VFO; a escuta continua abrindo com o mesmo nível de disparo) |
 | **6** | Largura de banda de escuta (em MR continua valendo depois do EXIT, para todos os canais; o canal não muda) |
