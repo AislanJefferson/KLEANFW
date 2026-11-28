@@ -549,7 +549,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Opções**: `OFF`, `ON`.
 - **Padrão**: ON.
 - **Quando mudar**: desligue se você não usa canais prioritários e quer um scan contínuo.
-- **Atenção**: com prioridade ligada, aparece um `+` após o nome da lista na barra de status.
+- **Atenção**: com prioridade ligada, aparece um `+` após o nome da lista na barra de status. As idas a `PriCh1`/`PriCh2` não aparecem na tela: ela continua no canal da lista até haver sinal ou mensagem num canal prioritário (seção 8.3).
 
 #### `PriCh1` / `PriCh2`: canais prioritários
 
@@ -741,8 +741,8 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
   - `TINY`: fonte 3x5 com textos longos, como `LOW1` e `NAR+`. Mostra o valor do tom (ou o passo, sem tom) em todos os RxModes;
   - `CLASSIC`: fonte maior com textos curtos, como `L1` e `N+`. Com dois VFOs na tela, mostra só o tipo do tom (`CT`/`DC`), sem o valor nem o passo; no modo MAIN ONLY, o tom e o passo aparecem na linha de baixo.
 - **Padrão**: CLASSIC.
-- **Também muda**: as barras de potência no TX (todas iguais no TINY, crescentes no CLASSIC) e o valor do sinal na recepção (`-93 dBm` na fonte 3x5 no TINY, `-93` na fonte maior no CLASSIC).
-- **Atenção**: a seção 13 mostra como a largura de banda aparece em cada estilo. No TINY, a seta da potência `USER` não aparece no VFO que está transmitindo: ali ficam as barras de potência do TX.
+- **Também muda**: o valor do sinal na recepção (`-93 dBm` na fonte 3x5 no TINY, `-93` na fonte maior no CLASSIC).
+- **Atenção**: a seção 13 mostra como a largura de banda aparece em cada estilo. No TX, o VFO que transmite mostra a modulação (`FM`/`AM`/`USB`) como no RX, e a potência continua em texto (`L1`…`H` / `LOW1`…`HIGH`), com a seta `USER` também no TINY.
 
 ### 6.8 Timers
 
@@ -1456,7 +1456,7 @@ Em MR, as teclas 1, 7, 2, 8, 5 e 0 ficam inativas: o gráfico mostra a lista int
 |---|---|
 | **UP/DOWN** | Ajuste fino (ou ajuste do ganho, com o menu de ganho aberto) |
 | **MENU** | Percorre os ganhos LNAs → LNA → PGA |
-| **5** | Digitar uma frequência para a escuta (só em VFO). A faixa do gráfico não muda, e o segundo PTT leva essa frequência |
+| **5** | Digitar uma frequência para a escuta (só em VFO), com o mesmo editor do gráfico (seção 17.1). A faixa do gráfico não muda, e o segundo PTT leva essa frequência |
 | **SIDE1** | Monitor |
 | **0** | Muda a modulação da escuta (só em VFO; a escuta continua abrindo com o mesmo nível de disparo) |
 | **6** | Largura de banda de escuta (em MR continua valendo depois do EXIT, para todos os canais; o canal não muda) |

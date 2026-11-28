@@ -5,6 +5,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
+Image 120,008 / 120,832 bytes (824 bytes free); RAM 15,616 / 16,384 bytes
+at link time. The fixed Full Watch arrows are radio-tested; the other
+changes are not radio-tested yet. Each item gives its own size change.
+
 ### Changed
 
 - Main screen TX: the transmitting VFO shows its modulation (FM/AM/USB) on
@@ -20,9 +24,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - Spectrum (F+5) in VFO: a frequency typed with key 5 now lands at the center
   of the graph with every scan step. From 2.5 kHz up it used to land at the
   left edge. Near the band limits the window still stops at the band edge.
-  Entering Spectrum from the VFO uses the same helper (same behavior). Image
-  120,404 / 120,832 bytes (-4 B, 428 bytes free); RAM 15,648 bytes. Not
-  radio-tested.
+  Entering Spectrum from the VFO uses the same helper (same behavior). -4 B;
+  RAM unchanged. Not radio-tested.
 - Spectrum key 5: the frequency editor now works like the main VFO screen.
   Digits fill `---.---` (MHz.kHz, fixed point, one more MHz digit when the
   window is above 1 GHz; `*` no longer types a point). The last digit applies
@@ -30,8 +33,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   EXIT deletes one digit and cancels when empty, and a frequency outside the
   band goes to the band limit (MENU used to ignore it). Big digits in the
   middle of the screen. Resolution is now 1 kHz, as on the VFO screen. Uses
-  the main screen input box (`gInputBox`). Image 120,304 / 120,832 bytes
-  (-100 B, 528 bytes free); RAM 15,616 bytes (-32 B). Not radio-tested.
+  the main screen input box (`gInputBox`). The listening screen's key 5 uses
+  the same editor. -100 B; RAM -32 B. Not radio-tested.
 - Scan with the scan priority on (`ScPri`, `+`): the screen no longer
   flashes PriCh1/PriCh2 between the list channels. The scanner still checks
   them as before, but the main screen keeps the list channel, the RSSI
@@ -42,8 +45,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   The scan state (`gScanStateDir`, `gScanKeepResult`, `gScanPauseMode` and
   the new priority-hop flag) is now one struct, so a function that touches
   several of them loads a single base address (-88 B), which pays for the
-  change. Image 120,008 / 120,832 bytes (+8 B, 824 bytes free); RAM 15,616
-  bytes (unchanged). Not radio-tested.
+  change. +8 B; RAM unchanged. Not radio-tested.
 
 ## KLEANFW 0.2.3 — 2026-11-26
 
