@@ -13,6 +13,15 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   Entering Spectrum from the VFO uses the same helper (same behavior). Image
   120,404 / 120,832 bytes (-4 B, 428 bytes free); RAM 15,648 bytes. Not
   radio-tested.
+- Spectrum key 5: the frequency editor now works like the main VFO screen.
+  Digits fill `---.---` (MHz.kHz, fixed point, one more MHz digit when the
+  window is above 1 GHz; `*` no longer types a point). The last digit applies
+  the frequency, MENU applies it earlier with the missing digits as zeros,
+  EXIT deletes one digit and cancels when empty, and a frequency outside the
+  band goes to the band limit (MENU used to ignore it). Big digits in the
+  middle of the screen. Resolution is now 1 kHz, as on the VFO screen. Uses
+  the main screen input box (`gInputBox`). Image 120,304 / 120,832 bytes
+  (-100 B, 528 bytes free); RAM 15,616 bytes (-32 B). Not radio-tested.
 
 ## KLEANFW 0.2.3 — 2026-11-26
 
