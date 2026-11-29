@@ -10,7 +10,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - Main screen: the RX blink now uses the hollow arrow, so it is no longer
   mistaken for the selected-VFO marker. On the selected VFO it alternates
   filled/hollow arrow (the marker never disappears); on the other VFO it
-  alternates hollow arrow/nothing. Not yet radio-tested. +16 B.
+  alternates hollow arrow/nothing. The hollow arrow is now a closed
+  triangle (before it was a `>` without the left side); the TX marker of the
+  non-selected VFO uses the same drawing. Radio-tested. +16 B.
 
 ## KLEANFW 0.2.5 — 2026-11-29
 

@@ -278,10 +278,10 @@ const uint8_t BITMAP_VFO_Default[7] =
     0b00000000
 };
 
-// Compact empty arrow
+// Compact hollow arrow (outline of BITMAP_VFO_Default, left side closed)
 const uint8_t BITMAP_VFO_NotDefault[7] =
 {
-    0b00100010,
+    0b00111110,
     0b00100010,
     0b00010100,
     0b00010100,
