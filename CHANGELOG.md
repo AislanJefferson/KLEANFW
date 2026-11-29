@@ -3,7 +3,16 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.2.5 — 2026-11-29
+
+Firmware only: the VFO marker arrow sits next to the channel name or frequency
+and both channel names are bold in NAME+FREQ, the active VFO box also shows in
+MAIN ONLY and fits the frequency more tightly, frequencies like 125.300 can now
+be typed from 1 GHz and above, and the Spectrum key 5 entry recalibrates
+the graph. The EEPROM layout and the apps are the same as 0.2.4 (the CHIRP
+module only gets the new version). Image 120,532 / 120,832 bytes (300 bytes
+free); RAM 15,616 / 16,384 bytes at link time. All changes are radio-tested.
+Each item gives its own size change.
 
 ### Changed
 
@@ -17,8 +26,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - Main screen: the hollow box around the receiving/transmitting VFO now also
   shows in RxMode MAIN ONLY (so in every RxMode). Same box as with two VFOs;
   in NAME+FREQ it surrounds the big frequency below the name and steps down
-  over the 2 small digits, as in FREQ. The box shows in MAIN ONLY on the
-  radio; the NAME+FREQ step is not radio-tested yet. +8 B.
+  over the 2 small digits, as in FREQ. Radio-tested. +8 B.
 
 ### Fixed
 
@@ -28,9 +36,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   editor switched to `0__.___`. The width now comes from the frequency before
   the entry and stays while typing; in the 1 GHz format the 1st digit picks
   `0` = below 1 GHz (4 MHz digits), `1` = 1xxx MHz, `2`-`9` = 6 digits
-  (`462300` = 462.300, the top is 1300 MHz). Below 1 GHz nothing changes. Not
-  radio-tested yet. +48 B; the .bin is 120,532 / 120,832 bytes (300 bytes
-  free).
+  (`462300` = 462.300, the top is 1300 MHz). Below 1 GHz nothing changes.
+  Radio-tested. +48 B.
 - Main screen: at 1 GHz and above (frequency all in the big font, no small
   digits) the active VFO box now ends right after the last digit, as tight as
   its left side, instead of running to the screen edge with 16 empty pixels.
@@ -38,16 +45,15 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   Radio-tested. +12 B.
 - Main screen: in VFO below 1 GHz (two VFOs and MAIN ONLY) the active VFO box
   now steps down over the 2 small frequency digits, as it already did on a
-  channel in FREQ, instead of leaving the empty half row above them. Not
-  radio-tested yet. −24 B; the .bin is 120,484 / 120,832 bytes (348 bytes
-  free).
+  channel in FREQ, instead of leaving the empty half row above them.
+  Radio-tested. −24 B.
 - VFO Spectrum: key `5` (typed frequency) now recalibrates the graph scale and
   the trigger level from the first sweep at the new frequency, as on entry
   (F+5) and on an MR list change (key `4`). Before, the new frequency kept the
   previous scale and trigger, so a jump to another band could draw the trace
   on the bottom axis or above the top, and the trigger could sit under the
-  noise (RX opening all the time) or over the signal (never opening). Not
-  radio-tested yet. +8 B; the .bin is 120,408 / 120,832 bytes (424 bytes free).
+  noise (RX opening all the time) or over the signal (never opening).
+  Radio-tested. +8 B.
 
 ## KLEANFW 0.2.4 — 2026-11-28
 
