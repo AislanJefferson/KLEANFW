@@ -3,6 +3,18 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- VFO Spectrum: key `5` (typed frequency) now recalibrates the graph scale and
+  the trigger level from the first sweep at the new frequency, as on entry
+  (F+5) and on an MR list change (key `4`). Before, the new frequency kept the
+  previous scale and trigger, so a jump to another band could draw the trace
+  on the bottom axis or above the top, and the trigger could sit under the
+  noise (RX opening all the time) or over the signal (never opening). Not
+  radio-tested yet. +8 B; the .bin is 120,408 / 120,832 bytes (424 bytes free).
+
 ## KLEANFW 0.2.4 — 2026-11-28
 
 Firmware only: the main screen boxes the active VFO, the Spectrum key 5

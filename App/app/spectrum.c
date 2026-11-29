@@ -2512,8 +2512,11 @@ static void ApplyFreqInput(void)
     if (currentState == SPECTRUM)
     {
         CenterVfoScanWindowOn(f);
+        // New frequency, maybe another band: calibrate scale and trigger
+        // from its first sweep, as on entry (F+5) and on key 4 in MR.
+        initialCalibrationPending = true;
+        RearmRuntimeState();
         ResetBlacklist();
-        RelaunchScan();
     }
     else
     {
