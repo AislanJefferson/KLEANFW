@@ -83,9 +83,9 @@ direction:
 
    | File | What it is for |
    | --- | --- |
-   | `KLEANFW-v0.3.0.bin` | The firmware |
-   | `KLEANFW-v0.3.0-multiboot.bin` | The same image, named for a multiboot slot |
-   | `KLEANFW_0.3.0_chirp_module.py` | CHIRP module for this version |
+   | `KLEANFW-v0.3.1.bin` | The firmware |
+   | `KLEANFW-v0.3.1-multiboot.bin` | The same image, named for a multiboot slot |
+   | `KLEANFW_0.3.1_chirp_module.py` | CHIRP module for this version |
    | `FM-Search-Apps.zip` | `FMVFO.app`, `FMMemory.app` and `Search.app` |
    | `Apps.zip` | Every other overlay app (Beam is not supported) |
    | `SHA256SUMS.txt` | Checksums to verify the downloads |
@@ -150,10 +150,10 @@ default HOP sequence.
 
 - **Messenger** still talks to GOGUFW radios in plain text. Encrypted text only
   works between KLEANFW radios with the same CryKey; GOGUFW rejects it.
-- **CHIRP** needs `KLEANFW_0.3.0_chirp_module.py`. Over USB, CHIRP and UV Studio
+- **CHIRP** needs `KLEANFW_0.3.1_chirp_module.py`. Over USB, CHIRP and UV Studio
   read the host identity `KLEANFW v7.0.0`, which UV Studio uses to choose the
   64-slot layout and the F4HWN v7 app catalog. The radio itself, SystemInfo
-  and multiboot show `KLEANFW v0.3.0`.
+  and multiboot show `KLEANFW v0.3.1`.
 - **Apps** use the same official F4HWN API 4 as F4HWN v7, so official apps keep
   working. The apps that use the KLEANFW extension (FM VFO, FM Memory, Search,
   APRS RX/TX/Digi, ACARS RX, EPIRB 406, Sonde MTS01) need the builds made for
@@ -177,7 +177,7 @@ start:
 - [Troubleshooting](MANUAL.md#28-solução-de-problemas) and
   [legal notices](MANUAL.md#30-avisos-legais-e-licenças)
 
-Release notes: [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
+Release notes: [docs/releases/v0.3.1.md](docs/releases/v0.3.1.md).
 
 ## Build
 
@@ -196,14 +196,14 @@ cmake --build --preset Fusion
 ```
 
 The image must stay within **120,832 bytes**, including the 920-byte
-multiboot loader. Release 0.3.0 uses 120,324 bytes, leaving 508 bytes free, so
+multiboot loader. Release 0.3.1 uses 120,496 bytes, leaving 336 bytes free, so
 every change is measured. Setup guides:
 [BUILD_WITH_VSCODE.md](BUILD_WITH_VSCODE.md) (Docker) and
 [BUILD_VSCODE_MAC.md](BUILD_VSCODE_MAC.md) (native, macOS).
 
 ## Status and feedback
 
-0.3.0 is the current KLEANFW release. Open questions, such as STE on strong
+0.3.1 is the current KLEANFW release. Open questions, such as STE on strong
 repeaters and HOP timing under heavy load, are listed under *Known issues* in
 the [CHANGELOG](CHANGELOG.md). Report bugs in
 [GitHub Issues](https://github.com/AislanJefferson/KLEANFW/issues) with the

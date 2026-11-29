@@ -3,7 +3,13 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.3.1 — 2026-11-29
+
+Main screen and UV Studio: the active VFO box is dotted, and UV Studio can
+move apps between slots again. Same EEPROM layout as 0.3.0 (the CHIRP module
+only gets the new version); apps byte-identical to 0.3.0. Image 120,496 /
+120,832 bytes (336 bytes free); RAM 15,616 / 16,384 bytes at link time. All
+changes are radio-tested.
 
 ### Changed
 
