@@ -22,6 +22,15 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Fixed
 
+- VFO frequency entry (main screen and Spectrum key `5`) at 1 GHz and above:
+  125.300 can now be typed as `0125300`. The 6/7-digit width followed the
+  live frequency, so the leading `0` dropped the radio below 1 GHz and the
+  editor switched to `0__.___`. The width now comes from the frequency before
+  the entry and stays while typing; in the 1 GHz format the 1st digit picks
+  `0` = below 1 GHz (4 MHz digits), `1` = 1xxx MHz, `2`-`9` = 6 digits
+  (`462300` = 462.300, the top is 1300 MHz). Below 1 GHz nothing changes. Not
+  radio-tested yet. +48 B; the .bin is 120,532 / 120,832 bytes (300 bytes
+  free).
 - Main screen: at 1 GHz and above (frequency all in the big font, no small
   digits) the active VFO box now ends right after the last digit, as tight as
   its left side, instead of running to the screen edge with 16 empty pixels.

@@ -843,6 +843,7 @@ static void MAIN_Key_DIGITS(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
             gScreenChannelBackup = gEeprom.ScreenChannel[Vfo];
             gFreqChannelBackup = gEeprom.FreqChannel[Vfo];
             gHasVfoBackup = true;
+            gInputBoxStartFreq = gTxVfo->pRX->Frequency;
         }
 
         INPUTBOX_Append(Key);
@@ -872,10 +873,9 @@ static void MAIN_Key_DIGITS(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 #ifdef ENABLE_VOICE
             gAnotherVoiceID = (VOICE_ID_t)Key;
 #endif
-            uint8_t totalDigits = 6; // by default frequency is lower than 1 GHz
-            if (gTxVfo->pRX->Frequency >= _1GHz_in_KHz) {
-                totalDigits = 7; // if frequency is uppen than GHz
-            }
+            // 6 or 7 digits from the frequency before the entry and the
+            // 1st digit, not from the live value (see INPUTBOX_FreqDigits)
+            const uint8_t totalDigits = INPUTBOX_FreqDigits(gInputBoxStartFreq);
 
             if (gInputBoxIndex == 0) {
                 // do nothing

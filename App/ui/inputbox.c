@@ -16,11 +16,23 @@
 
 #include <string.h>
 
+#include "frequencies.h"
 #include "ui/inputbox.h"
 
 char    gInputBox[8];
 char    inputBoxAscii[9];
 uint8_t gInputBoxIndex;
+uint32_t gInputBoxStartFreq;
+
+// The width comes from the frequency before the entry (f), so it does not
+// change while the partial value is applied live. In the 1 GHz format the
+// 1st digit picks: 0 = below 1 GHz with 4 MHz digits (0125300 = 125.300),
+// 1 = 1xxx MHz, 2..9 = 6 digits (462300 = 462.300, the top is 1300 MHz).
+// Empty shows the format of f.
+uint8_t INPUTBOX_FreqDigits(uint32_t f)
+{
+    return (f >= _1GHz_in_KHz && (gInputBoxIndex == 0 || gInputBox[0] < 2)) ? 7 : 6;
+}
 
 void INPUTBOX_Append(const KEY_Code_t Digit)
 {

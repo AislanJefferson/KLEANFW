@@ -23,6 +23,10 @@
 
 extern char    gInputBox[8];
 extern uint8_t gInputBoxIndex;
+extern uint32_t gInputBoxStartFreq;  // VFO: frequency before the 1st digit
+
+// Frequency entry width: 7 = ----.--- (from 1 GHz), 6 = ---.---.
+uint8_t INPUTBOX_FreqDigits(uint32_t f);
 
 void INPUTBOX_Append(const KEY_Code_t Digit);
 

@@ -1920,7 +1920,7 @@ void UI_DisplayMain(void)
         else if (gInputBoxIndex > 0 && IS_FREQ_CHANNEL(displayChannel) && gEeprom.TX_VFO == vfo_num)
         {   // user entering a frequency
             const char * ascii = INPUTBOX_GetAscii();
-            bool isGigaF = frequency>=_1GHz_in_KHz;
+            const bool isGigaF = INPUTBOX_FreqDigits(gInputBoxStartFreq) == 7;
             sprintf(String, "%.*s.%.3s", 3 + isGigaF, ascii, ascii + 3 + isGigaF);
 #ifdef ENABLE_BIG_FREQ
             if(!isGigaF) {

@@ -1665,13 +1665,14 @@ static void FreqInput()
 }
 
 // Same entry as the main VFO screen: MHz.kHz with a fixed point, one more
-// MHz digit from 1 GHz up. The frequency is the one shown at the top center
-// (the listened one in STILL), not the sweep window start. Neither changes
-// while the editor is open (only the SPECTRUM sweep and SetF write them).
+// MHz digit from 1 GHz up, where the 1st digit 0 stays below 1 GHz and 2..9
+// switch to 6 digits (INPUTBOX_FreqDigits). The frequency is the one shown at
+// the top center (the listened one in STILL), not the sweep window start.
+// Neither changes while the editor is open (only the SPECTRUM sweep and SetF
+// write them).
 static uint8_t FreqInputDigits(void)
 {
-    const uint32_t f = previousState == STILL ? fMeasure : spectrumDisplayFreq;
-    return f >= _1GHz_in_KHz ? 7 : 6;
+    return INPUTBOX_FreqDigits(previousState == STILL ? fMeasure : spectrumDisplayFreq);
 }
 
 static void Blacklist()
