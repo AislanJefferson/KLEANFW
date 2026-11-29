@@ -35,8 +35,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   3.6.3, Search 1.5.1, APRS RX 1.1.1, APRS TX 1.9.1 (now API level 4),
   APRS Digi 0.2.1, ACARS RX 0.2.1, EPIRB 406 3.6.1 and Sonde MTS01 1.2.1.
   Firmware -224 B; FM VFO
-  4088 → 4076 B, FM Memory 3824 → 3832 B, APRS TX 3464 → 3476 B. Not
-  radio-tested.
+  4088 → 4076 B, FM Memory 3824 → 3832 B, APRS TX 3464 → 3476 B.
+  Radio-tested (64 slots, identity, erase flag and the 9 rebuilt apps).
 
 ## KLEANFW 0.2.5 — 2026-11-29
 
