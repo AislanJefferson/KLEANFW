@@ -3,7 +3,17 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.3.0 — 2026-11-29
+
+Apps and main screen: 64 app slots as in F4HWN v7, UV Studio host identity
+`KLEANFW v7.0.0` (64-slot layout and F4HWN v7 catalog), the app slot erase
+flag, and the GOGU app extension at major 2. The 9 apps that use the
+extension (FM VFO, FM Memory, Search, APRS RX/TX/Digi, ACARS RX, EPIRB 406,
+Sonde MTS01) must be reinstalled from this release; the other 19 apps are
+byte-identical to 0.2.5. The RX blink uses the hollow arrow. The EEPROM
+layout is the same as 0.2.5 (the CHIRP module only gets the new version).
+Image 120,324 / 120,832 bytes (508 bytes free); RAM 15,616 / 16,384 bytes at
+link time. All changes are radio-tested.
 
 ### Changed
 
@@ -17,8 +27,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   0x162000–0x182000 from the free expansion reserve.
 - UV Studio host identity: `KLEANFW v7.0.0` (was `v7 GGFW v6.3.0`). UV Studio
   now picks the 64-slot layout and the F4HWN v7 (API 4) app catalog. The
-  radio, SystemInfo and multiboot still show `KLEANFW v0.2.5`, and the CHIRP
-  module is unchanged.
+  radio, SystemInfo and multiboot show `KLEANFW v0.3.0`, and the CHIRP
+  module only gets the new version.
 - App slot erase (UART 0x0732) honors the `Data[1]` flag as F4HWN does: 0
   keeps the app's config across an update, 1 erases the exact slot for a
   reorder. Any other value is refused.
