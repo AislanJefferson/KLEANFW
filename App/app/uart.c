@@ -1154,6 +1154,48 @@ void UART_HandleCommand(uint32_t Port)
             SendReply(Port, &Reply, sizeof(Reply));
             break;
         }
+
+        case 0x0760: /* app slot read, bounded to one 8 KiB slot: UV Studio
+                        reads the source slot with it to move/reorder an app */
+        {
+            if (pUART_Command->Header.Size != 12u) break;
+            gSerialConfigCountDown_500ms = 12;
+            const uint8_t slot = pUART_Command->Data[0];
+            const uint32_t offset = (uint32_t)pUART_Command->Data[2]
+                                  | ((uint32_t)pUART_Command->Data[3] << 8)
+                                  | ((uint32_t)pUART_Command->Data[4] << 16)
+                                  | ((uint32_t)pUART_Command->Data[5] << 24);
+            const uint16_t len = (uint16_t)(pUART_Command->Data[6]
+                               | ((uint16_t)pUART_Command->Data[7] << 8));
+            const uint32_t ts = (uint32_t)pUART_Command->Data[8]
+                              | ((uint32_t)pUART_Command->Data[9] << 8)
+                              | ((uint32_t)pUART_Command->Data[10] << 16)
+                              | ((uint32_t)pUART_Command->Data[11] << 24);
+            struct __attribute__((packed)) {
+                Header_t Header;
+                uint8_t  Slot, Status;
+                uint16_t Size;
+                uint32_t Offset;
+                uint8_t  Data[APP_SLOT_READ_MAX];
+            } Reply;
+            _Static_assert(sizeof(Reply) <= MAX_REPLY_SIZE,
+                           "app slot read reply exceeds the serial limit");
+            uint8_t status;
+            if (ts != mb_port_timestamp(Port))
+                status = APP_ERR_AUTH;
+            else if (!len || len > sizeof(Reply.Data))
+                status = APP_ERR_SIZE;
+            else
+                status = APP_SlotRead(slot, offset, Reply.Data, len);
+            Reply.Header.ID = 0x0761;
+            Reply.Header.Size = 8u + ((status == APP_OK) ? len : 0u);
+            Reply.Slot = slot;
+            Reply.Status = status;
+            Reply.Size = (status == APP_OK) ? len : 0u;
+            Reply.Offset = offset;
+            SendReply(Port, &Reply, sizeof(Reply.Header) + Reply.Header.Size);
+            break;
+        }
 #endif
 
 #ifdef ENABLE_UART_RW_BK_REGS

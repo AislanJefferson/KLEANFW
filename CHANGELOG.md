@@ -3,6 +3,18 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- UV Studio: moving an app to another slot failed with "Full external-flash
+  access is unavailable for the connected firmware edition". Ported the
+  F4HWN app slot read (UART 0x0760, reply 0x0761, bounded to one 8 KiB slot,
+  timestamp-authenticated), which UV Studio uses to read the source slot;
+  without it UV Studio falls back to the raw flash dump that only the
+  Service edition has. Read-only, no extra erases. Image 120,476 / 120,832
+  bytes (+152 B). Not radio-tested.
+
 ## KLEANFW 0.3.0 — 2026-11-29
 
 Apps and main screen: 64 app slots as in F4HWN v7, UV Studio host identity

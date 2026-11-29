@@ -2127,6 +2127,16 @@ uint8_t APP_LaunchOverlay(uint8_t slot)
     return rc;
 }
 
+uint8_t APP_SlotRead(uint8_t slot, uint32_t offset, void *data, uint16_t len)
+{
+    if (slot >= APP_SLOT_COUNT)
+        return APP_ERR_SLOT;
+    if (!len || offset > APP_SLOT_STRIDE || len > APP_SLOT_STRIDE - offset)
+        return APP_ERR_SIZE;
+    PY25Q16_ReadBuffer(APP_SLOT_BASE(slot) + offset, data, len);
+    return APP_OK;
+}
+
 uint8_t APP_SlotErase(uint8_t slot, bool preserve_config)
 {
     if (slot >= APP_SLOT_COUNT)
