@@ -12,7 +12,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   draws half the pixels, so it stands out less than the digits and no longer
   merges with the 1 px font strokes. The shape (rounded corners, the step
   around the 2 small digits below 1 GHz) does not change. Image 120,496 /
-  120,832 bytes (+20 B); RAM unchanged. Not radio-tested.
+  120,832 bytes (+20 B); RAM unchanged. Radio-tested.
 
 ### Fixed
 
