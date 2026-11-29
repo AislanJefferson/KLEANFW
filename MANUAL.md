@@ -690,7 +690,8 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
   - `NAME + FREQ`: o nome (ou `CH-xxxx`) em cima e a frequência em baixo.
 - **Padrão**: FREQ.
 - **Quando mudar**: `NAME` ou `NAME + FREQ` quando seus canais têm nomes (`ChName` ou CHIRP).
-- Com dois VFOs na tela, o nome (ou a frequência) do VFO com atividade aparece numa caixa vazada; veja a seção 18.
+- Em qualquer `RxMode`, o nome (ou a frequência) do VFO com atividade aparece numa caixa vazada; veja a seção 18.
+- A seta do VFO selecionado fica colada antes do nome, do `CH-xxxx` ou da frequência. Em `NAME + FREQ` com dois VFOs na tela, os nomes dos dois VFOs aparecem em negrito.
 
 #### `BLTime`: tempo da luz de fundo
 
@@ -1493,7 +1494,7 @@ Configure em **Radio → RxMode** (ou com a ação **RX MODE**):
 - **F+3** num canal C/D alterna o modo VFO/MR desse canal prioritário sem mexer no A/B.
 - Edições no menu valem para o canal exibido (inclusive C/D).
 - Messenger, Search, Spectrum, CALLTX e PTT seguem o canal exibido.
-- Em todo modo com os dois VFOs na tela (todos menos MAIN ONLY), o VFO que está recebendo (squelch aberto, inclusive com MONITOR) ou transmitindo aparece dentro de uma caixa vazada (contorno de 1 px) em volta do nome. Sem nome na tela (VFO em frequência, `ChDisp` FREQ ou CHANNEL NUMBER), a caixa envolve a frequência (incluindo os 2 dígitos pequenos) ou o `CH-xxxx`; num canal em FREQ ela desvia da etiqueta da lista no canto. Em `NAME + FREQ` a caixa envolve a frequência, logo abaixo do nome.
+- Em todos os modos (MAIN ONLY incluído), o VFO que está recebendo (squelch aberto, inclusive com MONITOR) ou transmitindo aparece dentro de uma caixa vazada (contorno de 1 px) em volta do nome. Sem nome na tela (VFO em frequência, `ChDisp` FREQ ou CHANNEL NUMBER), a caixa envolve a frequência ou o `CH-xxxx`. Abaixo de 1 GHz, ela desce no canto superior direito e fica justa nos 2 dígitos pequenos (num canal, desviando também da etiqueta da lista); a partir de 1 GHz, termina logo após o último dígito. Em `NAME + FREQ` a caixa envolve a frequência, logo abaixo do nome (em MAIN ONLY, a frequência grande abaixo do nome, com o mesmo degrau).
 
 ---
 
@@ -1711,7 +1712,7 @@ Estas políticas valem para **canais de memória** e são configuradas **só pel
 | Ondas de rádio | TX FSK (Messenger) permitido neste canal |
 | Nota musical | Roger/MDC global ativo e permitido neste canal |
 | Onda dupla | Scrambler ligado |
-| Cadeado (ao lado do marcador do VFO) | TX bloqueado nesta frequência pelo `F Lock` (canal com `TXLock = ON`). Não aparece durante a recepção nem no VFO que está transmitindo |
+| Cadeado (na borda esquerda da linha do VFO) | TX bloqueado nesta frequência pelo `F Lock` (canal com `TXLock = ON`). Não aparece durante a recepção nem no VFO que está transmitindo |
 
 ---
 

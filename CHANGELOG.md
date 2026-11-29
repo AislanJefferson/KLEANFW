@@ -5,8 +5,33 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
+### Changed
+
+- Main screen: the VFO marker arrow now sits right before the channel name
+  (NAME, NAME+FREQ), the `CH-xxxx` number (CHANNEL NUMBER) or the frequency
+  (FREQ and VFO), so the selected VFO is easier to spot. The TX lock icon and
+  the RX/TX/CALLTX label moved to the left edge to make room (they never show
+  at the same time); `>>` stays where it was. In NAME+FREQ with two VFOs on
+  screen (RxMode other than MAIN ONLY) both channel names are now bold, not
+  only the active one. Radio-tested. +80 B.
+- Main screen: the hollow box around the receiving/transmitting VFO now also
+  shows in RxMode MAIN ONLY (so in every RxMode). Same box as with two VFOs;
+  in NAME+FREQ it surrounds the big frequency below the name and steps down
+  over the 2 small digits, as in FREQ. The box shows in MAIN ONLY on the
+  radio; the NAME+FREQ step is not radio-tested yet. +8 B.
+
 ### Fixed
 
+- Main screen: at 1 GHz and above (frequency all in the big font, no small
+  digits) the active VFO box now ends right after the last digit, as tight as
+  its left side, instead of running to the screen edge with 16 empty pixels.
+  In MR FREQ it now also ends before the scan-list tag, without the step.
+  Radio-tested. +12 B.
+- Main screen: in VFO below 1 GHz (two VFOs and MAIN ONLY) the active VFO box
+  now steps down over the 2 small frequency digits, as it already did on a
+  channel in FREQ, instead of leaving the empty half row above them. Not
+  radio-tested yet. −24 B; the .bin is 120,484 / 120,832 bytes (348 bytes
+  free).
 - VFO Spectrum: key `5` (typed frequency) now recalibrates the graph scale and
   the trigger level from the first sweep at the new frequency, as on entry
   (F+5) and on an MR list change (key `4`). Before, the new frequency kept the

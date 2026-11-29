@@ -121,6 +121,7 @@ bool UI_DisplayActionPicker(void)
     static int8_t RxBlinkLed = 0;
     static int8_t RxBlinkLedCounter;
     static int8_t RxLine;
+    static uint8_t RxArrowX = 25;   // x of the VFO marker arrow on RxLine
     static uint32_t RxOnVfofrequency;
 
     bool isMainOnlyInputDTMF = false;
@@ -1089,19 +1090,15 @@ void DisplayRSSIBar(const bool now)
     if(RxLine >= 0 && center_line != CENTER_LINE_IN_USE)
     {
         static bool clean = false;
-        uint8_t *p_line0 = gFrameBuffer[RxLine + 0];
+        uint8_t *p_arrow = gFrameBuffer[RxLine + 0] + RxArrowX;
 
         clean = !clean;
 
-        if(clean) {
-            for(uint8_t i = 0; i < sizeof(BITMAP_VFO_Default); i++)
-                p_line0[i] = (p_line0[i] & 0x80) | BITMAP_VFO_Default[i];
-        } else {
-            for(uint8_t i = 0; i < sizeof(BITMAP_VFO_Empty); i++)
-                p_line0[i] = (p_line0[i] & 0x80) | BITMAP_VFO_Empty[i];
-        }
+        const uint8_t *bitmap = clean ? BITMAP_VFO_Default : BITMAP_VFO_Empty;
+        for(uint8_t i = 0; i < sizeof(BITMAP_VFO_Default); i++)
+            p_arrow[i] = (p_arrow[i] & 0x80) | bitmap[i];
 
-        ST7565_DrawLine(0, RxLine + 1, p_line0, sizeof(BITMAP_VFO_Default));
+        ST7565_DrawLine(RxArrowX, RxLine + 1, p_arrow, sizeof(BITMAP_VFO_Default));
     }
 
 #else
@@ -1476,6 +1473,33 @@ static void UI_PrintScanRangeCss(char *String, uint8_t LabelX, uint8_t ValueX, u
 }
 #endif
 
+// x of the VFO marker arrow: right before the name / channel number /
+// frequency (1 px gap, its 7 columns clear of the active VFO box). The TX
+// lock icon and the RX/TX label sit at the left edge to make room for it.
+// Out of line on purpose: keeps UI_DisplayMain's register pressure down.
+static uint8_t __attribute__((noinline)) UI_MAIN_ArrowX(uint16_t channel)
+{
+    if (IS_MR_CHANNEL(channel))
+    {
+        switch (gEeprom.CHANNEL_DISPLAY_MODE)
+        {
+            case MDF_CHANNEL:
+                return 27;              // "CH-0001" at x 36 (box at 34)
+            case MDF_NAME:
+                return 24;              // big name at x 33 (box at 31)
+            case MDF_NAME_FREQ:
+#ifdef ENABLE_FEAT_F4HWN
+                if (!isMainOnly())
+#endif
+                    return 30;          // small name glyphs from x 37
+                break;
+            default:
+                break;
+        }
+    }
+    return 25;                          // big frequency (box at x 32)
+}
+
 void UI_DisplayMain(void)
 {
     char               String[22];
@@ -1550,8 +1574,8 @@ void UI_DisplayMain(void)
         const bool         isMainVFO  = (vfo_num == gEeprom.TX_VFO);
         uint8_t           *p_line0    = gFrameBuffer[line + 0];
         enum Vfo_txtr_mode mode       = VFO_MODE_NONE;
-        // Two VFOs on screen: the one with squelch open (or transmitting)
-        // gets a box around its name/frequency, see below.
+        // The VFO with squelch open (or transmitting) gets a box around its
+        // name/frequency in every RxMode, see below.
         bool               rxActive   = false;
 #else
         const unsigned int line0 = 0;  // text screen line
@@ -1571,6 +1595,8 @@ void UI_DisplayMain(void)
         }
     }
 #endif
+
+        const uint8_t *arrow = NULL;
 
 #ifdef ENABLE_FEAT_F4HWN
         if (activeTxVFO != vfo_num || isMainOnly())
@@ -1690,15 +1716,15 @@ void UI_DisplayMain(void)
 
             // highlight the selected/used VFO with a marker
             if (isMainVFO)
-                memcpy(p_line0 + 0, BITMAP_VFO_Default, sizeof(BITMAP_VFO_Default));
+                arrow = BITMAP_VFO_Default;
         }
         else // active TX VFO
         {   // highlight the selected/used VFO with a marker
-            if (isMainVFO)
-                memcpy(p_line0 + 0, BITMAP_VFO_Default, sizeof(BITMAP_VFO_Default));
-            else
-                memcpy(p_line0 + 0, BITMAP_VFO_NotDefault, sizeof(BITMAP_VFO_NotDefault));
+            arrow = isMainVFO ? BITMAP_VFO_Default : BITMAP_VFO_NotDefault;
         }
+
+        if (arrow != NULL)
+            memcpy(p_line0 + UI_MAIN_ArrowX(displayChannel), arrow, sizeof(BITMAP_VFO_Default));
 
         uint32_t frequency = displayVfo->pRX->Frequency;
 
@@ -1716,13 +1742,13 @@ void UI_DisplayMain(void)
                     mode = VFO_MODE_TX;
                     // Use the TX frequency from here on, also for the TX lock
                     // check below: TX is allowed there, so the lock icon no
-                    // longer lands on the "CALLTX" label (x=10..33).
+                    // longer lands on the "CALLTX" label (x=0..22).
                     frequency = displayVfo->pTX->Frequency;
                     //UI_PrintStringSmallBold("TX", 8, 0, line);
 #ifdef ENABLE_GOGUFW_CALLTX
-                    GUI_DisplaySmallest(gCallToneTxActive ? "CALLTX" : "TX", 10, line == 0 ? 1 : 33, false, true);
+                    GUI_DisplaySmallest(gCallToneTxActive ? "CALLTX" : "TX", 0, line == 0 ? 1 : 33, false, true);
 #else
-                    GUI_DisplaySmallest("TX", 10, line == 0 ? 1 : 33, false, true);
+                    GUI_DisplaySmallest("TX", 0, line == 0 ? 1 : 33, false, true);
 #endif
                 }
             }
@@ -1738,6 +1764,7 @@ void UI_DisplayMain(void)
                     RxBlinkLed = 1;
                     RxBlinkLedCounter = 0;
                     RxLine = line;
+                    RxArrowX = UI_MAIN_ArrowX(displayChannel);
                     RxOnVfofrequency = frequency;
                     // if(!isMainVFO)
                     // {
@@ -1767,7 +1794,7 @@ void UI_DisplayMain(void)
                             #endif
                         }
 
-                        GUI_DisplaySmallest(String, 10, RxLine == 0 ? 1 : 33, false, true);
+                        GUI_DisplaySmallest(String, 0, RxLine == 0 ? 1 : 33, false, true);
                         //UI_PrintStringSmallBold("RX", 8, 0, RxLine);
                     // }
 #else
@@ -1800,7 +1827,7 @@ void UI_DisplayMain(void)
         if((gScanStateDir == SCAN_OFF || vfo_num != gEeprom.RX_VFO) && TX_freq_check(frequency) != 0 && displayVfo->TX_LOCK == true)
         {
             if (!FUNCTION_IsRx() || RxOnVfofrequency != frequency)
-                memcpy(p_line0 + 24, BITMAP_VFO_Lock, sizeof(BITMAP_VFO_Lock));
+                memcpy(p_line0 + 0, BITMAP_VFO_Lock, sizeof(BITMAP_VFO_Lock));
         }
 
         if (IS_MR_CHANNEL(displayChannel))
@@ -1918,7 +1945,7 @@ void UI_DisplayMain(void)
             // 1 px hollow box around the active VFO's name/frequency, on the
             // pixel rows the fonts leave blank (0 and 15 of the 2 text rows).
             // Default: the big frequency, its 2 small digits included.
-            uint8_t hlX0 = 32, hlX1 = 127, hlY = 0;
+            uint8_t hlX0 = 32, hlX1 = 127, hlY = 0, hlH = 16;
 #endif
 #ifdef ENABLE_ALARM
             // The site alarm transmits without VFO_MODE_TX (set above otherwise).
@@ -2049,16 +2076,14 @@ void UI_DisplayMain(void)
                             {
                                 String[10] = 0;
                                 UI_PrintString(String, 33, 0, line, 8);
+                                // box the big frequency 3 text rows below
+                                // the name (default x 32..127, 16 px high)
+                                hlY = 24;
                             }
                             else
                             {
-                                if(activeTxVFO == vfo_num) {
-                                    UI_PrintStringSmallBold(String, 32 + 4, 0, line);
-                                }
-                                else
-                                {
-                                    UI_PrintStringSmallNormal(String, 32 + 4, 0, line);     
-                                }
+                                // every name in bold: the arrow marks the selected VFO
+                                UI_PrintStringSmallBold(String, 32 + 4, 0, line);
                                 // the small name uses pixel rows 0..6 (no
                                 // free row above it on the top VFO): box the
                                 // frequency row below it instead (rows 7..15).
@@ -2067,6 +2092,7 @@ void UI_DisplayMain(void)
                                 hlX0 = 34;
                                 hlX1 = frequency >= _1GHz_in_KHz ? 108 : 101;
                                 hlY  = 7;
+                                hlH  = 9;
                             }
 #else
                             UI_PrintStringSmallBold(String, 32 + 4, 0, line);
@@ -2125,13 +2151,21 @@ void UI_DisplayMain(void)
             }
 
 #ifdef ENABLE_FEAT_F4HWN
-            if ((rxActive || mode == VFO_MODE_TX) && !isMainOnly())
+            if (rxActive || mode == VFO_MODE_TX)
             {
+                // >= 1 GHz the frequency is 10 big-font chars (x 32..110, no
+                // small digits): end the box right after the last digit, as
+                // tight as its left side (this also clears the scan-list tag).
+                if (hlX1 == 127 && frequency >= _1GHz_in_KHz)
+                    hlX1 = 111;
                 const uint8_t y = line * 8 + hlY;
-                UI_MAIN_DrawBox(hlX0, hlX1, y, 16 - hlY);   // bottom: pixel row 15
-                // MR frequency: the scan-list tag holds the top right corner.
-                // XOR a second box there so the outline steps down around it.
-                if (hlX1 == 127 && IS_MR_CHANNEL(displayChannel))
+                UI_MAIN_DrawBox(hlX0, hlX1, y, hlH);   // bottom: pixel row 15
+                // Big frequency below 1 GHz (VFO, MR FREQ, MAIN ONLY
+                // NAME+FREQ): XOR a second box on the top right corner so the
+                // outline steps down and hugs the 2 small digits instead of
+                // leaving the empty half row above them (in MR it also goes
+                // around the scan-list tag there).
+                if (hlX1 == 127)
                     UI_MAIN_DrawBox(112, 127, y, 8);
             }
 #endif
