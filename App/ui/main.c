@@ -1403,14 +1403,25 @@ void UI_FormatFrequency(uint32_t freq, char *buffer) {
 }
 
 #ifdef ENABLE_FEAT_F4HWN
-// 1 px hollow box, corners left out (rounded look).  XOR: drawing the same box
-// twice erases it, which the stepped frequency box below relies on.
+// 1 px dotted box (1 on, 1 off), corners left out (rounded look).  Dots start
+// at x0 + 1 on the horizontal edges and at y + 1 on the vertical ones.  XOR:
+// drawing the same dots twice erases them, which the stepped frequency box
+// below relies on (its edges shared with the big box start an even number of
+// pixels away, at the same y, so they hit the same dots).  One InvertArea
+// call per dot: 52 B smaller than writing gFrameBuffer here.
 static void UI_MAIN_DrawBox(uint8_t x0, uint8_t x1, uint8_t y, uint8_t h)
 {
-    UI_GOGU_InvertArea(x0 + 1, x1 - 1, y, 1);
-    UI_GOGU_InvertArea(x0 + 1, x1 - 1, y + h - 1, 1);
-    UI_GOGU_InvertArea(x0, x0, y + 1, h - 2);
-    UI_GOGU_InvertArea(x1, x1, y + 1, h - 2);
+    const uint8_t yb = y + h - 1;
+    for (uint8_t x = x0 + 1; x < x1; x += 2)
+    {
+        UI_GOGU_InvertArea(x, x, y, 1);
+        UI_GOGU_InvertArea(x, x, yb, 1);
+    }
+    for (uint8_t py = y + 1; py < yb; py += 2)
+    {
+        UI_GOGU_InvertArea(x0, x0, py, 1);
+        UI_GOGU_InvertArea(x1, x1, py, 1);
+    }
 }
 #endif
 
@@ -1947,7 +1958,7 @@ void UI_DisplayMain(void)
         else
         {
 #ifdef ENABLE_FEAT_F4HWN
-            // 1 px hollow box around the active VFO's name/frequency, on the
+            // 1 px dotted box around the active VFO's name/frequency, on the
             // pixel rows the fonts leave blank (0 and 15 of the 2 text rows).
             // Default: the big frequency, its 2 small digits included.
             uint8_t hlX0 = 32, hlX1 = 127, hlY = 0, hlH = 16;

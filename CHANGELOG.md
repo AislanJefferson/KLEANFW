@@ -5,6 +5,15 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
+### Changed
+
+- Main screen: the box around the receiving or transmitting VFO's name or
+  frequency is now dotted (1 px on, 1 px off) instead of a solid line. It
+  draws half the pixels, so it stands out less than the digits and no longer
+  merges with the 1 px font strokes. The shape (rounded corners, the step
+  around the 2 small digits below 1 GHz) does not change. Image 120,496 /
+  120,832 bytes (+20 B); RAM unchanged. Not radio-tested.
+
 ### Fixed
 
 - UV Studio: moving an app to another slot failed with "Full external-flash
