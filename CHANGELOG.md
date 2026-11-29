@@ -22,7 +22,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   timestamp-authenticated), which UV Studio uses to read the source slot;
   without it UV Studio falls back to the raw flash dump that only the
   Service edition has. Read-only, no extra erases. Image 120,476 / 120,832
-  bytes (+152 B). Not radio-tested.
+  bytes (+152 B). Radio-tested.
 
 ## KLEANFW 0.3.0 — 2026-11-29
 
