@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Modified by AislanJefferson for KLEANFW, 2026 (see git history).
 # Pack an overlay-app raw binary into a .app blob: 64-byte header + code
 # [+ read-only assets]. The host installer writes the code at slot+0x1000 and
 # the assets (the bytes after code_size) at slot+APP_ASSET_OFFSET.
@@ -58,7 +59,7 @@ CAPABILITIES = {
     "cfgproxy": cdefine("app_overlay.h", "APP_CAP_CFG_PROXY"),
     "serial": cdefine("app_overlay.h", "APP_CAP_SERIAL"),
     "gogu-text": cdefine("app_overlay.h", "APP_CAP_GOGU_TEXT"),
-    "gogu": cdefine("app_overlay.h", "APP_CAP_GOGU_EXT"),
+    "gogu": cdefine("app_overlay.h", "APP_CAP_GOGU_EXT2"),
 }
 
 def field(s: str, n: int) -> bytes:

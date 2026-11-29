@@ -12,6 +12,8 @@
  *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
+ *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 /*
@@ -34,10 +36,10 @@
  * External-flash "Apps" region (carved from the free space in the PY25Q16 map,
  * after the multiboot markers and before the Sonic 4K reserve):
  *
- *   0x102000  slot 0   ]  48 slots x 8 KiB = 384 KiB
+ *   0x102000  slot 0   ]  64 slots x 8 KiB = 512 KiB
  *   0x104000  slot 1   ]  each slot: 4 KiB header sector + 4 KiB code
  *     ...              ]
- *   0x160000  slot 47  ]
+ *   0x180000  slot 63  ]
  *
  * Header sector layout (slot-relative):
  *
@@ -64,7 +66,7 @@
 #define APP_SLOT_STRIDE   0x00002000u   /* 8 KiB per slot                        */
 #define APP_CODE_OFFSET   0x00001000u   /* code starts after the 4 KiB header sector */
 #define APP_SECTOR_SIZE   0x00001000u   /* external NOR erase granularity        */
-#define APP_SLOT_COUNT    48u
+#define APP_SLOT_COUNT    64u
 #define APP_SLOT_BASE(s)  (APP_REGION_BASE + (uint32_t)(s) * APP_SLOT_STRIDE)
 
 /* ---- overlay RAM budget: the PY25Q16 4 KiB sector cache reused as workspace.
@@ -123,7 +125,10 @@ bool APP_FmOverlayActive(void);
 /* GOGU extension level 2: shared insertion text editor and visible caret. */
 #define APP_CAP_GOGU_TEXT     0x40000000u
 /* GOGUFW's separately versioned extension table. It is discovered through the
- * official asset_read service and never occupies future F4HWN API offsets. */
+ * official asset_read service and never occupies future F4HWN API offsets.
+ * GOGU_EXT is the retired major-1 layout: no longer advertised, so such an app
+ * is refused with APP_ERR_CAP. GOGU_EXT2 is the major-2 table (app_api.h). */
+#define APP_CAP_GOGU_EXT2     0x20000000u
 #define APP_CAP_GOGU_EXT      0x80000000u
 
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
@@ -178,9 +183,11 @@ uint8_t APP_LaunchOverlayShortcut(uint8_t shortcut);
 /* Cached availability of apps exposed as resident quick actions. */
 uint8_t APP_OverlayShortcutMask(void);
 
-/* Host-tool slot management (external flash only, never brick-critical). */
+/* Host-tool slot management (external flash only, never brick-critical).
+ * Erase normally preserves the tagged local configuration for an app update;
+ * a slot reorder passes false because it restores the complete source image. */
 uint8_t APP_SlotInfo(uint8_t slot, app_header_t *out_header);
-uint8_t APP_SlotErase(uint8_t slot);
+uint8_t APP_SlotErase(uint8_t slot, bool preserve_config);
 uint8_t APP_SlotWrite(uint8_t slot, uint32_t offset, const uint8_t *data, uint32_t len);
 
 /* Change token used by the modal Apps selector.  A completed host install is

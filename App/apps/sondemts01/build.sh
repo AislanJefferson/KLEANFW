@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
+# Modified by AislanJefferson for KLEANFW, 2026 (see git history).
 set -euo pipefail
 
 APP="$(basename "$PWD")"
 APP_NAME="Sonde MTS01"
-APP_VER="1.2-klean"
+APP_VER="1.2.1-klean"
 APP_API_MIN=3
 APP_VMA=${APP_VMA:-0x20000280}
 OUT="${APP_NAME// /}"

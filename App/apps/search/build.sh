@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
+# Modified by AislanJefferson for KLEANFW, 2026 (see git history).
 set -euo pipefail
 APP=search
 APP_NAME=Search
-APP_VER=1.5-klean
+APP_VER="1.5.1-klean"
 APP_API_MIN=3
 APP_VMA=${APP_VMA:-0x20000280}
 CC=/opt/toolchain/bin/arm-none-eabi-gcc

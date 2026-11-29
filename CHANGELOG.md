@@ -13,6 +13,30 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   alternates hollow arrow/nothing. The hollow arrow is now a closed
   triangle (before it was a `>` without the left side); the TX marker of the
   non-selected VFO uses the same drawing. Radio-tested. +16 B.
+- Apps: 64 slots (was 48), as in F4HWN v7. The 16 new slots take
+  0x162000–0x182000 from the free expansion reserve.
+- UV Studio host identity: `KLEANFW v7.0.0` (was `v7 GGFW v6.3.0`). UV Studio
+  now picks the 64-slot layout and the F4HWN v7 (API 4) app catalog. The
+  radio, SystemInfo and multiboot still show `KLEANFW v0.2.5`, and the CHIRP
+  module is unchanged.
+- App slot erase (UART 0x0732) honors the `Data[1]` flag as F4HWN does: 0
+  keeps the app's config across an update, 1 erases the exact slot for a
+  reorder. Any other value is refused.
+- GOGU app extension, major 2: removed the services the official F4HWN API
+  already covers. `chain_app` is replaced by the official `handoff` (FM VFO ↔
+  FM Memory), `radio_tune_power` by `radio_tune` plus the official `tx_power`
+  (APRS TX, same PA setting), and the unused `voice_tx` is gone, together with
+  the dead APRS chain targets in the loader. The apps that use the extension
+  are gated by a new capability bit: FM VFO, FM Memory, Search, APRS RX/TX/Digi,
+  ACARS RX, EPIRB 406 and Sonde MTS01 must be reinstalled from this build.
+  Older builds of them open with `CHECK APP/FIRMWARE` instead of crashing, and
+  the new builds are refused by older firmware. Their versions go up one
+  step (`-klean` kept) so the new builds can be told apart: FM VFO/Memory
+  3.6.3, Search 1.5.1, APRS RX 1.1.1, APRS TX 1.9.1 (now API level 4),
+  APRS Digi 0.2.1, ACARS RX 0.2.1, EPIRB 406 3.6.1 and Sonde MTS01 1.2.1.
+  Firmware -224 B; FM VFO
+  4088 → 4076 B, FM Memory 3824 → 3832 B, APRS TX 3464 → 3476 B. Not
+  radio-tested.
 
 ## KLEANFW 0.2.5 — 2026-11-29
 

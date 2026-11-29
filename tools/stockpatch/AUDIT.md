@@ -356,7 +356,7 @@ Fusion) usa o mesmo formato numa base deslocada de `+0x4C000`: índices em
 `0x14C000`/`0x14C800` e dados em `0x14D000+`. Com um pacote em mãos, um remap
 linear das leituras `≥ 0x100000` do stock para uma área livre resolveria. O
 pacote pode chegar a ~0xC9000 B (offset ≤ `0xB0000` + len ≤ `0x19000`), mais
-que os 496 KiB da reserva livre `0x162000–0x1DE000`; isso teria de ser medido no
+que os 368 KiB da reserva livre `0x182000–0x1DE000`; isso teria de ser medido no
 pacote real.
 
 ## 14. Defaults de menu no slot vs. stock singleboot

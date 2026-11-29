@@ -537,7 +537,10 @@ void app_main(const app_api_t *api){
     g.prevKey=APP_KEY_INVALID;   /* the rest of g starts at 0 (overlay zeroed by the loader) */
     g.lvl=LVL_DEF;
     const bool profileOk=loadProfile();
-    if(profileOk) G->radio_tune_power(g.freq_khz*100u,g.power);
+    /* The private FM VFO comes up at HIGH; the official tx_power (API 4) then
+     * sets the PA to the profile's APP_APRS_POWER_LOW1..HIGH, which are the
+     * firmware's OUTPUT_POWER_LOW1..HIGH minus one (0 is USER). */
+    if(profileOk){ G->radio_tune(g.freq_khz*100u); api->tx_power((uint8_t)(g.power+1u)); }
     api->cfg_load(c,CFG_LOAD_LEN);
     /* The former layouts carry no interval: their byte 4 is stale data, so the
      * beacon stays off until this layout is saved. */

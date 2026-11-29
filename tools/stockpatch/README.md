@@ -183,7 +183,7 @@ No rádio, o teste que fecha a fase:
   `0x100000–~0x1CA000` (índice CHI em `0x100000`, ENG em `0x100800`, áudio em
   `0x101000+`). No KLEANFW essa faixa é dos marcadores do multiboot
   (`0x100000`/`0x101000`, regravados a cada troca de slot) e dos apps overlay
-  (`0x102000–0x162000`), então o pacote some na primeira troca de slot. O stock
+  (`0x102000–0x182000`), então o pacote some na primeira troca de slot. O stock
   rejeita o índice pelo próprio teste de limites e fica mudo; não trava. Para
   ter voz seria preciso um dump do pacote (de um rádio com o firmware de
   fábrica), uma área livre que o comporte e um remap dessas leituras nos

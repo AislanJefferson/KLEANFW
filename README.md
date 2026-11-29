@@ -65,7 +65,7 @@ direction:
   calibration-sector writes on mute.
 - **F Lock**: BRASIL (default), DISABLE ALL or UNLOCK ALL.
 - **Multiboot** with up to five firmware images and separate settings banks,
-  plus 48 slots for overlay apps (APRS, SSTV, tools, games).
+  plus 64 slots for overlay apps (APRS, SSTV, tools, games), as in F4HWN v7.
 - The **Quansheng stock firmware** can run from a slot too, with the same
   selector and a settings bank of its own (`tools/stockpatch`).
 
@@ -151,11 +151,13 @@ default HOP sequence.
 - **Messenger** still talks to GOGUFW radios in plain text. Encrypted text only
   works between KLEANFW radios with the same CryKey; GOGUFW rejects it.
 - **CHIRP** needs `KLEANFW_0.2.5_chirp_module.py`. Over USB, CHIRP and UV Studio
-  read the host identity `v7 GGFW v6.3.0`, which UV Studio uses to choose the
-  app catalog. The radio itself, SystemInfo and multiboot show
-  `KLEANFW v0.2.5`.
-- **Apps** use the same official F4HWN API 4 as GOGUFW 3.6.x, so your
-  installed apps keep working. The CryKey of the old `Crypto.app` test builds
+  read the host identity `KLEANFW v7.0.0`, which UV Studio uses to choose the
+  64-slot layout and the F4HWN v7 app catalog. The radio itself, SystemInfo
+  and multiboot show `KLEANFW v0.2.5`.
+- **Apps** use the same official F4HWN API 4 as F4HWN v7, so official apps keep
+  working. The apps that use the KLEANFW extension (FM VFO, FM Memory, Search,
+  APRS RX/TX/Digi, ACARS RX, EPIRB 406, Sonde MTS01) need the builds made for
+  this firmware: older ones open with `CHECK APP/FIRMWARE`. The CryKey of the old `Crypto.app` test builds
   must be typed again in the menu.
 - **Left out of this build** to make room: K5Viewer, Audio Scope, RF Log Lite,
   resume-after-power-off, the scan progress bar, and the PMR, GMRS/FRS/MURS

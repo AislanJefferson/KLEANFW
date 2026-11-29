@@ -12,6 +12,8 @@
  *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
+ *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 #include "apps/app_overlay.h"
@@ -97,7 +99,7 @@ _Static_assert(APP_SLOT_BASE(APP_SLOT_COUNT) <= 0x001DE000u,
 enum {
     APP_AVAILABLE_CAPS = APP_CAP_CFG_PROXY
                        | APP_CAP_GOGU_TEXT
-                       | APP_CAP_GOGU_EXT
+                       | APP_CAP_GOGU_EXT2
 #ifdef ENABLE_FMRADIO
                        | APP_CAP_FM
 #endif
@@ -151,7 +153,6 @@ static struct {
     uint8_t shortcut_found;
     uint8_t shortcut_slots[7];
     uint8_t launch_shortcut;
-    uint8_t chain_target;
     uint8_t slot_revision;
     uint8_t cfg_target;
     uint8_t cfg_proxy_len;
@@ -615,7 +616,7 @@ static uint32_t app_rx_freq(void)
         : gRxVfo->pRX->Frequency;
 }
 
-static void app_radio_tune_power(uint32_t frequency, uint8_t power)
+static void app_radio_tune(uint32_t frequency)
 {
     /* A private overlay RF target is sovereign for the lifetime of the app.
      * End any resident-channel RX state and cancel a pending dual-watch hop
@@ -630,17 +631,12 @@ static void app_radio_tune_power(uint32_t frequency, uint8_t power)
                    FREQ_CHANNEL_FIRST + FREQUENCY_GetBand(frequency), frequency);
     app_radio_vfo.Modulation = MODULATION_FM;
     app_radio_vfo.CHANNEL_BANDWIDTH = BANDWIDTH_WIDE;
-    if (power > APP_RADIO_POWER_HIGH)
-        power = APP_RADIO_POWER_HIGH;
-    app_radio_vfo.OUTPUT_POWER = (uint8_t)(OUTPUT_POWER_LOW1 + power);
+    /* HIGH, as radio_tune always gave; an app that transmits at another
+     * level calls the official tx_power() afterwards. */
+    app_radio_vfo.OUTPUT_POWER = OUTPUT_POWER_HIGH;
     RADIO_ConfigureSquelchAndOutputPower(&app_radio_vfo);
     gRxVfo = gTxVfo = gCurrentVfo = &app_radio_vfo;
     RADIO_SetupRegisters(true);
-}
-
-static void app_radio_tune(uint32_t frequency)
-{
-    app_radio_tune_power(frequency, APP_RADIO_POWER_HIGH);
 }
 
 static void app_radio_tune_aprs(void)
@@ -1023,22 +1019,6 @@ static bool app_gps_position(app_gps_position_t *out)
      * retain a live host GPS fix yet because the Fusion RAM image has only a
      * few bytes of headroom; apps therefore use their persisted fallback. */
     return false;
-}
-
-static bool app_voice_tx(bool on)
-{
-    if (!on) {
-        app_tx_end();
-        return true;
-    }
-    if (app_tx_state() != 0u)
-        return false;
-    /* Use the resident voice path verbatim.  Besides the carrier setup this
-     * clears every DTMF/live-decoder state that can keep the BK4829 TX audio
-     * filters selected, applies PTT-ID policy and establishes TX function
-     * ownership exactly as a normal physical-PTT press does. */
-    FUNCTION_Select(FUNCTION_TRANSMIT);
-    return true;
 }
 
 static void app_boot_callsign(char *buf, uint8_t len)
@@ -1558,7 +1538,7 @@ static uint8_t app_read_validated_header(uint8_t slot, app_header_t *h)
     if (h->required_caps & ~APP_AVAILABLE_CAPS) return APP_ERR_CAP;
     /* Pre-3.3 GOGU apps used private tail fields inside app_api_t. Refuse them
      * explicitly: the official API-3 fields now occupy those offsets. */
-    if (!(h->required_caps & APP_CAP_GOGU_EXT))
+    if (!(h->required_caps & APP_CAP_GOGU_EXT2))
         for (uint8_t i = 0; i + 5u <= APP_VERSION_LEN; i++)
             if (!memcmp(h->version + i, "-gogu", 5u)) return APP_ERR_ABI;
     if (h->code_size < 2u || h->code_size > APP_OVERLAY_MAX ||
@@ -1717,12 +1697,6 @@ uint8_t APP_LaunchOverlayShortcut(uint8_t shortcut)
 }
 
 static uint8_t app_launch_shortcut(void) { return app_state.launch_shortcut; }
-static void app_chain_app(uint8_t target)
-{
-    if (target == APP_CHAIN_APRS_EDIT || target == APP_CHAIN_APRS_TX ||
-        target == APP_CHAIN_FM_VFO || target == APP_CHAIN_FM_MEMORY)
-        app_state.chain_target = target;
-}
 
 uint8_t APP_SlotInfo(uint8_t slot, app_header_t *out_header)
 {
@@ -1862,8 +1836,7 @@ static const gogu_api_t gogu_api = {
     .radio_service=APP_OverlayRadioService,
     .search_default_channel=SCANNER_OverlayDefaultChannel,
     .search_channel_info=SCANNER_OverlayChannelInfo, .search_save=SCANNER_OverlaySave,
-    .radio_tune=app_radio_tune, .chain_app=app_chain_app,
-    .radio_tune_power=app_radio_tune_power, .radio_tune_aprs=app_radio_tune_aprs,
+    .radio_tune=app_radio_tune, .radio_tune_aprs=app_radio_tune_aprs,
 #ifdef ENABLE_FMRADIO
     .fm_rssi_raw=app_fm_rssi_raw, .fm_name_load=app_fm_name_load,
     .fm_name_save=app_fm_name_save, .fm_names_erase=app_fm_names_erase,
@@ -1873,7 +1846,7 @@ static const gogu_api_t gogu_api = {
 #endif
     .set_text_editor_cursor=app_set_text_editor_cursor,
     .text_editor=app_text_editor_service,
-    .voice_tx=app_voice_tx, .key_state=app_key_state,
+    .key_state=app_key_state,
 };
 
 /* Preparation and cleanup deliberately live in separate non-inlined calls.
@@ -1924,7 +1897,7 @@ static uint8_t app_prepare_overlay(uint8_t slot)
 
     app_state.run_slot   = slot;   /* for cfg_load / cfg_save / asset_read */
     app_state.asset_size = h.asset_size;
-    app_state.gogu_ext_allowed = (h.required_caps & APP_CAP_GOGU_EXT) != 0u;
+    app_state.gogu_ext_allowed = (h.required_caps & APP_CAP_GOGU_EXT2) != 0u;
     app_state.cfg_len    = 0;
     app_config_proxy_resolve();
     app_rng_mix();
@@ -2128,12 +2101,10 @@ static int16_t app_handoff_read(void *buf, uint8_t max, char *from)
 
 uint8_t APP_LaunchOverlay(uint8_t slot)
 {
-    const uint8_t saved_context = app_state.launch_shortcut;
     app_state.handoff_next = 0u;
     app_state.handoff_unread = false;
     uint8_t rc;
     for (;;) {
-        app_state.chain_target = APP_CHAIN_NONE;
         rc = app_prepare_overlay(slot);
         if (rc == APP_OK) {
             uint8_t *const ws = PY25Q16_OverlayBuffer();
@@ -2146,51 +2117,38 @@ uint8_t APP_LaunchOverlay(uint8_t slot)
             app_af_capture_close();
             app_finish_overlay(slot);
         }
-        const uint8_t target = app_state.chain_target;
-        if (rc != APP_OK)
+        if (rc != APP_OK || !app_state.handoff_next)
             break;
-
-        if (app_state.handoff_next) {
-            slot = app_state.handoff_next - 1u;
-            app_state.handoff_next = 0u;
-            app_state.handoff_unread = true;
-            continue;
-        }
-        if (target == APP_CHAIN_NONE) break;
-
-        const char *name;
-        uint8_t len;
-        if (target == APP_CHAIN_APRS_EDIT) { name = "APRS Edit"; len = 9u; }
-        else if (target == APP_CHAIN_APRS_TX) { name = "APRS TX"; len = 7u; }
-        else if (target == APP_CHAIN_FM_VFO) { name = "FM VFO"; len = 6u; }
-        else { name = "FM Memory"; len = 9u; }
-        if (!app_find_named_slot(name, len, &slot))
-            break;
-        app_state.launch_shortcut = target == APP_CHAIN_APRS_EDIT
-                                  ? APP_LAUNCH_FROM_APRS_TX : 0u;
+        /* Official hand-off (API level 3): launch the app the last one named. */
+        slot = app_state.handoff_next - 1u;
+        app_state.handoff_next = 0u;
+        app_state.handoff_unread = true;
     }
-    app_state.launch_shortcut = saved_context;
     return rc;
 }
 
-uint8_t APP_SlotErase(uint8_t slot)
+uint8_t APP_SlotErase(uint8_t slot, bool preserve_config)
 {
     if (slot >= APP_SLOT_COUNT)
         return APP_ERR_SLOT;
     uint32_t base = APP_SLOT_BASE(slot);
     /* An update erases the slot before the host rewrites it: keep the config
      * and its owner tag across the erase (an untagged config is given the
-     * installed app's name), so that the same app finds its settings again. */
+     * installed app's name), so that the same app finds its settings again.
+     * A reorder (preserve_config false) rewrites the whole source header
+     * sector, config included, so nothing may be programmed back here. */
     uint8_t keep[APP_CFG_OWNER + APP_NAME_LEN - APP_CFG_OFFSET];
     uint8_t *const owner = keep + (APP_CFG_OWNER - APP_CFG_OFFSET);
     app_header_t h;
-    PY25Q16_ReadBuffer(base + APP_CFG_OFFSET, keep, sizeof(keep));
-    if (*owner == 0xFFu && app_read_validated_header(slot, &h) == APP_OK)
-        memcpy(owner, h.name, APP_NAME_LEN);
+    if (preserve_config) {
+        PY25Q16_ReadBuffer(base + APP_CFG_OFFSET, keep, sizeof(keep));
+        if (*owner == 0xFFu && app_read_validated_header(slot, &h) == APP_OK)
+            memcpy(owner, h.name, APP_NAME_LEN);
+    }
     for (uint32_t off = 0; off < APP_SLOT_STRIDE; off += APP_SECTOR_SIZE)
         PY25Q16_SectorErase(base + off);
     PY25Q16_InvalidateCache();
-    if (*owner != 0xFFu) {
+    if (preserve_config && *owner != 0xFFu) {
         PY25Q16_WriteBuffer(base + APP_CFG_OFFSET, keep, sizeof(keep), false);
         PY25Q16_InvalidateCache();
     }

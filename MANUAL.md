@@ -62,7 +62,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 | **Search** | Busca de frequência e de tom (CTCSS/DCS) com gravação em canal |
 | **Spectrum** | Analisador de espectro em VFO ou em canais de memória |
 | **Full Watch** | Escuta de até 4 canais (A, B e 2 prioritários) |
-| **Apps overlay** | 48 slots para aplicativos instaláveis (APRS, SSTV, jogos etc.) |
+| **Apps overlay** | 64 slots para aplicativos instaláveis (APRS, SSTV, jogos etc.) |
 | **Multiboot** | Até 5 firmwares no rádio, com bancos de configuração separados |
 | **F Lock BRASIL** ★ | TX restrito por padrão aos canais de uso geral da Anatel |
 
@@ -89,7 +89,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 4. No CHIRP, carregue o **módulo da mesma versão** do firmware (seção 25).
 
 > [!IMPORTANT]
-> Apps feitos para a antiga API experimental GOGUFW 4–9 **não funcionam** e são rejeitados de propósito. Use apps da API 3 oficial do F4HWN 6.3.0 (os publicados a partir do GOGUFW 3.3.1).
+> Apps feitos para a antiga API experimental GOGUFW 4–9 **não funcionam** e são rejeitados de propósito. Os apps oficiais do F4HWN v7 (API 4) funcionam. Os apps que usam a extensão do KLEANFW (FM VFO, FM Memory, Search, APRS RX/TX/Digi, ACARS RX, EPIRB 406 e Sonde MTS01) precisam do build feito para esta versão: os de versões anteriores abrem com `CHECK APP/FIRMWARE` e devem ser reinstalados.
 
 ### 2.3 Primeiro boot após atualizar
 
@@ -1500,7 +1500,7 @@ Configure em **Radio → RxMode** (ou com a ação **RX MODE**):
 
 ## 19. Apps overlay
 
-O rádio tem **48 slots** na Flash externa. Instale os `.app` pela página **Apps** do UV Studio com o rádio ligado normalmente.
+O rádio tem **64 slots** na Flash externa, como o F4HWN v7. Instale os `.app` pela página **Apps** do UV Studio com o rádio ligado normalmente.
 
 ### 19.1 Lista de apps
 

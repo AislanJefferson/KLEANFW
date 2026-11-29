@@ -1078,17 +1078,23 @@ void UART_HandleCommand(uint32_t Port)
             break;
         }
 
-        case 0x0732: /* erase app slot */
+        case 0x0732: /* erase app slot: Data[1] 0 preserves the app's config, 1 replaces the exact slot */
         {
             if (pUART_Command->Header.Size < 6u) break;
             gSerialConfigCountDown_500ms = 12;
             const uint8_t slot = pUART_Command->Data[0];
+            const uint8_t flags = pUART_Command->Data[1];
             const uint32_t ts = (uint32_t)pUART_Command->Data[2]
                               | ((uint32_t)pUART_Command->Data[3] << 8)
                               | ((uint32_t)pUART_Command->Data[4] << 16)
                               | ((uint32_t)pUART_Command->Data[5] << 24);
-            const uint8_t status = (ts != mb_port_timestamp(Port))
-                                 ? APP_ERR_AUTH : APP_SlotErase(slot);
+            uint8_t status;
+            if (ts != mb_port_timestamp(Port))
+                status = APP_ERR_AUTH;
+            else if (flags > 1u)
+                status = APP_ERR_SIZE;
+            else
+                status = APP_SlotErase(slot, flags == 0u);
             struct __attribute__((packed)) { Header_t Header; uint8_t Slot, Status; } Reply;
             Reply.Header.ID = 0x0733;
             Reply.Header.Size = 2;

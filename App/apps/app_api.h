@@ -12,6 +12,8 @@
  *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
+ *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 /*
@@ -98,17 +100,6 @@ enum {
     APP_TEXT_LONG,
     APP_TEXT_TICK_50MS,
 };
-
-enum {
-    APP_CHAIN_NONE      = 0,
-    APP_CHAIN_APRS_EDIT = 1,
-    APP_CHAIN_APRS_TX   = 2,
-    APP_CHAIN_FM_VFO    = 3,
-    APP_CHAIN_FM_MEMORY = 4,
-};
-
-/* launch_shortcut() context used only for an app-to-app hand-off. */
-#define APP_LAUNCH_FROM_APRS_TX 0x80u
 
 /* The framebuffer is the resident gFrameBuffer[FRAME_LINES][128]; the app draws
  * into it and calls a blit_* to push it to the LCD. */
@@ -383,9 +374,14 @@ _Static_assert(offsetof(app_api_t, sys_edition) == 276u &&
 
 /* GOGUFW services deliberately live outside app_api_t.  APP_GoguApi() discovers
  * this table through asset_read's otherwise-invalid 0xffff offset, so future
- * official API levels remain free to append fields after byte 408. */
+ * official API levels remain free to append fields after byte 408.
+ *
+ * Major 2 (KLEANFW) dropped the services the official table already covers:
+ * chain_app (use handoff), radio_tune_power (use radio_tune, then tx_power)
+ * and the unused voice_tx.  Its layout differs from major 1, so the loader
+ * gates it on APP_CAP_GOGU_EXT2 and refuses major-1 apps (APP_CAP_GOGU_EXT). */
 #define APP_GOGU_API_MAGIC 0x55474F47u /* "GOGU" little-endian */
-#define APP_GOGU_API_MAJOR 1u
+#define APP_GOGU_API_MAJOR 2u
 #define APP_GOGU_API_LEVEL 4u
 #define APP_GOGU_API_QUERY 0xFFFFu
 
@@ -404,19 +400,11 @@ typedef struct gogu_api {
                         uint8_t tone_type, bool single_frequency, uint16_t channel);
 
     /* Temporary private RF target.
-     * Builds a non-persistent FM VFO at frequency (x10 Hz). The loader restores
-     * the user's selected Full Watch/A/B target when the app returns. */
+     * Builds a non-persistent FM wide VFO at frequency (x10 Hz) with HIGH
+     * output power; an app that transmits at another power calls the official
+     * tx_power() after it. The loader restores the user's selected Full
+     * Watch/A/B target when the app returns. */
     void (*radio_tune)(uint32_t frequency);
-
-    /* Legacy numeric deferred app-to-app chaining.
-     * The request is acted on only after the current overlay has returned and
-     * its staged configuration has been committed. */
-    void (*chain_app)(uint8_t target);
-
-    /* Private RF target with explicit output power.
-     * Power is APP_RADIO_POWER_LOW1..HIGH. Like radio_tune(), the user's VFO
-     * is restored automatically when the app returns. */
-    void (*radio_tune_power)(uint32_t frequency, uint8_t power);
 
     /* Shared APRS profile receive target.
      * Tunes the private app VFO to APRS TX's persistent profile frequency,
@@ -450,9 +438,6 @@ typedef struct gogu_api {
      * cursor in bits 0..7 and input mode in bits 8..15. */
     uint16_t (*text_editor)(char *text, uint8_t max_len, uint8_t key, uint8_t action);
 
-    /* API level 3: normal analog voice PTT for split-frequency overlays. */
-    bool (*voice_tx)(bool on);
-
     /* API level 4: resident F/key-lock state for modal overlays. Action 0
      * queries, 1 hides F, 2 toggles F and 3 toggles the persistent lock.
      * State-changing actions redraw the complete resident status bar. */
@@ -460,13 +445,13 @@ typedef struct gogu_api {
 
 } gogu_api_t;
 
-_Static_assert(sizeof(gogu_api_t) == 104u,
+_Static_assert(sizeof(gogu_api_t) == 92u,
                "GOGUFW extension ABI changed");
 
 static inline const gogu_api_t *APP_GoguApi(const app_api_t *api)
 {
     const gogu_api_t *gogu = NULL;
-    /* APP_CAP_GOGU_EXT made the loader validate this provider before launch;
+    /* APP_CAP_GOGU_EXT2 made the loader validate this provider before launch;
      * keep the app-side discovery tiny enough for the 4 KiB overlay. */
     if (api->asset_read(APP_GOGU_API_QUERY, &gogu, sizeof(gogu)) != sizeof(gogu))
         return NULL;
@@ -492,16 +477,6 @@ static inline bool app_cycles_reached(uint32_t now, uint32_t deadline)
 
 /* BK4819 AF modes for set_af (mirror driver/bk4819.h values). */
 enum { APP_AF_MUTE = 0, APP_AF_FM = 1, APP_AF_AM = 7 };
-
-enum {
-    APP_RADIO_POWER_LOW1 = 0,
-    APP_RADIO_POWER_LOW2,
-    APP_RADIO_POWER_LOW3,
-    APP_RADIO_POWER_LOW4,
-    APP_RADIO_POWER_LOW5,
-    APP_RADIO_POWER_MID,
-    APP_RADIO_POWER_HIGH
-};
 
 /* Register ids the apps use (mirror driver/bk4819-regs.h). */
 enum { APP_BK_REG_13 = 0x13 };

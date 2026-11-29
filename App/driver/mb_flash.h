@@ -12,6 +12,8 @@
  *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
+ *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 /*
@@ -147,8 +149,8 @@ uint8_t MB_SlotWrite(uint8_t slot, uint32_t offset, const uint8_t *data, uint32_
 /*   0x0F0000  bank 4 config  (64 KiB)                 ]                      */
 /*   0x100000  multiboot state A (4 KiB marker)        ] shared               */
 /*   0x101000  multiboot state B (4 KiB marker)        ] redundant            */
-/*   0x102000  overlay apps (48 x 8 KiB)               ] shared               */
-/*   0x162000  expansion reserve                                              */
+/*   0x102000  overlay apps (64 x 8 KiB)               ] shared               */
+/*   0x182000  expansion reserve                                              */
 /*   0x1DE000  Sonic 4K reserve (136 KiB, through 0x1FFFFF)                   */
 /*                                                                            */
 /* Banks are 64 KiB for headroom; the standard config footprint ends near    */
