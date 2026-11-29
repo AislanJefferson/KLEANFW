@@ -3,6 +3,15 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Changed
+
+- Main screen: the RX blink now uses the hollow arrow, so it is no longer
+  mistaken for the selected-VFO marker. On the selected VFO it alternates
+  filled/hollow arrow (the marker never disappears); on the other VFO it
+  alternates hollow arrow/nothing. Not yet radio-tested. +16 B.
+
 ## KLEANFW 0.2.5 — 2026-11-29
 
 Firmware only: the VFO marker arrow sits next to the channel name or frequency

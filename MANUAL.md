@@ -691,7 +691,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Padrão**: FREQ.
 - **Quando mudar**: `NAME` ou `NAME + FREQ` quando seus canais têm nomes (`ChName` ou CHIRP).
 - Em qualquer `RxMode`, o nome (ou a frequência) do VFO com atividade aparece numa caixa vazada; veja a seção 18.
-- A seta do VFO selecionado fica colada antes do nome, do `CH-xxxx` ou da frequência. Em `NAME + FREQ` com dois VFOs na tela, os nomes dos dois VFOs aparecem em negrito.
+- A seta do VFO selecionado fica colada antes do nome, do `CH-xxxx` ou da frequência. Durante a recepção, a marca do VFO que recebe pisca com a seta vazada ▹: no VFO selecionado ela alterna entre ▸ e ▹; no outro VFO, entre ▹ e nada. Em `NAME + FREQ` com dois VFOs na tela, os nomes dos dois VFOs aparecem em negrito.
 
 #### `BLTime`: tempo da luz de fundo
 

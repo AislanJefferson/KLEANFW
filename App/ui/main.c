@@ -122,6 +122,7 @@ bool UI_DisplayActionPicker(void)
     static int8_t RxBlinkLedCounter;
     static int8_t RxLine;
     static uint8_t RxArrowX = 25;   // x of the VFO marker arrow on RxLine
+    static bool RxOnMainVFO;        // the RX VFO is the selected one (TX_VFO)
     static uint32_t RxOnVfofrequency;
 
     bool isMainOnlyInputDTMF = false;
@@ -1094,7 +1095,10 @@ void DisplayRSSIBar(const bool now)
 
         clean = !clean;
 
-        const uint8_t *bitmap = clean ? BITMAP_VFO_Default : BITMAP_VFO_Empty;
+        // RX blink: hollow arrow, so it is not mistaken for the selected-VFO
+        // marker; on the selected VFO it alternates with the filled arrow.
+        const uint8_t *bitmap = clean ? BITMAP_VFO_NotDefault
+                                      : (RxOnMainVFO ? BITMAP_VFO_Default : BITMAP_VFO_Empty);
         for(uint8_t i = 0; i < sizeof(BITMAP_VFO_Default); i++)
             p_arrow[i] = (p_arrow[i] & 0x80) | bitmap[i];
 
@@ -1765,6 +1769,7 @@ void UI_DisplayMain(void)
                     RxBlinkLedCounter = 0;
                     RxLine = line;
                     RxArrowX = UI_MAIN_ArrowX(displayChannel);
+                    RxOnMainVFO = isMainVFO;
                     RxOnVfofrequency = frequency;
                     // if(!isMainVFO)
                     // {
