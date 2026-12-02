@@ -20,9 +20,7 @@ a club net or a family on a trip. When several people run the same firmware,
 the radios can exchange short texts, confirm who is in range and, where the
 rules allow it, keep casual listeners from following the conversation.
 
-It starts from [GOGUFW 3.6.2](https://github.com/Gogu-Qs/GOGUFW-UV-K1-Messenger)
-by Gogu-Qs, itself built on Armel's F4HWN firmware. KLEANFW then takes its own
-direction:
+What sets KLEANFW apart:
 
 - **Shared key, shared group.** One passphrase (CryKey) drives both the voice
   hopping and the message encryption.
@@ -95,7 +93,7 @@ direction:
    UV Studio. Broadcast FM needs both `FMVFO.app` and `FMMemory.app`; F+4 and
    F+STAR need `Search.app`.
 6. **Load the CHIRP module.** Use **File → Load Module**, then pick the model
-   **Quansheng → UV-K1 / UV-K5 V3 KLEANFW**. Modules from GOGUFW or other
+   **Quansheng → UV-K1 / UV-K5 V3 KLEANFW**. Modules from other firmwares or
    versions can overwrite fields: do not use them.
 
 > [!NOTE]
@@ -146,9 +144,9 @@ default HOP sequence.
 > security. Both are **forbidden on amateur bands** and restricted on many
 > other services. See [Legal notices](#legal-notices).
 
-## Coming from GOGUFW
+## Compatibility
 
-- **Messenger** still talks to GOGUFW radios in plain text. Encrypted text only
+- **Messenger** still talks to radios running GOGUFW in plain text. Encrypted text only
   works between KLEANFW radios with the same CryKey; GOGUFW rejects it.
 - **CHIRP** needs `KLEANFW_0.3.1_chirp_module.py`. Over USB, CHIRP and UV Studio
   read the host identity `KLEANFW v7.0.0`, which UV Studio uses to choose the
@@ -211,14 +209,13 @@ firmware version, the channel settings and the steps to reproduce.
 
 ## Credits and license
 
-KLEANFW is not a clean-room firmware. It is a modified version of GOGUFW, which
-builds on several generations of Quansheng community work. The attribution
-below describes the parts that directly reached this project or served as a
+KLEANFW builds on several generations of Quansheng community work; its code
+base was originally derived from GOGUFW 3.6.2. The attribution below
+describes the parts that directly reached this project or served as a
 documented design reference.
 
 | Project / contributor | Contribution used by KLEANFW |
 | --- | --- |
-| [Gogu-Qs / GOGUFW](https://github.com/Gogu-Qs/GOGUFW-UV-K1-Messenger) | The direct base of KLEANFW (GOGUFW 3.6.2): Messenger, HEARD, multi-radio Range Check, wake/ACK/PONG reliability work, the CALLTX feature and melodies, FM names and Live RSSI, channel policies, the fixed per-channel scrambler integration, UI adaptations and CHIRP integration. CALLTX uses the inherited low-level tone/TX audio path, but its feature design, melodies, selection/preview behavior and user interface are GOGUFW work. RF Log Lite was inspired by Armel's RF Log and independently reimplemented as a smaller 20-entry RAM-only version for GOGUFW. |
 | [Dual Tachyon](https://github.com/DualTachyon/uv-k5-firmware) | Original open UV-K5 firmware foundation, hardware drivers and AirCopy/FSK plumbing that the Messenger RF layer adapts on the BK4829 platform. |
 | [OneOfEleven](https://github.com/OneOfEleven/uv-k5-firmware-custom) | Core custom-radio work inherited through the firmware lineage, including the AM-fix, scrambler and low-level radio foundations. |
 | [fagci](https://github.com/fagci/uv-k5-firmware-fagci-mod) | Original Spectrum Analyzer implementation inherited and further adapted through egzumer, F4HWN, GOGUFW and KLEANFW. |
@@ -227,10 +224,11 @@ documented design reference.
 | [muzkr](https://github.com/muzkr/uv-k1-k5v3-firmware-custom) | Joint UV-K1/UV-K5 V3 PY32F071 port, board support, drivers and external SPI-flash/settings work used by the current platform. |
 | [mrkusypl](https://github.com/mrkusypl/uv-k1-k5v3-firmware-custom) and [Tunas1337](https://github.com/Tunas1337) | Upstream optimization, FM/UI/Spectrum and hardware-support work incorporated through the F4HWN base. |
 | [joaquimorg](https://github.com/joaquimorg/UV-KX-firmware) and [Kamil / NUNU](https://github.com/kamilsss655/uv-k5-firmware-custom) | Earlier UV-K5 radio-to-radio Messenger work that helped establish the feature and provided comparison material. NUNU's manual Spectrum behavior also served as a reference while correcting GOGUFW's manual mode. |
+| [Gogu-Qs / GOGUFW](https://github.com/Gogu-Qs/GOGUFW-UV-K1-Messenger) | Original code base of KLEANFW (GOGUFW 3.6.2): Messenger, HEARD, multi-radio Range Check, wake/ACK/PONG reliability work, the CALLTX feature and melodies, FM names and Live RSSI, channel policies, the fixed per-channel scrambler integration, UI adaptations and CHIRP integration. |
 | [Jacek Lipkowski SQ5BPF](https://github.com/sq5bpf/uvk5-reverse-engineering), EGZUMER, JOC2 and F4HWN | The Quansheng UV-K5 CHIRP driver and its adaptations, from which the KLEANFW CHIRP module is derived. |
 | [AislanJefferson](https://github.com/AislanJefferson) | KLEANFW: HOP voice scrambler, CryKey and encrypted Messenger text, Spectrum rework, flash-wear reduction, F Lock BRASIL, menu-category integration, the fixes listed in the CHANGELOG and the user manual. |
 
-GOGUFW also thanks [lohtse](https://github.com/lohtse),
+The GOGUFW project also thanks [lohtse](https://github.com/lohtse),
 [mkalin22](https://github.com/mkalin22), Konstantin Leibovitch and
 [Robby69](https://github.com/robby69), as well as the other community members
 who supplied reproducible real-radio reports, build-configuration feedback and
