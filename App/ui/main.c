@@ -796,16 +796,19 @@ static void DrawLevelBar(uint8_t xpos, uint8_t line, uint8_t level, uint8_t bars
 #ifdef ENABLE_FEAT_F4HWN
         if(gSetting_set_met)
         {
+            // CLASSIC: up to 6 px (bits 1..6). Bit 0 stays free, as in TINY,
+            // so the bar does not touch the active VFO box right above it
+            // (MAIN ONLY, NAME + FREQ: the box ends on the row above).
             const char hollowBar[] = {
-                0b01111111,
-                0b01000001,
-                0b01000001,
-                0b01111111
+                0b01111110,
+                0b01000010,
+                0b01000010,
+                0b01111110
             };
 
             if(i < bars - 4) {
                 for(uint8_t j = 0; j < 4; j++)
-                    p_line[xpos + i * 5 + j] = (~(0x7F >> (i + 1))) & 0x7F;
+                    p_line[xpos + i * 5 + j] = (~(0x7F >> (i + 1))) & 0x7E;
             }
             else {
                 memcpy(p_line + (xpos + i * 5), &hollowBar, ARRAY_SIZE(hollowBar));
@@ -1223,6 +1226,12 @@ void DisplayRSSIBar(const bool now)
     }
 
     UI_PrintStringSmallNormal(str, LCD_WIDTH + 38, 0, line - 1);
+    // MAIN ONLY, SetGUI TINY: 1 px lower, clear of the active VFO box above
+    // (nothing below it on line 6 here; with SetGUI CLASSIC the tone and step
+    // are there, so it stays). The line was clean before the text.
+    if (isMainOnly() && !gSetting_set_gui)
+        for (uint8_t x = 38; x < bar_x; x++)
+            p_line[x] <<= 1;
 #else
     if(overS9Bars == 0) {
         sprintf(str, "% 4d S%d", -rssi_dBm, s_level);

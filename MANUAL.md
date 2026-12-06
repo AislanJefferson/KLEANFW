@@ -734,7 +734,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 #### `SetMet`: estilo do S-meter
 
 - **O que faz**: escolhe o desenho das barras de sinal durante a recepção e da barra do microfone (`MicBar`) durante a transmissão. Só o desenho muda; a posição das barras é a mesma.
-- **Opções**: `TINY` (barras baixas, todas da mesma altura), `CLASSIC` (barras que crescem de altura).
+- **Opções**: `TINY` (barras baixas, todas da mesma altura), `CLASSIC` (barras que crescem de altura, até 6 px).
 - **Padrão**: CLASSIC.
 
 #### `SetGUI`: estilo da tela principal

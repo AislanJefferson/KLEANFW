@@ -15,6 +15,14 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   one XOR fill. Image 120,432 / 120,832 bytes (-64 B); RAM unchanged. Not
   radio-tested.
 
+- Main screen, SetMet CLASSIC: the S-meter (RX) and microphone (TX) bars
+  are at most 6 px high instead of 7, leaving the top pixel row free as TINY
+  does, so in MAIN ONLY they no longer touch the active VFO box right above
+  them (ChDisp NAME + FREQ). With SetGUI TINY in MAIN ONLY, the `S9`/`+20`
+  label next to the bar is also 1 px lower for the same reason (with SetGUI
+  CLASSIC it stays, since the tone and step sit right below it). Image 120,480
+  / 120,832 bytes (+48 B); RAM unchanged. Not radio-tested.
+
 ## KLEANFW 0.3.1 — 2026-11-29
 
 Main screen and UV Studio: the active VFO box is dotted, and UV Studio can
