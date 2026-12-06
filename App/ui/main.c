@@ -1402,29 +1402,6 @@ void UI_FormatFrequency(uint32_t freq, char *buffer) {
     sprintf(buffer, "%3u.%05u", freq / 100000, freq % 100000);
 }
 
-#ifdef ENABLE_FEAT_F4HWN
-// 1 px dotted box (1 on, 1 off), corners left out (rounded look).  Dots start
-// at x0 + 1 on the horizontal edges and at y + 1 on the vertical ones.  XOR:
-// drawing the same dots twice erases them, which the stepped frequency box
-// below relies on (its edges shared with the big box start an even number of
-// pixels away, at the same y, so they hit the same dots).  One InvertArea
-// call per dot: 52 B smaller than writing gFrameBuffer here.
-static void UI_MAIN_DrawBox(uint8_t x0, uint8_t x1, uint8_t y, uint8_t h)
-{
-    const uint8_t yb = y + h - 1;
-    for (uint8_t x = x0 + 1; x < x1; x += 2)
-    {
-        UI_GOGU_InvertArea(x, x, y, 1);
-        UI_GOGU_InvertArea(x, x, yb, 1);
-    }
-    for (uint8_t py = y + 1; py < yb; py += 2)
-    {
-        UI_GOGU_InvertArea(x0, x0, py, 1);
-        UI_GOGU_InvertArea(x1, x1, py, 1);
-    }
-}
-#endif
-
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
 static void UI_MAIN_DrawFullWatchPriorities(void)
 {
@@ -1958,7 +1935,7 @@ void UI_DisplayMain(void)
         else
         {
 #ifdef ENABLE_FEAT_F4HWN
-            // 1 px dotted box around the active VFO's name/frequency, on the
+            // 1 px solid box around the active VFO's name/frequency, on the
             // pixel rows the fonts leave blank (0 and 15 of the 2 text rows),
             // its inside in inverse video.
             // Default: the big frequency, its 2 small digits included.
@@ -2175,24 +2152,20 @@ void UI_DisplayMain(void)
                 // tight as its left side (this also clears the scan-list tag).
                 if (hlX1 == 127 && frequency >= _1GHz_in_KHz)
                     hlX1 = 111;
+                // Solid 1 px border, corners left out (rounded look), inside
+                // in inverse video: on a 1-bit LCD that is one XOR fill of
+                // the whole box minus its 4 corner pixels.
                 const uint8_t y = line * 8 + hlY;
-                UI_MAIN_DrawBox(hlX0, hlX1, y, hlH);   // bottom: pixel row 15
-                // Inverse video inside the outline (text and digits light on
-                // dark); the dotted outline stays on the plain background.
-                UI_GOGU_InvertArea(hlX0 + 1, hlX1 - 1, y + 1, hlH - 2);
+                UI_GOGU_InvertArea(hlX0 + 1, hlX1 - 1, y, hlH);  // bottom: pixel row 15
+                UI_GOGU_InvertArea(hlX0, hlX0, y + 1, hlH - 2);
+                UI_GOGU_InvertArea(hlX1, hlX1, y + 1, hlH - 2);
                 // Big frequency below 1 GHz (VFO, MR FREQ, MAIN ONLY
-                // NAME+FREQ): XOR a second box on the top right corner so the
-                // outline steps down and hugs the 2 small digits instead of
-                // leaving the empty half row above them (in MR it also goes
-                // around the scan-list tag there).
+                // NAME+FREQ): XOR the top right corner back so the box steps
+                // down and hugs the 2 small digits instead of covering the
+                // empty half row above them (in MR it also goes around the
+                // scan-list tag there, x 113..127, rows 0..6).
                 if (hlX1 == 127)
-                {
-                    UI_MAIN_DrawBox(112, 127, y, 8);
-                    // The corner is outside the stepped outline: invert it
-                    // back together with the step's own edges (x 112, row
-                    // y + 7), so the step's dots sit on the plain background.
-                    UI_GOGU_InvertArea(112, 126, y + 1, 7);
-                }
+                    UI_GOGU_InvertArea(113, 127, y, 7);
             }
 #endif
         }

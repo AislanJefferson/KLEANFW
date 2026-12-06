@@ -7,11 +7,13 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Changed
 
-- Main screen: the inside of the dotted box around the receiving or
-  transmitting VFO's name or frequency is now in inverse video (light text on
-  a dark background). The dotted outline and its step around the 2 small
-  digits below 1 GHz stay on the plain background, as does the scan-list tag.
-  Image 120,536 / 120,832 bytes (+40 B); RAM unchanged. Not radio-tested.
+- Main screen: the box around the receiving or transmitting VFO's name or
+  frequency is a solid line again (no longer dotted) and its inside is now in
+  inverse video (light text on a dark background), so the border and the fill
+  read as one dark block with rounded corners. The step around the 2 small
+  digits below 1 GHz stays, and the scan-list tag keeps its own look. Drawn as
+  one XOR fill. Image 120,432 / 120,832 bytes (-64 B); RAM unchanged. Not
+  radio-tested.
 
 ## KLEANFW 0.3.1 — 2026-11-29
 
