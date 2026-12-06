@@ -3,25 +3,13 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
-
-### Fixed
-
-- Main screen: the step on the right of the active VFO box (big frequency
-  below 1 GHz, in VFO, MR FREQ and MAIN ONLY NAME + FREQ), where the box goes
-  down around the 2 small digits, now has rounded corners like the rest of
-  the box, and the stray pixel in its top right corner (where a square box
-  without the step would end) is gone. In MR FREQ that pixel also changed the
-  scan-list tag there. Image 120,544 / 120,832 bytes (+24 B); RAM unchanged.
-  Not radio-tested.
-
 ## KLEANFW 0.3.2 — 2026-12-06
 
 Main screen and defaults: the active VFO box is a dark block (solid border,
 inverse video inside), the S-meter bars and values no longer touch it in MAIN
 ONLY, and a radio with erased settings starts with new defaults. Same EEPROM
 layout as 0.3.1 (the CHIRP module only gets the new version); apps
-byte-identical to 0.3.1. Image 120,520 / 120,832 bytes (312 bytes free); RAM
+byte-identical to 0.3.1. Image 120,544 / 120,832 bytes (288 bytes free); RAM
 15,616 / 16,384 bytes at link time. All changes are radio-tested.
 
 ### Changed
@@ -56,6 +44,13 @@ byte-identical to 0.3.1. Image 120,520 / 120,832 bytes (312 bytes free); RAM
   options. The bottom line (tone, step, scan-range tone and the `VFO A/B`
   tag) is also 1 px lower, down to the bottom of the screen, so the values
   have a free pixel row above and below. +40 B. Radio-tested.
+
+- Main screen: the step on the right of the active VFO box (big frequency
+  below 1 GHz, in VFO, MR FREQ and MAIN ONLY NAME + FREQ), where the box goes
+  down around the 2 small digits, now has rounded corners like the rest of
+  the box, and the stray pixel in its top right corner (where a square box
+  without the step would end) is gone. In MR FREQ that pixel also changed the
+  scan-list tag there. +24 B. Radio-tested.
 
 ## KLEANFW 0.3.1 — 2026-11-29
 
