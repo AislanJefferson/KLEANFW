@@ -194,7 +194,7 @@ cmake --build --preset Fusion
 ```
 
 The image must stay within **120,832 bytes**, including the 920-byte
-multiboot loader. Release 0.3.2 uses 120,480 bytes, leaving 352 bytes free, so
+multiboot loader. Release 0.3.2 uses 120,520 bytes, leaving 312 bytes free, so
 every change is measured. Setup guides:
 [BUILD_WITH_VSCODE.md](BUILD_WITH_VSCODE.md) (Docker) and
 [BUILD_VSCODE_MAC.md](BUILD_VSCODE_MAC.md) (native, macOS).

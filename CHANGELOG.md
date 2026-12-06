@@ -3,25 +3,13 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
-
-### Fixed
-
-- Main screen, MAIN ONLY: the S-meter values next to the bar (`-72` and
-  `+22`/`S9` with SetGUI CLASSIC) no longer touch the active VFO box right
-  above them (ChDisp NAME + FREQ): they are 1 px lower with both SetGUI
-  options. The bottom line (tone, step, scan-range tone and the `VFO A/B`
-  tag) is also 1 px lower, down to the bottom of the screen, so the values
-  have a free pixel row above and below. Image 120,520 / 120,832 bytes
-  (+40 B); RAM unchanged. Not radio-tested.
-
 ## KLEANFW 0.3.2 — 2026-12-06
 
 Main screen and defaults: the active VFO box is a dark block (solid border,
-inverse video inside), the SetMet CLASSIC bars and the S label no longer touch
-it, and a radio with erased settings starts with new defaults. Same EEPROM
+inverse video inside), the S-meter bars and values no longer touch it in MAIN
+ONLY, and a radio with erased settings starts with new defaults. Same EEPROM
 layout as 0.3.1 (the CHIRP module only gets the new version); apps
-byte-identical to 0.3.1. Image 120,480 / 120,832 bytes (352 bytes free); RAM
+byte-identical to 0.3.1. Image 120,520 / 120,832 bytes (312 bytes free); RAM
 15,616 / 16,384 bytes at link time. All changes are radio-tested.
 
 ### Changed
@@ -47,6 +35,15 @@ byte-identical to 0.3.1. Image 120,480 / 120,832 bytes (352 bytes free); RAM
   radio, or after RESET ALL); flashing a new firmware keeps the user's
   settings. Only the fallbacks used when reading the settings changed: no new
   flash writes, 0 B. Radio-tested.
+
+### Fixed
+
+- Main screen, MAIN ONLY: the S-meter values next to the bar (`-72` and
+  `+22`/`S9` with SetGUI CLASSIC) no longer touch the active VFO box right
+  above them (ChDisp NAME + FREQ): they are 1 px lower with both SetGUI
+  options. The bottom line (tone, step, scan-range tone and the `VFO A/B`
+  tag) is also 1 px lower, down to the bottom of the screen, so the values
+  have a free pixel row above and below. +40 B. Radio-tested.
 
 ## KLEANFW 0.3.1 — 2026-11-29
 
