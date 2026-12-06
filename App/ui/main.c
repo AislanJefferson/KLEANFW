@@ -1959,7 +1959,8 @@ void UI_DisplayMain(void)
         {
 #ifdef ENABLE_FEAT_F4HWN
             // 1 px dotted box around the active VFO's name/frequency, on the
-            // pixel rows the fonts leave blank (0 and 15 of the 2 text rows).
+            // pixel rows the fonts leave blank (0 and 15 of the 2 text rows),
+            // its inside in inverse video.
             // Default: the big frequency, its 2 small digits included.
             uint8_t hlX0 = 32, hlX1 = 127, hlY = 0, hlH = 16;
 #endif
@@ -2176,13 +2177,22 @@ void UI_DisplayMain(void)
                     hlX1 = 111;
                 const uint8_t y = line * 8 + hlY;
                 UI_MAIN_DrawBox(hlX0, hlX1, y, hlH);   // bottom: pixel row 15
+                // Inverse video inside the outline (text and digits light on
+                // dark); the dotted outline stays on the plain background.
+                UI_GOGU_InvertArea(hlX0 + 1, hlX1 - 1, y + 1, hlH - 2);
                 // Big frequency below 1 GHz (VFO, MR FREQ, MAIN ONLY
                 // NAME+FREQ): XOR a second box on the top right corner so the
                 // outline steps down and hugs the 2 small digits instead of
                 // leaving the empty half row above them (in MR it also goes
                 // around the scan-list tag there).
                 if (hlX1 == 127)
+                {
                     UI_MAIN_DrawBox(112, 127, y, 8);
+                    // The corner is outside the stepped outline: invert it
+                    // back together with the step's own edges (x 112, row
+                    // y + 7), so the step's dots sit on the plain background.
+                    UI_GOGU_InvertArea(112, 126, y + 1, 7);
+                }
             }
 #endif
         }

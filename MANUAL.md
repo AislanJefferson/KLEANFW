@@ -690,7 +690,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
   - `NAME + FREQ`: o nome (ou `CH-xxxx`) em cima e a frequência em baixo.
 - **Padrão**: FREQ.
 - **Quando mudar**: `NAME` ou `NAME + FREQ` quando seus canais têm nomes (`ChName` ou CHIRP).
-- Em qualquer `RxMode`, o nome (ou a frequência) do VFO com atividade aparece numa caixa pontilhada; veja a seção 18.
+- Em qualquer `RxMode`, o nome (ou a frequência) do VFO com atividade aparece numa caixa pontilhada com o interior invertido (texto claro sobre fundo escuro); veja a seção 18.
 - A seta do VFO selecionado fica colada antes do nome, do `CH-xxxx` ou da frequência. Durante a recepção, a marca do VFO que recebe pisca com a seta vazada ▹: no VFO selecionado ela alterna entre ▸ e ▹; no outro VFO, entre ▹ e nada. Em `NAME + FREQ` com dois VFOs na tela, os nomes dos dois VFOs aparecem em negrito.
 
 #### `BLTime`: tempo da luz de fundo
@@ -1494,7 +1494,7 @@ Configure em **Radio → RxMode** (ou com a ação **RX MODE**):
 - **F+3** num canal C/D alterna o modo VFO/MR desse canal prioritário sem mexer no A/B.
 - Edições no menu valem para o canal exibido (inclusive C/D).
 - Messenger, Search, Spectrum, CALLTX e PTT seguem o canal exibido.
-- Em todos os modos (MAIN ONLY incluído), o VFO que está recebendo (squelch aberto, inclusive com MONITOR) ou transmitindo aparece dentro de uma caixa pontilhada (contorno de 1 px, um pixel aceso e um apagado) em volta do nome. Sem nome na tela (VFO em frequência, `ChDisp` FREQ ou CHANNEL NUMBER), a caixa envolve a frequência ou o `CH-xxxx`. Abaixo de 1 GHz, ela desce no canto superior direito e fica justa nos 2 dígitos pequenos (num canal, desviando também da etiqueta da lista); a partir de 1 GHz, termina logo após o último dígito. Em `NAME + FREQ` a caixa envolve a frequência, logo abaixo do nome (em MAIN ONLY, a frequência grande abaixo do nome, com o mesmo degrau).
+- Em todos os modos (MAIN ONLY incluído), o VFO que está recebendo (squelch aberto, inclusive com MONITOR) ou transmitindo aparece dentro de uma caixa pontilhada (contorno de 1 px, um pixel aceso e um apagado) em volta do nome, com o interior invertido: texto claro sobre fundo escuro. Sem nome na tela (VFO em frequência, `ChDisp` FREQ ou CHANNEL NUMBER), a caixa envolve a frequência ou o `CH-xxxx`. Abaixo de 1 GHz, ela desce no canto superior direito e fica justa nos 2 dígitos pequenos (num canal, desviando também da etiqueta da lista); a partir de 1 GHz, termina logo após o último dígito. Em `NAME + FREQ` a caixa envolve a frequência, logo abaixo do nome (em MAIN ONLY, a frequência grande abaixo do nome, com o mesmo degrau).
 
 ---
 

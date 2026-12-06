@@ -3,6 +3,16 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Changed
+
+- Main screen: the inside of the dotted box around the receiving or
+  transmitting VFO's name or frequency is now in inverse video (light text on
+  a dark background). The dotted outline and its step around the 2 small
+  digits below 1 GHz stay on the plain background, as does the scan-list tag.
+  Image 120,536 / 120,832 bytes (+40 B); RAM unchanged. Not radio-tested.
+
 ## KLEANFW 0.3.1 — 2026-11-29
 
 Main screen and UV Studio: the active VFO box is dotted, and UV Studio can
