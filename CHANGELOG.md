@@ -3,33 +3,38 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.3.2 — 2026-12-06
+
+Main screen and defaults: the active VFO box is a dark block (solid border,
+inverse video inside), the SetMet CLASSIC bars and the S label no longer touch
+it, and a radio with erased settings starts with new defaults. Same EEPROM
+layout as 0.3.1 (the CHIRP module only gets the new version); apps
+byte-identical to 0.3.1. Image 120,480 / 120,832 bytes (352 bytes free); RAM
+15,616 / 16,384 bytes at link time. All changes are radio-tested.
 
 ### Changed
-
-- New defaults: ChDisp NAME + FREQ, SetMet TINY, F2Shrt COMPAND RX, F2Long
-  WIDE NARROW, M Long MODE and SetScn FAST (F1Shrt MONITOR and ScPri ON were
-  already the defaults). They apply to a radio whose settings are erased (new
-  radio, or after RESET ALL); flashing a new firmware keeps the user's
-  settings. Only the fallbacks used when reading the settings changed: no new
-  flash writes. Image unchanged (120,480 / 120,832 bytes); RAM unchanged. Not
-  radio-tested.
 
 - Main screen: the box around the receiving or transmitting VFO's name or
   frequency is a solid line again (no longer dotted) and its inside is now in
   inverse video (light text on a dark background), so the border and the fill
   read as one dark block with rounded corners. The step around the 2 small
   digits below 1 GHz stays, and the scan-list tag keeps its own look. Drawn as
-  one XOR fill. Image 120,432 / 120,832 bytes (-64 B); RAM unchanged. Not
-  radio-tested.
+  one XOR fill (-64 B). Radio-tested.
 
 - Main screen, SetMet CLASSIC: the S-meter (RX) and microphone (TX) bars
   are at most 6 px high instead of 7, leaving the top pixel row free as TINY
   does, so in MAIN ONLY they no longer touch the active VFO box right above
   them (ChDisp NAME + FREQ). With SetGUI TINY in MAIN ONLY, the `S9`/`+20`
   label next to the bar is also 1 px lower for the same reason (with SetGUI
-  CLASSIC it stays, since the tone and step sit right below it). Image 120,480
-  / 120,832 bytes (+48 B); RAM unchanged. Not radio-tested.
+  CLASSIC it stays, since the tone and step sit right below it). +48 B.
+  Radio-tested.
+
+- New defaults: ChDisp NAME + FREQ, SetMet TINY, F2Shrt COMPAND RX, F2Long
+  WIDE NARROW, M Long MODE and SetScn FAST (F1Shrt MONITOR and ScPri ON were
+  already the defaults). They apply to a radio whose settings are erased (new
+  radio, or after RESET ALL); flashing a new firmware keeps the user's
+  settings. Only the fallbacks used when reading the settings changed: no new
+  flash writes, 0 B. Radio-tested.
 
 ## KLEANFW 0.3.1 — 2026-11-29
 
