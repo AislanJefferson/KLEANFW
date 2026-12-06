@@ -176,7 +176,7 @@ Com `SetTmr = ON` (padrão), o cronômetro de RX/TX ocupa o lugar de `MO`/`XB`/`
 | **Segurar 9** | Vai para o canal **1 Call** |
 | **Segurar \*** | Inicia o **scan** |
 | **\* curto** | Modo de digitação DTMF |
-| **Segurar MENU** | Ação `M Long` (no scan: exclui o canal/frequência) |
+| **Segurar MENU** | Ação `M Long` (padrão: MODE; no scan: exclui o canal/frequência) |
 | **Segurar EXIT** | Restaura o VFO, cancela F/DTMF/digitação e apaga a faixa de scan |
 
 > [!NOTE]
@@ -210,7 +210,7 @@ Com `SetTmr = ON` (padrão), o cronômetro de RX/TX ocupa o lugar de `MO`/`XB`/`
 | **MENU** | Confirma a digitação · sem digitação abre o menu · no scan, para no sinal |
 | **EXIT** | Apaga dígito · no scan, para e volta ao ponto de partida |
 | **PTT** | Transmite · no scan, só para · no modo DTMF, envia a sequência |
-| **SIDE1 / SIDE2** | Ações configuradas (padrão: SIDE1 = MONITOR, SIDE2 = SCAN) |
+| **SIDE1 / SIDE2** | Ações configuradas (padrão: SIDE1 = MONITOR, SIDE2 = COMPAND RX; SIDE2 segurado = WIDE NARROW) |
 
 ### 5.3 Modo DTMF (após **\*** curto)
 
@@ -534,7 +534,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | **ScPri** | OFF, ON | ON | Scan de prioridade |
 | **PriCh1 / PriCh2** | Canal 1–1024, None | — | Canais prioritários |
 | **ScnRev** | STOP · CARRIER 0,25–20 s · TIMEOUT 5 s–2 min | CARRIER 3,5 s | Como o scan retoma |
-| **SetScn** | NORMAL, FAST | NORMAL | Velocidade do scan |
+| **SetScn** | NORMAL, FAST | FAST | Velocidade do scan |
 
 #### `ScList`: lista de scan
 
@@ -573,7 +573,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 - **O que faz**: escolhe entre a varredura normal e uma mais rápida.
 - **Opções**: `NORMAL`, `FAST`.
-- **Padrão**: NORMAL.
+- **Padrão**: FAST.
 - **Quando mudar**: `FAST` percorre listas grandes mais depressa. Em `NORMAL`, sinais curtos ou fracos têm um pouco mais de chance de ser detectados.
 
 ### 6.5 Keys
@@ -581,8 +581,8 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | Item | Opções | Padrão | Resumo |
 |---|---|---|---|
 | **F1Shrt / F1Long** | Ações (seção 7) | MONITOR / NONE | SIDE1 curto / segurado |
-| **F2Shrt / F2Long** | Ações (seção 7) | SCAN / NONE | SIDE2 curto / segurado |
-| **M Long** | Ações (seção 7) | NONE | MENU segurado |
+| **F2Shrt / F2Long** | Ações (seção 7) | COMPAND RX / WIDE NARROW | SIDE2 curto / segurado |
+| **M Long** | Ações (seção 7) | MODE | MENU segurado |
 | **KeyLck** | OFF, 15 s a 10 min | OFF | Bloqueio automático do teclado |
 | **SetLck** | KEYS, KEYS+PTT | KEYS+PTT | O que o bloqueio trava |
 | **SetPTT** | CLASSIC, ONEPUSH | CLASSIC | Modo do PTT |
@@ -594,14 +594,14 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
   - `F1` = **SIDE1**, o botão de cima.
   - `F2` = **SIDE2**, o botão de baixo.
 - **Opções**: a lista de ações da seção 7 (MONITOR, SCAN, POWER, MESSENGER, HEARD, CALLTX, SCRAMBLE, COMPANDER RX…).
-- **Padrão**: F1Shrt = MONITOR, F2Shrt = SCAN, os demais = NONE.
+- **Padrão**: F1Shrt = MONITOR, F1Long = NONE, F2Shrt = COMPAND RX, F2Long = WIDE NARROW.
 - **Quando mudar**: coloque nos botões o que você mais usa. Exemplos: `F1Long = MESSENGER`, para abrir o Messenger sem passar pelo menu; `F2Long = SCRAMBLE`, para ligar o scrambler na hora.
 
 #### `M Long`: MENU segurado
 
 - **O que faz**: define uma ação para quando você segura a tecla **MENU** na tela principal.
 - **Opções**: as mesmas ações da seção 7.
-- **Padrão**: NONE.
+- **Padrão**: MODE.
 - **Quando mudar**: para ganhar mais um atalho além dos botões laterais.
 
 #### `KeyLck`: bloqueio automático
@@ -670,14 +670,14 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 | Item | Opções | Padrão | Resumo |
 |---|---|---|---|
-| **ChDisp** | FREQ, CHANNEL NUMBER, NAME, NAME+FREQ | FREQ | Como os canais aparecem |
+| **ChDisp** | FREQ, CHANNEL NUMBER, NAME, NAME+FREQ | NAME+FREQ | Como os canais aparecem |
 | **BLTime** | OFF, 5 s a 5 min, ON | 1 min | Tempo da luz de fundo |
 | **BLMin** | 0–9 | 0 | Brilho com a luz "apagada" |
 | **BLMax** | 1–10 | 10 | Brilho com a luz acesa |
 | **BLTxRx** | OFF, TX, RX, TX/RX | TX/RX | Acende a luz em TX/RX |
 | **SetCtr** | 1–15 | 15 | Contraste do LCD |
 | **SetInv** | OFF, ON | OFF | Inverte as cores do LCD |
-| **SetMet** | TINY, CLASSIC | CLASSIC | Estilo do S-meter |
+| **SetMet** | TINY, CLASSIC | TINY | Estilo do S-meter |
 | **SetGUI** | TINY, CLASSIC | CLASSIC | Estilo da tela principal |
 
 #### `ChDisp`: exibição dos canais
@@ -688,7 +688,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
   - `CHANNEL NUMBER`: só o número;
   - `NAME`: o nome (ou `CH-xxxx`, se o canal não tiver nome);
   - `NAME + FREQ`: o nome (ou `CH-xxxx`) em cima e a frequência em baixo.
-- **Padrão**: FREQ.
+- **Padrão**: NAME + FREQ.
 - **Quando mudar**: `NAME` ou `NAME + FREQ` quando seus canais têm nomes (`ChName` ou CHIRP).
 - Em qualquer `RxMode`, o nome (ou a frequência) do VFO com atividade aparece numa caixa com borda contínua e o interior invertido (texto claro sobre fundo escuro); veja a seção 18.
 - A seta do VFO selecionado fica colada antes do nome, do `CH-xxxx` ou da frequência. Durante a recepção, a marca do VFO que recebe pisca com a seta vazada ▹: no VFO selecionado ela alterna entre ▸ e ▹; no outro VFO, entre ▹ e nada. Em `NAME + FREQ` com dois VFOs na tela, os nomes dos dois VFOs aparecem em negrito.
@@ -735,7 +735,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 - **O que faz**: escolhe o desenho das barras de sinal durante a recepção e da barra do microfone (`MicBar`) durante a transmissão. Só o desenho muda; a posição das barras é a mesma.
 - **Opções**: `TINY` (barras baixas, todas da mesma altura), `CLASSIC` (barras que crescem de altura, até 6 px).
-- **Padrão**: CLASSIC.
+- **Padrão**: TINY.
 
 #### `SetGUI`: estilo da tela principal
 

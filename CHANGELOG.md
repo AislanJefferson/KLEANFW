@@ -7,6 +7,14 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Changed
 
+- New defaults: ChDisp NAME + FREQ, SetMet TINY, F2Shrt COMPAND RX, F2Long
+  WIDE NARROW, M Long MODE and SetScn FAST (F1Shrt MONITOR and ScPri ON were
+  already the defaults). They apply to a radio whose settings are erased (new
+  radio, or after RESET ALL); flashing a new firmware keeps the user's
+  settings. Only the fallbacks used when reading the settings changed: no new
+  flash writes. Image unchanged (120,480 / 120,832 bytes); RAM unchanged. Not
+  radio-tested.
+
 - Main screen: the box around the receiving or transmitting VFO's name or
   frequency is a solid line again (no longer dotted) and its inside is now in
   inverse video (light text on a dark background), so the border and the fill
