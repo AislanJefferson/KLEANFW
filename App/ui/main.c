@@ -1226,11 +1226,13 @@ void DisplayRSSIBar(const bool now)
     }
 
     UI_PrintStringSmallNormal(str, LCD_WIDTH + 38, 0, line - 1);
-    // MAIN ONLY, SetGUI TINY: 1 px lower, clear of the active VFO box above
-    // (nothing below it on line 6 here; with SetGUI CLASSIC the tone and step
-    // are there, so it stays). The line was clean before the text.
-    if (isMainOnly() && !gSetting_set_gui)
-        for (uint8_t x = 38; x < bar_x; x++)
+    // MAIN ONLY: the values go 1 px lower (pixel rows 41..47), clear of the
+    // active VFO box ending on row 39; UI_DisplayMain moves line 6 down too
+    // (rows 49..55), so row 48 stays free below them. SetGUI CLASSIC: "-72" at
+    // x 8 and the S label at x 38; TINY: only the S label (its dBm text is
+    // already the 3x5 font on row 41). The line was clean before the text.
+    if (isMainOnly())
+        for (uint8_t x = gSetting_set_gui ? 0 : 38; x < bar_x; x++)
             p_line[x] <<= 1;
 #else
     if(overS9Bars == 0) {
@@ -2680,6 +2682,13 @@ void UI_DisplayMain(void)
             gFrameBuffer[6][i] ^= 0x7F;
         }
         */
+
+        // Line 6 (tone, step, scan-range tone, "VFO A/B") 1 px lower, to the
+        // bottom of the screen: row 48 stays free under the S-meter values,
+        // which DisplayRSSIBar moves to rows 41..47. Everything here uses
+        // bits 0..6 only, and the frame was cleared at the top.
+        for (uint8_t x = 0; x < LCD_WIDTH; x++)
+            gFrameBuffer[6][x] <<= 1;
     }
     //#ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
     //}

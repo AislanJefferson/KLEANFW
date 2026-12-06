@@ -3,6 +3,18 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- Main screen, MAIN ONLY: the S-meter values next to the bar (`-72` and
+  `+22`/`S9` with SetGUI CLASSIC) no longer touch the active VFO box right
+  above them (ChDisp NAME + FREQ): they are 1 px lower with both SetGUI
+  options. The bottom line (tone, step, scan-range tone and the `VFO A/B`
+  tag) is also 1 px lower, down to the bottom of the screen, so the values
+  have a free pixel row above and below. Image 120,520 / 120,832 bytes
+  (+40 B); RAM unchanged. Not radio-tested.
+
 ## KLEANFW 0.3.2 — 2026-12-06
 
 Main screen and defaults: the active VFO box is a dark block (solid border,
