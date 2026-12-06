@@ -3,6 +3,18 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- Main screen: the step on the right of the active VFO box (big frequency
+  below 1 GHz, in VFO, MR FREQ and MAIN ONLY NAME + FREQ), where the box goes
+  down around the 2 small digits, now has rounded corners like the rest of
+  the box, and the stray pixel in its top right corner (where a square box
+  without the step would end) is gone. In MR FREQ that pixel also changed the
+  scan-list tag there. Image 120,544 / 120,832 bytes (+24 B); RAM unchanged.
+  Not radio-tested.
+
 ## KLEANFW 0.3.2 — 2026-12-06
 
 Main screen and defaults: the active VFO box is a dark block (solid border,

@@ -2174,9 +2174,16 @@ void UI_DisplayMain(void)
                 // NAME+FREQ): XOR the top right corner back so the box steps
                 // down and hugs the 2 small digits instead of covering the
                 // empty half row above them (in MR it also goes around the
-                // scan-list tag there, x 113..127, rows 0..6).
+                // scan-list tag there, x 113..127, rows 0..6). Only pixels
+                // the box filled are XORed back ((127, y) was never filled),
+                // and the 2 new outer corners are left out like the others:
+                // (112, y) on top of the step and (127, y + 7) below it.
                 if (hlX1 == 127)
-                    UI_GOGU_InvertArea(113, 127, y, 7);
+                {
+                    UI_GOGU_InvertArea(112, 126, y, 1);
+                    UI_GOGU_InvertArea(113, 127, y + 1, 6);
+                    UI_GOGU_InvertArea(127, 127, y + 7, 1);
+                }
             }
 #endif
         }
