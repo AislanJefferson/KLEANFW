@@ -36,7 +36,7 @@ What sets KLEANFW apart:
 **Talk**
 
 - **HOP voice scrambler.** The inversion carrier changes every 500 ms in a
-  sequence derived from the CryKey. A short data burst at each PTT keeps
+  sequence derived from the CryKey. Short data bursts at each PTT keep
   receivers in step, and late listeners catch up within 16 s.
 - **Fixed scrambler** (2600–3500 Hz) for radios that only know classic
   inversion. Both scramblers work on FM only.
@@ -136,9 +136,9 @@ On **every** radio of the group:
 3. Do not scan while you listen. While HOP is active the radio sets
    **MsgRx ON** and **VOX OFF** by itself.
 
-After pressing PTT, wait a moment before talking, because the first quarter of
-a second carries the sync burst. A soft tick every half second on receive is
-normal.
+After pressing PTT, **wait about 1 s before talking**: the sync burst is sent
+twice and the microphone stays muted until the second one ends. A soft tick
+every half second on receive is normal.
 
 With a CryKey set, message **text** is encrypted. Callsigns, message IDs,
 receipts, PING/PONG and battery voltage still go out in clear, and there is no
