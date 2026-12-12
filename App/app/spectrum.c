@@ -1013,9 +1013,10 @@ static void ToggleRX(bool on)
 
 // Called only after the second PTT has physically been released, preventing
 // the main radio screen from interpreting the held key as a transmit request.
-// Spectrum leaves in the mode it was opened in: an MR sweep opens the peak
-// channel; a VFO sweep always lands in the VFO, exactly as if the frequency
-// had been typed on the keypad, even when it is stored in an MR channel.
+// Spectrum leaves in the mode in use (short MENU switches it): an MR sweep
+// opens the peak channel; a VFO sweep always lands in the VFO, exactly as if
+// the frequency had been typed on the keypad, even when it is stored in an MR
+// channel.
 static void ExitToSpectrumPeak()
 {
     if (selectedPeakFrequency == 0)
@@ -2348,6 +2349,48 @@ __attribute__((noinline)) static bool GetDirection(KEY_Code_t key) {
     return (key == KEY_UP) ? gEeprom.SET_NAV : !gEeprom.SET_NAV;
 }
 
+// Short MENU on the graph: sweep the memory channels or the VFO window. Local
+// to Spectrum, nothing is saved: EXIT returns to the VFO/channel it was opened
+// from (initialFreq), the second PTT lands in the mode in use.
+static void ToggleSpectrumMode(void)
+{
+#ifdef ENABLE_SCAN_RANGES
+    if (gScanRangeStart)
+        return;
+#endif
+    if (!spectrumChannelMode)
+    {
+        LoadSpectrumChannels();
+        if (!spectrumChannelCount)
+            return;
+    }
+
+    ToggleRX(false);
+    spectrumChannelMode = !spectrumChannelMode;
+    if (spectrumChannelMode)
+    {
+        // Each channel starts with its own bandwidth, as on entry (F+5).
+        spectrumMrBwFixed = false;
+        spectrumDisplayChannel = 0xFFFF;
+        CacheSpectrumChannel(SpectrumChannelOrdinal(gTxVfo->CHANNEL_SAVE));
+        RestoreSpectrumScanRf(true);
+    }
+    else
+    {
+        // Keep the frequency, modulation and bandwidth shown at the top.
+        settings.modulationType = spectrumDisplayModulation;
+        if (!spectrumMrBwFixed)
+            settings.listenBw = spectrumDisplayListenBw;
+        RADIO_SetModulation(settings.modulationType);
+        CenterVfoScanWindowOn(spectrumDisplayFreq);
+    }
+    // Other frequencies: calibrate scale and trigger from the first sweep, as
+    // on entry. Exclusions are stored by position: drop them with the mode.
+    initialCalibrationPending = true;
+    RearmRuntimeState();
+    ResetBlacklist();
+}
+
 // Returns true if the key was handled (stop state-specific processing).
 static bool OnKeyDownCommon(uint8_t key) {
     bool isTrue = (key == KEY_3 || key == KEY_STAR);
@@ -2473,7 +2516,8 @@ static void OnKeyDown(uint8_t key) {
         TuneToPeak();
         break;
     case KEY_MENU:
-        // Short MENU has no action (AUTO mode was removed); long MENU resets.
+        // Short MENU (on release); long MENU resets.
+        ToggleSpectrumMode();
         break;
     case KEY_EXIT:
         if (menuState)
@@ -3330,10 +3374,11 @@ void APP_RunSpectrum()
         spectrumChannelMode = false;
 #endif
 
+    // Scan list of the channel on screen (ChList); ALL for a VFO. Also the
+    // first list when MENU switches a VFO sweep to MR.
+    spectrumList = gTxVfo->SCANLIST_PARTICIPATION;
     if (spectrumChannelMode)
     {
-        // Sweep the scan list of the channel on screen (ChList).
-        spectrumList = gTxVfo->SCANLIST_PARTICIPATION;
         LoadSpectrumChannels();
         if (spectrumChannelCount == 0)
             spectrumChannelMode = false;
