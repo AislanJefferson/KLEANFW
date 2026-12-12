@@ -357,6 +357,14 @@ void RADIO_ConfigureChannel(const unsigned int VFO, const unsigned int configure
         return;
     }
 
+    RADIO_LoadChannel(pVfo, channel, VFO, configure);
+}
+
+// Load an already validated memory or band record into its actual owner.
+// Only frequency records use the physical slot to compute the address.
+void RADIO_LoadChannel(VFO_Info_t *pVfo, uint16_t channel, unsigned int VFO, unsigned int configure)
+{
+    const ChannelAttributes_t *att = MR_GetChannelAttributes(channel);
     uint8_t band = att->band;
     if (band > BAND7_470MHz) {
         band = BAND6_400MHz;
@@ -509,22 +517,11 @@ void RADIO_ConfigureChannel(const unsigned int VFO, const unsigned int configure
     else if (!IS_MR_CHANNEL(channel))
         pVfo->TX_OFFSET_FREQUENCY = FREQUENCY_RoundToStep(pVfo->TX_OFFSET_FREQUENCY, pVfo->StepFrequency);
 
-    RADIO_ApplyOffset(pVfo);
+    RADIO_RefreshFrequencies(pVfo);
 
     if (IS_MR_CHANNEL(channel))
     {   // 16 bytes allocated to the channel name but only 10 used, the rest are 0's
         SETTINGS_FetchChannelName(pVfo->Name, channel);
-    }
-
-    if (!pVfo->FrequencyReverse)
-    {
-        pVfo->pRX = &pVfo->freq_config_RX;
-        pVfo->pTX = &pVfo->freq_config_TX;
-    }
-    else
-    {
-        pVfo->pRX = &pVfo->freq_config_TX;
-        pVfo->pTX = &pVfo->freq_config_RX;
     }
 
     if (!gSetting_350EN)
@@ -773,6 +770,13 @@ void RADIO_ApplyOffset(VFO_Info_t *pInfo)
     pInfo->freq_config_TX.Frequency = Frequency;
 }
 
+void RADIO_RefreshFrequencies(VFO_Info_t *pInfo)
+{
+    RADIO_ApplyOffset(pInfo);
+    pInfo->pRX = pInfo->FrequencyReverse ? &pInfo->freq_config_TX : &pInfo->freq_config_RX;
+    pInfo->pTX = pInfo->FrequencyReverse ? &pInfo->freq_config_RX : &pInfo->freq_config_TX;
+}
+
 /* Same as typing a frequency on the keypad: plain simplex, so tones,
  * offset and reverse left over from the VFO's previous use are dropped. */
 void RADIO_SetSimplexFrequency(VFO_Info_t *pInfo, uint32_t Frequency)
@@ -804,7 +808,7 @@ void RADIO_SelectVfos(void)
     if (gTxVfo == NULL)
 #endif
         gTxVfo = &gEeprom.VfoInfo[gEeprom.TX_VFO];
-    gRxVfo = &gEeprom.VfoInfo[gEeprom.RX_VFO];
+    gRxVfo = gEeprom.RX_VFO == gEeprom.TX_VFO ? gTxVfo : &gEeprom.VfoInfo[gEeprom.RX_VFO];
 
     RADIO_SelectCurrentVfo();
 }

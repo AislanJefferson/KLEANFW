@@ -424,7 +424,6 @@ static void CheckForIncoming(void)
             if (gCurrentFunction != FUNCTION_INCOMING)
             {
                 FUNCTION_Select(FUNCTION_INCOMING);
-                //gUpdateDisplay = true;
             }
 
             return;
@@ -437,7 +436,6 @@ static void CheckForIncoming(void)
             if (gCurrentFunction != FUNCTION_INCOMING)
             {
                 FUNCTION_Select(FUNCTION_INCOMING);
-                //gUpdateDisplay = true;
             }
             return;
         }
@@ -456,7 +454,6 @@ static void CheckForIncoming(void)
             if (gCurrentFunction != FUNCTION_INCOMING)
             {
                 FUNCTION_Select(FUNCTION_INCOMING);
-                //gUpdateDisplay = true;
             }
             return;
         }
@@ -470,7 +467,6 @@ static void CheckForIncoming(void)
     if (gCurrentFunction != FUNCTION_INCOMING)
     {
         FUNCTION_Select(FUNCTION_INCOMING);
-        //gUpdateDisplay = true;
     }
 }
 
@@ -931,7 +927,7 @@ uint32_t APP_SetFrequencyByStep(VFO_Info_t *pInfo, int8_t direction)
 
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
 static VFO_Info_t gFullWatchPriorityVfo[2];
-static bool gFullWatchPriorityCacheValid[2];
+static uint16_t gFullWatchMrChannel[2];
 static uint16_t gFullWatchPrioritySourceChannel[2];
 static VFO_Info_t *gFullWatchForegroundVfo;
 static VFO_Info_t *gFullWatchManualTxVfo;
@@ -949,29 +945,18 @@ void APP_FullWatchReset(void)
     gFullWatchSequenceIndex = 0xFFu;
 }
 
-static VFO_Info_t *FullWatchLoadPriority(uint8_t priority, uint16_t channel, const ChannelAttributes_t *attributes)
+static VFO_Info_t *FullWatchLoadPriority(uint8_t priority, uint16_t channel)
 {
-    ChannelScanDisplayInfo_t info;
     VFO_Info_t *vfo = &gFullWatchPriorityVfo[priority];
-    /* Priority VFOs are live channel objects, just like A/B.  Keep an edited
-     * object when Full Watch rotates or rebuilds its pointer graph; otherwise
-     * a menu change would disappear as soon as the channel returned from the
-     * background list.  A different priority channel naturally reloads it. */
-    if (gFullWatchPriorityCacheValid[priority] &&
-        gFullWatchPrioritySourceChannel[priority] == channel)
-        return vfo;
-    if (!SETTINGS_FetchChannelScanDisplayInfo(channel, &info))
-        return NULL;
-    RADIO_InitInfo(vfo, channel, info.rx.Frequency);
-    SETTINGS_ApplyChannelScanDisplayInfo(vfo, channel, &info);
-    vfo->SCANLIST_PARTICIPATION = attributes->scanlist;
-    vfo->Compander = attributes->compander;
-    if (!gSetting_350EN && vfo->pRX->Frequency >= 35000000 && vfo->pRX->Frequency < 40000000)
-        vfo->pRX->Frequency = 43300000;
-    SETTINGS_FetchChannelName(vfo->Name, channel);
-    RADIO_ConfigureSquelchAndOutputPower(vfo);
-    gFullWatchPrioritySourceChannel[priority] = channel;
-    gFullWatchPriorityCacheValid[priority] = true;
+    // Rebuilding the watch list must preserve edits until PriCh changes.
+    if (vfo->pRX == NULL || gFullWatchPrioritySourceChannel[priority] != channel) {
+        const uint32_t frequency = SETTINGS_FetchChannelFrequency(channel);
+        if (!frequency || frequency == UINT32_MAX)
+            return NULL;
+        RADIO_LoadChannel(vfo, channel, 0, VFO_CONFIGURE_RELOAD);
+        gFullWatchPrioritySourceChannel[priority] = channel;
+        gFullWatchMrChannel[priority] = channel;
+    }
     return vfo;
 }
 
@@ -997,7 +982,7 @@ static void FullWatchInitialize(void)
             channel == gEeprom.VfoInfo[1].CHANNEL_SAVE ||
             (priority == 1 && channel == gEeprom.SCANLIST_PRIORITY_CH[0]))
             continue;
-        VFO_Info_t *vfo = FullWatchLoadPriority(priority, channel, attributes);
+        VFO_Info_t *vfo = FullWatchLoadPriority(priority, channel);
         if (vfo != NULL)
             gFullWatchBackgroundVfo[gFullWatchBackgroundCount++] = vfo;
     }
@@ -1066,6 +1051,8 @@ static void FullWatchPromoteCurrentBackground(bool dataPacket)
         return;
 
     const uint8_t background = gFullWatchCurrentBackground;
+    if (gRxVfo != gFullWatchBackgroundVfo[background])
+        return; // a manual selection (e.g. MONITOR) ended this background hop
     VFO_Info_t *displaced = gFullWatchForegroundVfo;
     gFullWatchForegroundVfo = gFullWatchBackgroundVfo[background];
     gFullWatchBackgroundVfo[background] = displaced;
@@ -1074,8 +1061,14 @@ static void FullWatchPromoteCurrentBackground(bool dataPacket)
     gRxVfo = gFullWatchForegroundVfo;
     /* Respond follows the promoted RX channel; Main-TX keeps the user's
      * explicit A/B/C/D selection while the received channel is displayed. */
-    if (gEeprom.CROSS_BAND_RX_TX == CROSS_BAND_OFF)
+    if (gEeprom.CROSS_BAND_RX_TX == CROSS_BAND_OFF) {
+        // A pending prefix and its backup belong to the displaced VFO.
+        if (gScreenToDisplay == DISPLAY_MAIN) {
+            gInputBoxIndex = 0;
+            gHasVfoBackup = false;
+        }
         gTxVfo = gFullWatchForegroundVfo;
+    }
     gUpdateDisplay = true;
     gUpdateStatus = true;
 }
@@ -1090,72 +1083,37 @@ bool APP_FullWatchSelectNextTx(void)
     if (gEeprom.DUAL_WATCH != DUAL_WATCH_FULL)
         return false;
 
-    FullWatchInitialize();
-
-    uint8_t current = gEeprom.TX_VFO & 1u;
+    // Rebuild first so the background list is in C/D order, even after
+    // an automatic promotion. Skip unavailable entries and wrap to A.
     const bool main_tx_mode = gEeprom.CROSS_BAND_RX_TX != CROSS_BAND_OFF;
-    bool priority_loaded[2] = { false, false };
-    for (uint8_t priority = 0; priority < 2u; ++priority)
-    {
-        VFO_Info_t *candidate = &gFullWatchPriorityVfo[priority];
-        const bool foreground = gFullWatchForegroundVfo == candidate;
-        priority_loaded[priority] = foreground;
-        if (gFullWatchManualTxVfo == candidate ||
-            (!main_tx_mode && foreground))
-        {
-            current = (uint8_t)(2u + priority);
-            priority_loaded[priority] = true;
-        }
-        for (uint8_t background = 0; background < gFullWatchBackgroundCount; ++background)
-        {
-            if (gFullWatchBackgroundVfo[background] == candidate)
-                priority_loaded[priority] = true;
-        }
-    }
-
-    uint8_t next = current;
-    do {
-        next = (uint8_t)((next + 1u) & 3u);
-    } while (next >= 2u && !priority_loaded[next - 2u]);
-
-    /* Rebuild the canonical A/B/P1/P2 pointer set first.  This also makes a
-     * manual selection deterministic after an automatic RX priority swap. */
+    const bool selectB = gTxVfo == &gEeprom.VfoInfo[0];
     APP_FullWatchReset();
-    if (next < 2u) {
-        gEeprom.TX_VFO = next;
-        if (main_tx_mode)
-            gEeprom.CROSS_BAND_RX_TX = next + 1u;
-    }
-    FullWatchInitialize();
-
-    if (next >= 2u)
-    {
-        VFO_Info_t *selected = &gFullWatchPriorityVfo[next - 2u];
-        for (uint8_t background = 0; background < gFullWatchBackgroundCount; ++background)
-        {
-            if (gFullWatchBackgroundVfo[background] == selected)
-            {
-                if (main_tx_mode) {
-                    gFullWatchManualTxVfo = selected;
-                    gFullWatchBackgroundVfo[background] =
-                        &gEeprom.VfoInfo[gEeprom.TX_VFO];
-                } else {
-                    VFO_Info_t *displaced = gFullWatchForegroundVfo;
-                    gFullWatchForegroundVfo = selected;
-                    gFullWatchBackgroundVfo[background] = displaced;
-                }
-                break;
+    if (!selectB && gTxVfo != &gFullWatchPriorityVfo[1]) {
+        FullWatchInitialize();
+        for (uint8_t i = 0; i < gFullWatchBackgroundCount; ++i) {
+            VFO_Info_t *selected = gFullWatchBackgroundVfo[i];
+            if (selected == gTxVfo)
+                continue;
+            if (main_tx_mode) {
+                gFullWatchManualTxVfo = selected;
+                gFullWatchBackgroundVfo[i] = &gEeprom.VfoInfo[gEeprom.TX_VFO];
+            } else {
+                gFullWatchBackgroundVfo[i] = gFullWatchForegroundVfo;
+                gFullWatchForegroundVfo = selected;
             }
+            RADIO_SelectVfos();
+            goto selected;
         }
+        APP_FullWatchReset();
     }
-
-    gEeprom.RX_VFO = next >= 2u ? gEeprom.TX_VFO : FullWatchReplacementVfo();
-    gTxVfo = APP_GetFullWatchDisplayVfo(gEeprom.TX_VFO);
-    if (gTxVfo == NULL)
-        gTxVfo = &gEeprom.VfoInfo[gEeprom.TX_VFO];
-    VFO_Info_t *display = APP_GetFullWatchDisplayVfo(gEeprom.RX_VFO);
-    gRxVfo = display != NULL ? display : &gEeprom.VfoInfo[gEeprom.RX_VFO];
-    gCurrentVfo = gRxVfo;
+    gEeprom.TX_VFO = selectB;
+    if (main_tx_mode)
+        gEeprom.CROSS_BAND_RX_TX = selectB + 1u;
+    FullWatchInitialize();
+    gTxVfo = &gEeprom.VfoInfo[gEeprom.TX_VFO];
+    gEeprom.RX_VFO = FullWatchReplacementVfo();
+    gCurrentVfo = gRxVfo = gFullWatchForegroundVfo;
+selected:
     gRxVfoIsActive = false;
     gFullWatchCurrentBackground = 0xFFu;
     gDualWatchActive = false;
@@ -1169,46 +1127,46 @@ bool APP_FullWatchSelectNextTx(void)
 
 bool APP_FullWatchManualTxSelected(void)
 {
-    if (gEeprom.DUAL_WATCH != DUAL_WATCH_FULL)
-        return false;
-    if (gFullWatchManualTxVfo != NULL)
-        return gTxVfo == gFullWatchManualTxVfo;
-    VFO_Info_t *display = APP_GetFullWatchDisplayVfo(gEeprom.TX_VFO);
-    return display != NULL && display != &gEeprom.VfoInfo[gEeprom.TX_VFO] &&
-           gTxVfo == display;
+    return gEeprom.DUAL_WATCH == DUAL_WATCH_FULL &&
+           (gTxVfo == &gFullWatchPriorityVfo[0] || gTxVfo == &gFullWatchPriorityVfo[1]);
 }
 
 bool APP_FullWatchSwitchSelectedVfoMode(void)
 {
-    if (gEeprom.DUAL_WATCH != DUAL_WATCH_FULL)
+    if (!APP_FullWatchManualTxSelected())
         return false;
-
-    FullWatchInitialize();
-    for (uint8_t priority = 0u; priority < 2u; ++priority)
-    {
-        VFO_Info_t *const selected = &gFullWatchPriorityVfo[priority];
-        if (gTxVfo != selected || !gFullWatchPriorityCacheValid[priority])
-            continue;
-
-        /* C/D are independent live channel objects.  Toggle the selected
-         * object itself instead of modifying its physical A/B host slot.  The
-         * source memory is retained separately, so A/B/C/D navigation keeps
-         * this temporary mode until the priority channel is actually reloaded. */
-        if (IS_MR_CHANNEL(selected->CHANNEL_SAVE))
-            selected->CHANNEL_SAVE = FREQ_CHANNEL_FIRST +
-                                     FREQUENCY_GetBand(selected->pRX->Frequency);
+    gInputBoxIndex = 0;
+    gHasVfoBackup = false;
+    if (IS_MR_CHANNEL(gTxVfo->CHANNEL_SAVE)) {
+        gTxVfo->CHANNEL_SAVE = FREQ_CHANNEL_FIRST + FREQUENCY_GetBand(gTxVfo->pRX->Frequency);
+    } else {
+        // A changed VFO frequency must not be shown under the old MR name.
+        const uint16_t channel = *APP_SelectedMrChannel();
+        if (!RADIO_CheckValidChannel(channel, false, 0))
+            return true;
+        if (SETTINGS_FetchChannelFrequency(channel) != gTxVfo->freq_config_RX.Frequency)
+            RADIO_LoadChannel(gTxVfo, channel, 0, VFO_CONFIGURE_RELOAD);
         else
-            selected->CHANNEL_SAVE = gFullWatchPrioritySourceChannel[priority];
-
-        gCurrentVfo = selected;
-        gRxVfoIsActive = false;
-        gUpdateStatus = true;
-        gUpdateDisplay = true;
-        return true;
+            gTxVfo->CHANNEL_SAVE = channel;
     }
-    return false;
+    gCurrentVfo = gTxVfo;
+    gRxVfoIsActive = false;
+    gUpdateStatus = true;
+    gUpdateDisplay = true;
+    return true;
 }
 #endif
+
+// C/D have their own last memory, independent of the configured PriCh
+// and of the physical A/B slot on which they are displayed.
+uint16_t *APP_SelectedMrChannel(void)
+{
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+    if (APP_FullWatchManualTxSelected())
+        return &gFullWatchMrChannel[gTxVfo == &gFullWatchPriorityVfo[1]];
+#endif
+    return &gEeprom.MrChannel[gEeprom.TX_VFO];
+}
 
 static void DualwatchAlternate(void)
 {
@@ -3326,9 +3284,12 @@ Skip:
             /* The selected priority channel is a virtual VFO object, not one
              * of gEeprom.VfoInfo[]. Reapply derived RF state in place so a
              * menu edit cannot fall back to the physical B VFO. */
-            RADIO_ApplyOffset(gTxVfo);
+            RADIO_SelectVfos();
+            RADIO_RefreshFrequencies(gTxVfo);
             RADIO_ConfigureSquelchAndOutputPower(gTxVfo);
             RADIO_SetupRegisters(true);
+            if (gMonitor)
+                APP_StartListening(FUNCTION_MONITOR);
             if (gRequestDisplayScreen == DISPLAY_INVALID)
                 gRequestDisplayScreen = DISPLAY_MAIN;
             gVfoConfigureMode = VFO_CONFIGURE_NONE;

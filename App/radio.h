@@ -138,12 +138,12 @@ typedef struct VFO_Info_t
 } VFO_Info_t;
 
 // Settings of the main VFO that is selected by the user
-// The pointer follows gEeprom.TX_VFO index
+// In Full Watch, C/D can occupy the selected A/B display slot.
 extern VFO_Info_t    *gTxVfo;
 
 // Settings of the actual VFO that is now used for RX,
 // It is being alternated by dual watch, and flipped by crossband
-// The pointer follows gEeprom.RX_VFO
+// In Full Watch the receiver may also be on a background priority channel.
 extern VFO_Info_t    *gRxVfo;
 
 // Equal to gTxVfo unless dual watch changes it on incomming transmition (this can only happen when XB off and DW on)
@@ -158,9 +158,11 @@ void     RADIO_NextValidList(int8_t direction);
 bool     RADIO_CheckValidChannel(uint16_t channel, bool checkScanList, uint8_t scanList);
 uint16_t RADIO_FindNextChannel(uint16_t ChNum, int8_t Direction, bool bCheckScanList, uint8_t RadioNum);
 void     RADIO_InitInfo(VFO_Info_t *pInfo, const uint16_t ChannelSave, const uint32_t Frequency);
+void     RADIO_LoadChannel(VFO_Info_t *vfo, uint16_t channel, unsigned int slot, unsigned int configure);
 void     RADIO_ConfigureChannel(const unsigned int VFO, const unsigned int configure);
 void     RADIO_ConfigureSquelchAndOutputPower(VFO_Info_t *pInfo);
 void     RADIO_ValidateAndSetCode(FREQ_Config_t *pFreq_Config, uint8_t tmp);
+void     RADIO_RefreshFrequencies(VFO_Info_t *pInfo);
 void     RADIO_ApplyOffset(VFO_Info_t *pInfo);
 void     RADIO_SetSimplexFrequency(VFO_Info_t *pInfo, uint32_t Frequency);
 void     RADIO_SelectVfos(void);

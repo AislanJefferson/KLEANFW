@@ -779,7 +779,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 #### `SetTmr`: cronômetro de RX/TX
 
-- **O que faz**: mostra no canto esquerdo da barra de status há quanto tempo dura a recepção ou a transmissão atual (`MM:SS`).
+- Na barra de status, o cronômetro mostra o tempo decorrido em RX e o tempo restante até o limite de `TxTOut` em TX, em minutos e segundos (`MM:SS`).
 - **Opções**: `OFF`, `ON`.
 - **Padrão**: ON.
 - **Atenção**: durante RX/TX, o cronômetro ocupa o lugar dos indicadores do canto esquerdo.
@@ -1491,6 +1491,7 @@ Configure em **Radio → RxMode** (ou com a ação **RX MODE**):
 | **MAIN TX FULL RX** | Escuta A, B, C e D; transmite no principal |
 
 - No Full Watch, **F+2** percorre A → B → C → D (entradas inválidas ou repetidas são puladas). Depois de uma escolha manual, o alvo exibido vira o alvo do PTT.
+- Em C/D, **UP/DOWN** e a digitação do número de memória mudam o canal em uso na RAM. A/B e os valores de `PriCh1` e `PriCh2` ficam preservados. Ao desligar o rádio, C/D voltam aos canais configurados.
 - **F+3** num canal C/D alterna o modo VFO/MR desse canal prioritário sem mexer no A/B.
 - Edições no menu valem para o canal exibido (inclusive C/D).
 - Messenger, Search, Spectrum, CALLTX e PTT seguem o canal exibido.

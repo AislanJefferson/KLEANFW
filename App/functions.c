@@ -271,6 +271,12 @@ void FUNCTION_Select(FUNCTION_Type_t Function)
 
     gCurrentFunction = Function;
 
+    // Incoming already counts as RX while waiting for CTCSS/DCS.
+    if (Function == FUNCTION_INCOMING || PreviousFunction == FUNCTION_INCOMING)
+        gUpdateDisplay = true;
+    if (Function != PreviousFunction)
+        gUpdateStatus = true;
+
 #ifdef ENABLE_GOGUFW_RF_LOG
     if (nextIsActive && !nextIsTx && (!previousWasActive || previousWasTx))
         GOGU_RFLOG_BeginRx(gRxVfo, Function);

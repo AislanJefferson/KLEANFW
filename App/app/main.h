@@ -29,6 +29,7 @@ void MAIN_ProcessKeys(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld);
 void MAIN_SendPmrCallToneAction(void);
 #endif
 KEY_Code_t MAIN_PlayRogerPreview(uint8_t mode);
+void MAIN_SetStep(uint8_t sortedIndex);
 void channelMoveSwitch(void);
 
 #endif

@@ -120,7 +120,8 @@ bool UI_DisplayActionPicker(void)
     // static int8_t RxBlink;
     static int8_t RxBlinkLed = 0;
     static int8_t RxBlinkLedCounter;
-    static int8_t RxLine;
+    static int8_t RxLine = -1;
+    static const VFO_Info_t *RxSource;
     static uint8_t RxArrowX = 25;   // x of the VFO marker arrow on RxLine
     static bool RxOnMainVFO;        // the RX VFO is the selected one (TX_VFO)
     static uint32_t RxOnVfofrequency;
@@ -251,8 +252,10 @@ static uint8_t UI_MAIN_GetScanRssiSparklineMask(uint8_t previousLevel, uint8_t l
 
 static void UI_MAIN_DrawScanRssiSparkline(uint8_t line)
 {
+    // The leftmost arrow (MDF_NAME) starts at x=24. Keep bit 7 for
+    // the top of the inverted channel/band label on the next page.
+    _Static_assert(CHFRSCANNER_RSSI_SPARKLINE_WIDTH <= 24, "Scan graph overlaps VFO arrow");
     uint8_t *p_line = gFrameBuffer[line];
-    const uint8_t x0 = 7;
     uint8_t level[CHFRSCANNER_RSSI_SPARKLINE_WIDTH];
 
     if (!CHFRSCANNER_HasScanRssiSparkline())
@@ -280,7 +283,7 @@ static void UI_MAIN_DrawScanRssiSparkline(uint8_t line)
         }
 
         const uint8_t mask = UI_MAIN_GetScanRssiSparklineMask(previousLevel, displayLevel);
-        p_line[x0 + i] = (p_line[x0 + i] & 0x80) | mask;
+        p_line[i] = (p_line[i] & 0x80) | mask;
     }
 }
 #endif
@@ -1087,11 +1090,12 @@ void DisplayRSSIBar(const bool now)
         line = 3;
     }
 
-    //char rx[4];
-    //sprintf(String, "%d", RxBlink);
-    //UI_PrintStringSmallBold(String, 80, 0, RxLine);
-
-    if(RxLine >= 0 && center_line != CENTER_LINE_IN_USE)
+    // Only update a row actually drawn for this receiver. The 500 ms
+    // tick can precede the full redraw after a watch hop.
+    if (RxLine < 0 || RxSource != gRxVfo || RxOnVfofrequency != gRxVfo->pRX->Frequency ||
+        RxLine != (isMainOnly() ? 0 : 4 * gEeprom.RX_VFO))
+        return;
+    if (center_line == CENTER_LINE_RSSI)
     {
         static bool clean = false;
         uint8_t *p_arrow = gFrameBuffer[RxLine + 0] + RxArrowX;
@@ -1207,7 +1211,7 @@ void DisplayRSSIBar(const bool now)
     if (gSetting_set_gui)
     {
         sprintf(str, "%3d", display_rssi_dBm);
-        UI_PrintStringSmallNormal(str, LCD_WIDTH + 8, 0, line - 1);
+        UI_PrintStringSmallNormal(str, 8, 0, line);
     }
     else
     {
@@ -1225,7 +1229,7 @@ void DisplayRSSIBar(const bool now)
         sprintf(str, "+%02d", overS9dBm);
     }
 
-    UI_PrintStringSmallNormal(str, LCD_WIDTH + 38, 0, line - 1);
+    UI_PrintStringSmallNormal(str, 38, 0, line);
     // MAIN ONLY: the values go 1 px lower (pixel rows 41..47), clear of the
     // active VFO box ending on row 39; UI_DisplayMain moves line 6 down too
     // (rows 49..55), so row 48 stays free below them. SetGUI CLASSIC: "-72" at
@@ -1459,18 +1463,22 @@ static void UI_MAIN_DrawFullWatchPriorities(void)
 #if defined(ENABLE_SCAN_RANGES) && defined(ENABLE_FEAT_F4HWN_SCAN_SUBAUDIBLE) && ENABLE_FEAT_F4HWN_SCAN_SUBAUDIBLE
 static void UI_PrintScanRangeCss(char *String, uint8_t LabelX, uint8_t ValueX, uint8_t Line)
 {
-    if (gScanRangeCssType == CODE_TYPE_CONTINUOUS_TONE)
-    {
-        strcpy(String, "CTCSS");
-        UI_PrintStringSmallNormalInverse(String, LabelX, 0, Line);
+    const bool ctcss = gScanRangeCssType == CODE_TYPE_CONTINUOUS_TONE;
+    const char *label = ctcss ? "CTCSS" : "DCS";
+#ifdef ENABLE_FEAT_F4HWN
+    if (isMainOnly()) {
+        // The footer shifts down one pixel. Keep its inversion on its
+        // own page so the S-meter can clear and redraw page 5 independently.
+        UI_PrintStringSmallNormal(label, LabelX, 0, Line);
+        UI_GOGU_InvertArea(LabelX - 1, LabelX + strlen(label) * 7 + 1, Line * 8, 7);
+    } else
+#endif
+        UI_PrintStringSmallNormalInverse(label, LabelX, 0, Line);
+
+    if (ctcss)
         sprintf(String, "%u.%uHz", CTCSS_Options[gScanRangeCssCode] / 10, CTCSS_Options[gScanRangeCssCode] % 10);
-    }
     else
-    {
-        strcpy(String, "DCS");
-        UI_PrintStringSmallNormalInverse(String, LabelX, 0, Line);
         sprintf(String, "D%03o%c", DCS_Options[gScanRangeCssCode], gScanRangeCssType == CODE_TYPE_REVERSE_DIGITAL ? 'I' : 'N');
-    }
 
     UI_PrintStringSmallNormal(String, ValueX, 0, Line);
 }
@@ -1515,6 +1523,9 @@ void UI_DisplayMain(void)
         return;
 
     center_line = CENTER_LINE_NONE;
+#ifdef ENABLE_FEAT_F4HWN
+    RxLine = -1;
+#endif
 
 #ifdef ENABLE_FEAT_F4HWN_SCAN_PROGRESS
     if (gScanStateDir == SCAN_OFF)
@@ -1608,18 +1619,13 @@ void UI_DisplayMain(void)
 #endif
         {
 #ifdef ENABLE_SCAN_RANGES
-            if(gScanRangeStart) {
-
+            // In MAIN ONLY the range has its own space below the VFO.
+            // Otherwise it borrows a row only while that row is idle.
+            const bool receiving = vfo_num == gEeprom.RX_VFO && FUNCTION_IsRx();
 #ifdef ENABLE_FEAT_F4HWN
-                //if(IS_FREQ_CHANNEL(gEeprom.ScreenChannel[0]) && IS_FREQ_CHANNEL(gEeprom.ScreenChannel[1])) {
-                if(IS_FREQ_CHANNEL(gEeprom.ScreenChannel[activeTxVFO])) {
-
-                    uint8_t shift = 0;
-
-                    if (isMainOnly())
-                    {
-                        shift = 3;
-                    }
+            if (gScanRangeStart && (isMainOnly() || !receiving)) {
+                if (IS_FREQ_CHANNEL(gTxVfo->CHANNEL_SAVE)) {
+                    const uint8_t shift = isMainOnly() ? 3 : 0;
 
                     UI_PrintString("ScnRng", 7, 0, line + shift, 8);
                     UI_FormatFrequency(gScanRangeStart, String);
@@ -1635,11 +1641,12 @@ void UI_DisplayMain(void)
                     if (!isMainOnly())
                         continue;
                 }
-                else
+                else if (!FUNCTION_IsRx())
                 {
                     gScanRangeStart = 0;
                 }
 #else
+            if (gScanRangeStart && !receiving) {
                 UI_PrintString("ScnRng", 7, 0, line, 8);
                 UI_FormatFrequency(gScanRangeStart, String);
                 UI_PrintStringSmallNormal(String, 56, 0, line);
@@ -1743,9 +1750,6 @@ void UI_DisplayMain(void)
                 if (activeTxVFO == vfo_num)
                 {   // show the TX symbol
                     mode = VFO_MODE_TX;
-                    // Use the TX frequency from here on, also for the TX lock
-                    // check below: TX is allowed there, so the lock icon no
-                    // longer lands on the "CALLTX" label (x=0..22).
                     frequency = displayVfo->pTX->Frequency;
                     //UI_PrintStringSmallBold("TX", 8, 0, line);
 #ifdef ENABLE_GOGUFW_CALLTX
@@ -1759,14 +1763,15 @@ void UI_DisplayMain(void)
         else
         {   // receiving .. show the RX symbol
             mode = VFO_MODE_RX;
-            //if (FUNCTION_IsRx() && gEeprom.RX_VFO == vfo_num) {
             if (FUNCTION_IsRx()) {
-                if (gEeprom.RX_VFO == vfo_num && VfoState[vfo_num] == VFO_STATE_NORMAL) {
+                if (gEeprom.RX_VFO == vfo_num && displayVfo == gRxVfo &&
+                    VfoState[vfo_num] == VFO_STATE_NORMAL) {
 #ifdef ENABLE_FEAT_F4HWN
                     rxActive = true;
                     RxBlinkLed = 1;
                     RxBlinkLedCounter = 0;
                     RxLine = line;
+                    RxSource = displayVfo;
                     RxArrowX = UI_MAIN_ArrowX(displayChannel);
                     RxOnMainVFO = isMainVFO;
                     RxOnVfofrequency = frequency;
@@ -1812,14 +1817,14 @@ void UI_DisplayMain(void)
                 }
             }
             else {
-                if(RxOnVfofrequency == frequency && !isMainOnly()
+                if(RxSource == displayVfo && RxOnVfofrequency == frequency && !isMainOnly()
 #if defined(ENABLE_FEAT_F4HWN_SCAN_FASTER) && defined(ENABLE_FEAT_F4HWN_SCAN_RSSI)
                     && !CHFRSCANNER_HasScanRssiSparkline()
 #endif
                 ) {
                     //UI_PrintStringSmallNormal(">>", 8, 0, line);
                     //memcpy(p_line0 + 14, BITMAP_VFO_Default, sizeof(BITMAP_VFO_Default));
-                    GUI_DisplaySmallest(">>", 8, RxLine == 0 ? 1 : 33, false, true);
+                    GUI_DisplaySmallest(">>", 8, line == 0 ? 1 : 33, false, true);
                 }
 
                 if(RxBlinkLed == 1)
@@ -1828,9 +1833,9 @@ void UI_DisplayMain(void)
 #endif
         }
 
-        if((gScanStateDir == SCAN_OFF || vfo_num != gEeprom.RX_VFO) && TX_freq_check(frequency) != 0 && displayVfo->TX_LOCK == true)
+        if((gScanStateDir == SCAN_OFF || vfo_num != gEeprom.RX_VFO) && TX_freq_check(displayVfo->pTX->Frequency) != 0 && displayVfo->TX_LOCK == true)
         {
-            if (!FUNCTION_IsRx() || RxOnVfofrequency != frequency)
+            if (!FUNCTION_IsRx() || gEeprom.RX_VFO != vfo_num)
                 memcpy(p_line0 + 0, BITMAP_VFO_Lock, sizeof(BITMAP_VFO_Lock));
         }
 
@@ -2257,8 +2262,8 @@ void UI_DisplayMain(void)
 
         if (gSetting_set_gui)
         {
-            UI_PrintStringSmallNormal(s, LCD_WIDTH + 22, 0, line + 1);
-            UI_PrintStringSmallNormal(t, LCD_WIDTH + 2, 0, line + 1);
+            UI_PrintStringSmallNormal(s, 22, 0, line + 2);
+            UI_PrintStringSmallNormal(t, 2, 0, line + 2);
 
             if (isMainOnly() && !gDTMF_InputMode)
             {
@@ -2294,7 +2299,7 @@ void UI_DisplayMain(void)
             //GUI_DisplaySmallest(String, 91, line == 0 ? 2 : 34, false, true);
         }
 #else
-        UI_PrintStringSmallNormal(s, LCD_WIDTH + 24, 0, line + 1);
+        UI_PrintStringSmallNormal(s, 24, 0, line + 2);
 #endif
 
         if (state == VFO_STATE_NORMAL || state == VFO_STATE_ALARM)
@@ -2318,8 +2323,7 @@ void UI_DisplayMain(void)
             {
                 const char pwr_short[][3] = {"L1", "L2", "L3", "L4", "L5", "M", "H"};
                 //sprintf(String, "%s", pwr_short[currentPower]);
-                //UI_PrintStringSmallNormal(String, LCD_WIDTH + 42, 0, line + 1);
-                UI_PrintStringSmallNormal(pwr_short[currentPower], LCD_WIDTH + 42, 0, line + 1);
+                UI_PrintStringSmallNormal(pwr_short[currentPower], 42, 0, line + 2);
 
                 arrowPos = 38;
             }
@@ -2333,7 +2337,7 @@ void UI_DisplayMain(void)
 
             if(userPower == true)
             {
-                memcpy(p_line0 + 256 + arrowPos, BITMAP_PowerUser, sizeof(BITMAP_PowerUser));
+                memcpy(gFrameBuffer[line + 2] + arrowPos, BITMAP_PowerUser, sizeof(BITMAP_PowerUser));
             }
         }
 
@@ -2359,7 +2363,7 @@ void UI_DisplayMain(void)
 #if ENABLE_FEAT_F4HWN
         if (gSetting_set_gui)
         {
-            UI_PrintStringSmallNormal(dir_list[i], LCD_WIDTH + 60, 0, line + 1);
+            UI_PrintStringSmallNormal(dir_list[i], 60, 0, line + 2);
         }
         else
         {
@@ -2371,13 +2375,13 @@ void UI_DisplayMain(void)
             else
             {
             #endif
-            UI_PrintStringSmallNormal(dir_list[i], LCD_WIDTH + 41, 0, line + 1);
+            UI_PrintStringSmallNormal(dir_list[i], 41, 0, line + 2);
             #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
             }
             #endif
         }
 #else
-            UI_PrintStringSmallNormal(dir_list[i], LCD_WIDTH + 54, 0, line + 1);
+            UI_PrintStringSmallNormal(dir_list[i], 54, 0, line + 2);
 #endif
         }
 
@@ -2387,7 +2391,7 @@ void UI_DisplayMain(void)
         {
             if (gSetting_set_gui)
             {
-                UI_PrintStringSmallNormal("R", LCD_WIDTH + 68, 0, line + 1);
+                UI_PrintStringSmallNormal("R", 68, 0, line + 2);
             }
             else
             {
@@ -2395,7 +2399,7 @@ void UI_DisplayMain(void)
             }
         }
 #else
-            UI_PrintStringSmallNormal("R", LCD_WIDTH + 62, 0, line + 1);
+            UI_PrintStringSmallNormal("R", 62, 0, line + 2);
 #endif
 
 #if ENABLE_FEAT_F4HWN
@@ -2407,7 +2411,7 @@ void UI_DisplayMain(void)
             if (gSetting_set_gui)
             {
                 const char *bandWidthNames[] = {"W", "N", "N+"};
-                UI_PrintStringSmallNormal(bandWidthNames[displayBandwidth], LCD_WIDTH + 80, 0, line + 1);
+                UI_PrintStringSmallNormal(bandWidthNames[displayBandwidth], 80, 0, line + 2);
             }
             else
             {
@@ -2418,7 +2422,7 @@ void UI_DisplayMain(void)
             if (gSetting_set_gui)
             {
                 const char *bandWidthNames[] = {"W", "N"};
-                UI_PrintStringSmallNormal(bandWidthNames[displayBandwidth], LCD_WIDTH + 80, 0, line + 1);
+                UI_PrintStringSmallNormal(bandWidthNames[displayBandwidth], 80, 0, line + 2);
             }
             else
             {
@@ -2428,20 +2432,20 @@ void UI_DisplayMain(void)
         #endif
 #else
         if (vfoInfo->CHANNEL_BANDWIDTH == BANDWIDTH_NARROW)
-            UI_PrintStringSmallNormal("N", LCD_WIDTH + 70, 0, line + 1);
+            UI_PrintStringSmallNormal("N", 70, 0, line + 2);
 #endif
 
 #ifdef ENABLE_DTMF_CALLING
         // show the DTMF decoding symbol
         if (vfoInfo->DTMF_DECODING_ENABLE || gSetting_KILLED)
-            UI_PrintStringSmallNormal("DTMF", LCD_WIDTH + 78, 0, line + 1);
+            UI_PrintStringSmallNormal("DTMF", 78, 0, line + 2);
 #endif
 
 #ifndef ENABLE_FEAT_F4HWN
         // show the audio scramble symbol
         if (vfoInfo->SCRAMBLING_TYPE > 0 && gSetting_ScrambleEnable &&
             vfoInfo->Modulation == MODULATION_FM)
-            UI_PrintStringSmallNormal("SCR", LCD_WIDTH + 106, 0, line + 1);
+            UI_PrintStringSmallNormal("SCR", 106, 0, line + 2);
 #endif
 
 #ifdef ENABLE_FEAT_F4HWN
@@ -2453,7 +2457,7 @@ void UI_DisplayMain(void)
         {
             sprintf(String, "SQL%u", gEeprom.SQUELCH_LEVEL);
             if (gSetting_set_gui)
-                UI_PrintStringSmallNormal(String, LCD_WIDTH + 98, 0, line + 1);
+                UI_PrintStringSmallNormal(String, 98, 0, line + 2);
             else
                 GUI_DisplaySmallest(String, 110, line == 0 ? 17 : 49, false, true);
         }
@@ -2514,7 +2518,8 @@ void UI_DisplayMain(void)
 #endif
 
 #if defined(ENABLE_SCAN_RANGES) && defined(ENABLE_FEAT_F4HWN) && defined(ENABLE_FEAT_F4HWN_SCAN_SUBAUDIBLE) && ENABLE_FEAT_F4HWN_SCAN_SUBAUDIBLE
-    if (isMainOnly() && gScanRangeStart && gScanRangeCssCode != 0xFF) {
+    if (isMainOnly() && !gDTMF_InputMode && gScanRangeStart &&
+        IS_FREQ_CHANNEL(gTxVfo->CHANNEL_SAVE) && gScanRangeCssCode != 0xFF) {
         // SetGUI CLASSIC (gSetting_set_gui) already put the VFO tone and step here:
         // clear it up to the "VFO A/B" capsule (x=105) before drawing.
         memset(gFrameBuffer[6], 0, 104);

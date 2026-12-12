@@ -39,6 +39,7 @@ void     APP_ModalRadioService(void);
 void     APP_OverlayRadioService(void);
 void     APP_ModalScreenSaverExit(void);
 
+uint16_t *APP_SelectedMrChannel(void);
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
 void APP_FullWatchReset(void);
 void APP_FullWatchPromoteCurrentBackground(void);

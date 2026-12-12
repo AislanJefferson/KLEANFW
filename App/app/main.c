@@ -75,16 +75,19 @@ static void VFO_RestoreBackup(void) {
     if (gHasVfoBackup) {
         const uint8_t Vfo = gEeprom.TX_VFO;
 
-        // Restore indices
-        gEeprom.ScreenChannel[Vfo] = gScreenChannelBackup;
-        gEeprom.FreqChannel[Vfo] = gFreqChannelBackup;
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+        if (!APP_FullWatchManualTxSelected())
+#endif
+        {
+            gEeprom.ScreenChannel[Vfo] = gScreenChannelBackup;
+            gEeprom.FreqChannel[Vfo] = gFreqChannelBackup;
+            SETTINGS_SaveVfoIndices();
+        }
 
-        // Restore full VFO, and persist it: each typed digit was already saved
+        // Restore tones, offset and reverse along with the original frequency.
         memcpy(gTxVfo, &gVfoBackup, sizeof(VFO_Info_t));
         gRequestSaveChannel = 1;
 
-        // Save and apply
-        SETTINGS_SaveVfoIndices();
         RADIO_ConfigureSquelchAndOutputPower(gTxVfo);
         RADIO_SetupRegisters(true);
 
@@ -388,6 +391,29 @@ void MAIN_SendPmrCallToneAction(void)
 }
 #endif
 
+void MAIN_SetStep(uint8_t sortedIndex)
+{
+    const STEP_Setting_t step = FREQUENCY_GetStepIdxFromSortedIdx(sortedIndex);
+    gTxVfo->STEP_SETTING = step;
+    gTxVfo->StepFrequency = gStepFrequencyTable[step];
+    if (IS_FREQ_CHANNEL(gTxVfo->CHANNEL_SAVE))
+        gRequestSaveChannel = 1;
+}
+
+static void SelectMemory(uint16_t channel)
+{
+    *APP_SelectedMrChannel() = channel;
+    gVfoConfigureMode = VFO_CONFIGURE_RELOAD;
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+    if (APP_FullWatchManualTxSelected()) {
+        RADIO_LoadChannel(gTxVfo, channel, 0, VFO_CONFIGURE_RELOAD);
+        return;
+    }
+#endif
+    gEeprom.ScreenChannel[gEeprom.TX_VFO] = channel;
+    gRequestSaveVFO = true;
+}
+
 static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
 {
     uint8_t Vfo = gEeprom.TX_VFO;
@@ -434,6 +460,10 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
                     }
                 }
 
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+                if (APP_FullWatchSwitchSelectedVfoMode())
+                    return;
+#endif
                 const uint8_t vfo = gEeprom.TX_VFO;
 
                 if (IS_MR_CHANNEL(gEeprom.ScreenChannel[vfo]))
@@ -473,6 +503,14 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
                 gTxVfo->Band = BAND1_50MHz;
             }
 
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+            if (APP_FullWatchManualTxSelected()) {
+                gTxVfo->CHANNEL_SAVE = FREQ_CHANNEL_FIRST + gTxVfo->Band;
+                RADIO_SetSimplexFrequency(gTxVfo, frequencyBandTable[gTxVfo->Band].lower);
+                gVfoConfigureMode = VFO_CONFIGURE;
+                break;
+            }
+#endif
             gEeprom.ScreenChannel[Vfo] = FREQ_CHANNEL_FIRST + gTxVfo->Band;
             gEeprom.FreqChannel[Vfo]   = FREQ_CHANNEL_FIRST + gTxVfo->Band;
 
@@ -588,15 +626,12 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
             }
             else {
                 if (RADIO_CheckValidChannel(gEeprom.CHAN_1_CALL, false, 0)) {
-                    gEeprom.MrChannel[Vfo]     = gEeprom.CHAN_1_CALL;
-                    gEeprom.ScreenChannel[Vfo] = gEeprom.CHAN_1_CALL;
+                    SelectMemory(gEeprom.CHAN_1_CALL);
 #ifdef ENABLE_VOICE
                     AUDIO_SetVoiceID(0, VOICE_ID_CHANNEL_MODE);
                     AUDIO_SetDigitVoice(1, gEeprom.CHAN_1_CALL + 1);
                     gAnotherVoiceID        = (VOICE_ID_t)0xFE;
 #endif
-                    gRequestSaveVFO            = true;
-                    gVfoConfigureMode          = VFO_CONFIGURE_RELOAD;
                 }
             }
 
@@ -638,11 +673,7 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
 
                 if ((isKeySide1 && idx < STEP_N_ELEM - 1) || (!isKeySide1 && idx > 0)) 
                 {
-                    gTxVfo->STEP_SETTING = FREQUENCY_GetStepIdxFromSortedIdx(idx + (isKeySide1 ? 1 : -1));
-                    
-                    if (IS_FREQ_CHANNEL(gTxVfo->CHANNEL_SAVE)) {
-                        gRequestSaveChannel = 1;
-                    }
+                    MAIN_SetStep(idx + (isKeySide1 ? 1 : -1));
                     gVfoConfigureMode = VFO_CONFIGURE;
                 }
                 
@@ -661,60 +692,9 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
     }
 }
 
-void channelMove(uint16_t Channel)
-{
-    const uint8_t Vfo = gEeprom.TX_VFO;
-
-    if (!RADIO_CheckValidChannel(Channel, false, 0)) {
-        if (gKeyInputCountdown <= 1) {
-            gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
-        }
-
-        return;
-    }
-
-    gBeepToPlay = BEEP_NONE;
-
-    #ifdef ENABLE_VOICE
-        gAnotherVoiceID        = (VOICE_ID_t)Key;
-    #endif
-
-    gEeprom.MrChannel[Vfo]     = (uint16_t)Channel;
-    gEeprom.ScreenChannel[Vfo] = (uint16_t)Channel;
-    //gRequestSaveVFO            = true;
-    gVfoConfigureMode          = VFO_CONFIGURE_RELOAD;
-
-#ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
-    gRemoveOffset = false;
-    gPowerHigh = false;
-#endif
-
-    RADIO_ConfigureChannel(gEeprom.TX_VFO, gVfoConfigureMode);
-
-    SETTINGS_SaveVfoIndices();
-    
-    return;
-}
-
 void channelMoveSwitch(void) {
-    if (IS_MR_CHANNEL(gTxVfo->CHANNEL_SAVE)) { // user is entering channel number
+    if (IS_MR_CHANNEL(gTxVfo->CHANNEL_SAVE)) {
         uint16_t Channel = 0;
-
-        /*
-        switch (gInputBoxIndex)
-        {
-            case 1:
-                Channel = gInputBox[0];
-                break;
-            case 2:
-                Channel = (gInputBox[0] * 10) + gInputBox[1];
-                break;
-            case 3:
-                Channel = (gInputBox[0] * 100) + (gInputBox[1] * 10) + gInputBox[2];
-                break;
-        }
-        */
-
         for (uint8_t i = 0; i < gInputBoxIndex; i++) {
             Channel = (Channel * 10) + gInputBox[i];
         }
@@ -728,9 +708,73 @@ void channelMoveSwitch(void) {
             gKeyInputCountdown = 1;
         }
 
-        channelMove(Channel - 1);
-        SETTINGS_SaveVfoIndices();
+        if (RADIO_CheckValidChannel(Channel - 1, false, 0)) {
+            gBeepToPlay = BEEP_NONE;
+            if (Channel - 1 != gTxVfo->CHANNEL_SAVE)
+                SelectMemory(Channel - 1);
+#ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
+            gRemoveOffset = false;
+            gPowerHigh = false;
+#endif
+        } else if (gKeyInputCountdown <= 1) {
+            gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
+        }
     }
+}
+
+// Both insertion and backspace tune the visible prefix, padded with zeros.
+// Keep the original entry width even when a partial value changes bands.
+static void ApplyFrequencyInput(void)
+{
+    const uint8_t digits = INPUTBOX_FreqDigits(gInputBoxStartFreq);
+    uint32_t Frequency = 0;
+    for (uint8_t i = 0; i < digits; ++i)
+        Frequency = Frequency * 10 + (i < gInputBoxIndex ? gInputBox[i] : 0);
+    Frequency *= 100;
+
+    // clamp the frequency entered to some valid value
+    if (Frequency < frequencyBandTable[0].lower) {
+        Frequency = frequencyBandTable[0].lower;
+    }
+    else if (Frequency >= BX4819_band1.upper && Frequency < BX4819_band2.lower) {
+        const uint32_t center = (BX4819_band1.upper + BX4819_band2.lower) / 2;
+        Frequency = (Frequency < center) ? BX4819_band1.upper : BX4819_band2.lower;
+    }
+    else if (Frequency > frequencyBandTable[BAND_N_ELEM - 1].upper) {
+        Frequency = frequencyBandTable[BAND_N_ELEM - 1].upper;
+    }
+
+    const FREQUENCY_Band_t band = FREQUENCY_GetBand(Frequency);
+
+    if (gTxVfo->Band != band) {
+        const uint16_t channel = band + FREQ_CHANNEL_FIRST;
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+        if (APP_FullWatchManualTxSelected()) {
+            gTxVfo->Band = band;
+            gTxVfo->CHANNEL_SAVE = channel;
+        } else
+#endif
+        {
+            const uint8_t slot = gEeprom.TX_VFO;
+            gEeprom.ScreenChannel[slot] = gEeprom.FreqChannel[slot] = channel;
+            SETTINGS_SaveVfoIndices();
+            RADIO_ConfigureChannel(slot, VFO_CONFIGURE_RELOAD);
+        }
+    }
+
+    Frequency = FREQUENCY_RoundToStep(Frequency, gTxVfo->StepFrequency);
+
+    if (Frequency >= BX4819_band1.upper && Frequency < BX4819_band2.lower)
+    {   // clamp the frequency to the limit
+        const uint32_t center = (BX4819_band1.upper + BX4819_band2.lower) / 2;
+        Frequency = (Frequency < center) ? BX4819_band1.upper - gTxVfo->StepFrequency : BX4819_band2.lower;
+    }
+
+    /* A typed frequency starts as plain simplex (e.g. after a
+     * repeater copied with F+1). EXIT restores the old values. */
+    RADIO_SetSimplexFrequency(gTxVfo, Frequency);
+
+    gRequestSaveChannel = 1;
 }
 
 static void MAIN_Key_DIGITS(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
@@ -873,75 +917,13 @@ static void MAIN_Key_DIGITS(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 #ifdef ENABLE_VOICE
             gAnotherVoiceID = (VOICE_ID_t)Key;
 #endif
-            // 6 or 7 digits from the frequency before the entry and the
-            // 1st digit, not from the live value (see INPUTBOX_FreqDigits)
             const uint8_t totalDigits = INPUTBOX_FreqDigits(gInputBoxStartFreq);
-
-            if (gInputBoxIndex == 0) {
-                // do nothing
-                return;
-            }
-            
             gKeyInputCountdown = key_input_timeout_500ms / (gInputBoxIndex >= totalDigits ? 16 : 3);
-
-            if (gInputBoxIndex > totalDigits) {
-                gInputBoxIndex = totalDigits;
-
-                return;
-            }
-
-            const char *inputStr = INPUTBOX_GetAscii();
-            uint8_t inputLength = gInputBoxIndex;
-
-            // convert to int
-            uint32_t inputFreq = StrToUL(inputStr);
-
-            // add missing zero
-            for (uint8_t i = 0; i < totalDigits - inputLength; i++) {
-                inputFreq *= 10;
-            }
-
-            uint32_t Frequency = inputFreq * 100;
-
-            // clamp the frequency entered to some valid value
-            if (Frequency < frequencyBandTable[0].lower) {
-                Frequency = frequencyBandTable[0].lower;
-            }
-            else if (Frequency >= BX4819_band1.upper && Frequency < BX4819_band2.lower) {
-                const uint32_t center = (BX4819_band1.upper + BX4819_band2.lower) / 2;
-                Frequency = (Frequency < center) ? BX4819_band1.upper : BX4819_band2.lower;
-            }
-            else if (Frequency > frequencyBandTable[BAND_N_ELEM - 1].upper) {
-                Frequency = frequencyBandTable[BAND_N_ELEM - 1].upper;
-            }
-
-            const FREQUENCY_Band_t band = FREQUENCY_GetBand(Frequency);
-
-            if (gTxVfo->Band != band) {
-                gTxVfo->Band               = band;
-                gEeprom.ScreenChannel[Vfo] = band + FREQ_CHANNEL_FIRST;
-                gEeprom.FreqChannel[Vfo]   = band + FREQ_CHANNEL_FIRST;
-
-                SETTINGS_SaveVfoIndices();
-
-                RADIO_ConfigureChannel(Vfo, VFO_CONFIGURE_RELOAD);
-            }
-
-            Frequency = FREQUENCY_RoundToStep(Frequency, gTxVfo->StepFrequency);
-
-            if (Frequency >= BX4819_band1.upper && Frequency < BX4819_band2.lower)
-            {   // clamp the frequency to the limit
-                const uint32_t center = (BX4819_band1.upper + BX4819_band2.lower) / 2;
-                Frequency = (Frequency < center) ? BX4819_band1.upper - gTxVfo->StepFrequency : BX4819_band2.lower;
-            }
-
-            /* A typed frequency starts as plain simplex (e.g. after a
-             * repeater copied with F+1). EXIT restores the old values. */
-            RADIO_SetSimplexFrequency(gTxVfo, Frequency);
-
-            gRequestSaveChannel = 1;
+            if (gInputBoxIndex > totalDigits)
+                gInputBox[--gInputBoxIndex] = 10;
+            else
+                ApplyFrequencyInput();
             return;
-
         }
         #ifdef ENABLE_NOAA
             else
@@ -1019,12 +1001,13 @@ static void MAIN_Key_EXIT(bool bKeyPressed, bool bKeyHeld)
                 return;
             gInputBox[--gInputBoxIndex] = 10;
 
-            // Restore full VFO state when back to 0
+            gKeyInputCountdown = key_input_timeout_500ms;
             if (gInputBoxIndex == 0)
                 VFO_RestoreBackup();
-
-            gKeyInputCountdown = key_input_timeout_500ms;
-            channelMoveSwitch();
+            else if (gHasVfoBackup)
+                ApplyFrequencyInput();
+            else
+                channelMoveSwitch();
 
 #ifdef ENABLE_VOICE
             if (gInputBoxIndex == 0)
@@ -1126,6 +1109,7 @@ static void MAIN_Key_MENU(bool bKeyPressed, bool bKeyHeld)
         gKeyInputCountdown = 1;
         channelMoveSwitch();
 
+        gHasVfoBackup = false;
         const bool bFlag = !gInputBoxIndex;
         gInputBoxIndex   = 0;
 
@@ -1282,7 +1266,7 @@ static void MAIN_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
     gPowerHigh = false;
 #endif
 
-    uint16_t Channel = gEeprom.ScreenChannel[gEeprom.TX_VFO];
+    uint16_t Channel = gTxVfo->CHANNEL_SAVE;
 
     if (gInputBoxIndex > 0) {
         gInputBoxIndex = 0;
@@ -1306,11 +1290,6 @@ static void MAIN_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
     }
 
     if (gScanStateDir == SCAN_OFF) {
-#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-        const VFO_Info_t *displayVfo = APP_GetFullWatchDisplayVfo(gEeprom.TX_VFO);
-        if (displayVfo != NULL)
-            Channel = displayVfo->CHANNEL_SAVE;
-#endif
 #ifdef ENABLE_NOAA
         if (!IS_NOAA_CHANNEL(Channel))
 #endif
@@ -1333,28 +1312,26 @@ static void MAIN_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
             Next = RADIO_FindNextChannel(Channel + Direction, Direction, false, 0);
             if (Next == 0xFFFF)
                 return;
-            if (Channel == Next && gEeprom.ScreenChannel[gEeprom.TX_VFO] == Next)
+            if (Channel == Next)
                 return;
-            gEeprom.MrChannel[gEeprom.TX_VFO] = Next;
-            gEeprom.ScreenChannel[gEeprom.TX_VFO] = Next;
+            SelectMemory(Next);
 
-            if (!bKeyHeld) {
 #ifdef ENABLE_VOICE
+            if (!bKeyHeld) {
                 AUDIO_SetDigitVoice(0, Next + 1);
                 gAnotherVoiceID = (VOICE_ID_t)0xFE;
-#endif
             }
+#endif
         }
 #ifdef ENABLE_NOAA
         else {
             Channel = NOAA_CHANNEL_FIRST + NUMBER_AddWithWraparound(gEeprom.ScreenChannel[gEeprom.TX_VFO] - NOAA_CHANNEL_FIRST, Direction, 0, 9);
             gEeprom.NoaaChannel[gEeprom.TX_VFO] = Channel;
             gEeprom.ScreenChannel[gEeprom.TX_VFO] = Channel;
+            gRequestSaveVFO   = true;
+            gVfoConfigureMode = VFO_CONFIGURE_RELOAD;
         }
 #endif
-
-        gRequestSaveVFO   = true;
-        gVfoConfigureMode = VFO_CONFIGURE_RELOAD;
         return;
     }
 

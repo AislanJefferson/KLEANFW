@@ -20,6 +20,9 @@
 #include <string.h>
 
 #include "app/dtmf.h"
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+#include "app/app.h"
+#endif
 #ifdef ENABLE_FMRADIO
     #include "app/fm.h"
 #endif
@@ -1287,6 +1290,11 @@ void SETTINGS_SaveChannel(uint16_t Channel, uint8_t VFO, const VFO_Info_t *pVFO,
     uint16_t OffsetVFO = 0 + Channel * 16;
 
     if (IS_FREQ_CHANNEL(Channel)) { // it's a VFO, not a channel
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+        // C/D in frequency mode have no backing A/B record.
+        if (pVFO == gTxVfo && APP_FullWatchManualTxSelected())
+            return;
+#endif
         // 0x0C80
         OffsetVFO  = (VFO == 0) ? 0x009000 : 0x009010;
         OffsetVFO += (Channel - FREQ_CHANNEL_FIRST) * 32;
@@ -1366,6 +1374,11 @@ void SETTINGS_SaveChannelName(uint16_t channel, const char * name)
 
 void SETTINGS_UpdateChannel(uint16_t channel, const VFO_Info_t *pVFO, bool keep)
 {
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+    // Menu changes can also update attributes without saving a record.
+    if (IS_FREQ_CHANNEL(channel) && pVFO == gTxVfo && APP_FullWatchManualTxSelected())
+        return;
+#endif
 #ifdef ENABLE_NOAA
     if (IS_NOAA_CHANNEL(channel))
         return;

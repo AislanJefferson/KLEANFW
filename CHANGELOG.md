@@ -3,6 +3,24 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- Full Watch follows the displayed C/D selection for MONITOR, channel
+  navigation, keypad entry and memory menus. C/D tuning stays in RAM and
+  leaves A/B and the configured priority channels intact.
+- EXIT retunes to the remaining frequency digits. Clearing the last digit
+  restores the previous VFO. Step changes update tuning and the display
+  together. The TX lock icon and menu check the selected TX frequency.
+- An active receiver takes precedence over scan limits. The scan graph
+  leaves the selection arrow clear, RX updates follow the displayed
+  receiver, and the S-meter leaves the detected tone label intact.
+- SetTmr refreshes on state changes and timer ticks. The manual now
+  describes elapsed RX time and remaining TX time.
+
+Tested on the host and on the radio with the Fusion build.
+
 ## KLEANFW 0.3.2 — 2026-12-06
 
 Main screen and defaults: the active VFO box is a dark block (solid border,
