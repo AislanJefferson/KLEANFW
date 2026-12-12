@@ -22,7 +22,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   a press: with the official CW Keyer, key **7** opens CW Mem, which could
   then transmit its message 7, and a held EXIT on the way back could also
   close the keyer (found in the code). The fix is in the firmware, so installed apps do not change. +4 B;
-  RAM unchanged. Not radio-tested.
+  RAM unchanged. Radio-tested.
 - Full Watch follows the displayed C/D selection for MONITOR, channel
   navigation, keypad entry and memory menus. C/D tuning stays in RAM and
   leaves A/B and the configured priority channels intact.
