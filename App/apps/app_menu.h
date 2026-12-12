@@ -22,4 +22,7 @@
  * closes. Returns when the user leaves. */
 void APP_MenuOpen(void);
 
+/* Blocks until no key and no PTT has been down for 100 ms. */
+void APP_WaitKeyRelease(void);
+
 #endif /* APPS_APP_MENU_H */

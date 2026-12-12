@@ -17,6 +17,12 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Fixed
 
+- Apps that open another app: the second one now starts only after every key
+  and PTT are released, as in F4HWN. Before, the key still held reached it as
+  a press: with the official CW Keyer, key **7** opens CW Mem, which could
+  then transmit its message 7, and a held EXIT on the way back could also
+  close the keyer (found in the code). The fix is in the firmware, so installed apps do not change. +4 B;
+  RAM unchanged. Not radio-tested.
 - Full Watch follows the displayed C/D selection for MONITOR, channel
   navigation, keypad entry and memory menus. C/D tuning stays in RAM and
   leaves A/B and the configured priority channels intact.
@@ -29,8 +35,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - SetTmr refreshes on state changes and timer ticks. The manual now
   describes elapsed RX time and remaining TX time.
 
-The fixes above were tested on the host and on the radio with the Fusion
-build.
+The Full Watch, tuning, RX indicator and SetTmr fixes were tested on the host
+and on the radio with the Fusion build.
 
 ## KLEANFW 0.3.2 — 2026-12-06
 

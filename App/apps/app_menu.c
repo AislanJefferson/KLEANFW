@@ -58,8 +58,6 @@ static void app_status_bar(uint8_t selected, uint8_t total)
 #define APP_NAME_BOX_END   102u
 #define APP_NAME_TEXT_X    21u
 
-static void app_wait_release(void);
-
 static void app_invert_name(uint8_t y)
 {
     UI_GOGU_InvertArea(APP_NAME_BOX_START, APP_NAME_BOX_END,
@@ -100,7 +98,7 @@ static KEY_Code_t app_get_key(void)
             {
                 APP_ModalScreenSaverExit();
                 BACKLIGHT_TurnOn();
-                app_wait_release();
+                APP_WaitKeyRelease();
                 return KEY_INVALID;
             }
 
@@ -143,7 +141,7 @@ static KEY_Code_t app_get_key(void)
     }
 }
 
-static void app_wait_release(void)
+void APP_WaitKeyRelease(void)
 {
     uint8_t stable = 0;
     while (stable < 10u)
@@ -254,7 +252,7 @@ void APP_MenuOpen(void)
     static bool show_version = false;
     if (sel >= count || top >= count)
         sel = top = 0u;
-    app_wait_release();
+    APP_WaitKeyRelease();
 
     for (;;)
     {
@@ -352,7 +350,7 @@ void APP_MenuOpen(void)
                 const uint8_t rc = APP_LaunchOverlay(slot);  /* runs until the app exits */
                 if (rc != APP_OK)
                     app_show_error(&hdr, rc);               /* no longer silent */
-                app_wait_release();
+                APP_WaitKeyRelease();
                 /* Radio apps (BEAM, ...) hand back straight to the radio screen. */
                 if (rc == APP_OK && ((hdr.flags & APP_FLAG_EXIT_TO_MAIN) || gAppVfoExit)) {
                     gAppVfoExit = false;

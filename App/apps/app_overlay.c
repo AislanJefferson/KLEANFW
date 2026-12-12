@@ -17,6 +17,7 @@
  */
 
 #include "apps/app_overlay.h"
+#include "apps/app_menu.h"
 #include "apps/app_config_proxy.h"
 #include "apps/aprs_profile.h"
 
@@ -2122,6 +2123,9 @@ uint8_t APP_LaunchOverlay(uint8_t slot)
         /* Official hand-off (API level 3): launch the app the last one named. */
         slot = app_state.handoff_next - 1u;
         app_state.handoff_next = 0u;
+        /* The key that ended the sender must not reach the target as a press:
+         * CW Mem, opened with key 7, would transmit its message 7. */
+        APP_WaitKeyRelease();
         app_state.handoff_unread = true;
     }
     return rc;
