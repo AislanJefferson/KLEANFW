@@ -1937,7 +1937,7 @@ Cada app tem no máximo 4 KiB de código.
 
 ### 29.3 Espaço e otimizações de build
 
-A Flash interna é de **120.832 bytes**, e o build atual usa **120.772 bytes** (incluindo os 920 bytes do stub do multiboot): restam **60 bytes**. Recursos novos precisam liberar espaço.
+A Flash interna é de **120.832 bytes**, e a versão 0.3.3 usa **120.632 bytes** (incluindo os 920 bytes do stub do multiboot): restam **200 bytes**. Recursos novos precisam liberar espaço.
 
 Técnicas já usadas no projeto:
 
@@ -1947,7 +1947,7 @@ Técnicas já usadas no projeto:
 - Recursos desligados no Fusion para liberar Flash/RAM: K5Viewer, RF Log Lite, Audio Scope, barra de progresso do scan (`SCAN_PROGRESS`), AirCopy, NOAA, Voice, Alarm, TX1750, DTMF Calling e Resume State (retomar scan/Spectrum/FM ao ligar).
 - Memória do Spectrum alocada só enquanto ele está aberto.
 - Gravação adiada na Flash SPI (seção 27.5): o driver `App/driver/py25q16.c` mantém o setor alterado no cache e chama `PY25Q16_Flush()` no tick ocioso de 2 s, ao trocar de setor e antes de reset, troca de banco, apps, Spectrum e multiboot. Código novo que reinicie o rádio ou reaproveite o cache deve chamar `PY25Q16_Flush()` antes.
-- Pilha mínima de **4 KiB** verificada no link. A RAM está praticamente cheia (15.640 de 16.384 bytes no link, mais a reserva de pilha), então evite novos buffers globais.
+- Pilha mínima de **4 KiB** verificada no link. A RAM está praticamente cheia (15.616 de 16.384 bytes no link, mais a reserva de pilha), então evite novos buffers globais.
 
 Os recursos ficam em flags `ENABLE_*` no `CMakePresets.json`. Para liberar espaço, desligue os que você não usa no preset `Fusion` (por exemplo `ENABLE_GOGUFW_CALLTX` ou `ENABLE_FEAT_F4HWN_SCAN_RSSI`) e recompile.
 
