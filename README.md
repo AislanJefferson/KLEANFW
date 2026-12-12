@@ -27,47 +27,47 @@ What sets KLEANFW apart:
 - **Flash that lasts.** The SPI flash is erased far less often, so settings
   saves, Messenger traffic and tuning do not wear it out.
 - **Safe defaults.** Transmit is limited to Brazil's general-use channels until
-  you change F Lock, and new FM channels start in Narrow.
+  you change F Lock, and fresh channels start in Narrow.
 - **Room for fixes.** Rarely used features were moved out of the build so that
   bug fixes still fit the 118 KiB program flash.
 
 ## Highlights
 
 **Talk**
+
 - **HOP voice scrambler.** The inversion carrier changes every 500 ms in a
-  sequence derived from the CryKey. Short data bursts at each PTT keep
-  receivers in step, and late listeners catch up within 16 s. A HOP channel
-  always runs Wide.
+  sequence derived from the CryKey. A short data burst at each PTT keeps
+  receivers in step, and late listeners catch up within 16 s.
 - **Fixed scrambler** (2600–3500 Hz) for radios that only know classic
   inversion. Both scramblers work on FM only.
 - **CALLTX.** A call melody sent over the air with F+9.
 
 **Text**
+
 - **Messenger.** 36-character messages with delivery receipts, retries,
   a 16-message Inbox, 8 sent messages and 8 reusable drafts. It listens in the
-  background on any screen. Inbox and Sent are kept in RAM and are lost when
-  the radio is switched off; drafts are saved.
+  background on any screen.
 - **CryKey encryption.** With a passphrase set, the message text is sent
   XTEA-CTR encrypted. Radios without the same key simply never see it.
 - **HEARD, Range Check and Auto Check.** See who answered, with battery voltage
   and signal strength, on demand or every 30 s to 10 min.
 
 **Listen and scan**
-- **Spectrum.** Sweep a frequency window in VFO, or only the channels of a
-  scan list in MR, and switch between the two with a short **MENU**. Press PTT
-  to listen to the peak and PTT again to leave for it: its channel in MR, the
-  VFO in VFO mode.
+
+- **Spectrum.** Sweep a frequency range, or only the channels of the current
+  channel's scan list, then listen to a peak or jump straight to its saved
+  channel.
 - **Scanning** with an RSSI trail, scan-list switching on the fly and Full
   Watch over up to four channels.
 - **Broadcast FM** with 48 named memories, through two small overlay apps.
 
 **Built to last**
+
 - Deferred flash erases, Messenger IDs reserved 64 at a time, and no
   calibration-sector writes on mute.
 - **F Lock**: BRASIL (default), DISABLE ALL or UNLOCK ALL.
-- **Multiboot** with up to five firmware images and separate settings banks.
-- **Overlay apps.** 64 slots, as in F4HWN v7. The release ships 28 apps: APRS,
-  ACARS, radiosondes, EPIRB 406, SSTV, fox hunting, tools and games.
+- **Multiboot** with up to five firmware images and separate settings banks,
+  plus 64 slots for overlay apps (APRS, SSTV, tools, games), as in F4HWN v7.
 - The **Quansheng stock firmware** can run from a slot too, with the same
   selector and a settings bank of its own (`tools/stockpatch`).
 
@@ -77,10 +77,9 @@ What sets KLEANFW apart:
 
 ## Get started
 
-1. **Check the radio.** UV-K1 or UV-K5 V3 with PY32F071 + BK4829 only.
-2. **Back up.** Save a full CHIRP image, including calibration, with the module
-   of the firmware you are running now, and keep a DFU recovery image at hand.
-3. **Download** the files from the
+1. **Back up.** Save a full CHIRP image, including calibration, with the module
+   of the firmware you are running now. Keep a DFU recovery image at hand.
+2. **Download** the files from the
    [latest release](https://github.com/AislanJefferson/KLEANFW/releases/latest):
 
    | File | What it is for |
@@ -89,70 +88,43 @@ What sets KLEANFW apart:
    | `KLEANFW-v0.3.3-multiboot.bin` | The same image, named for a multiboot slot |
    | `KLEANFW_0.3.3_chirp_module.py` | CHIRP module for this version |
    | `FM-Search-Apps.zip` | Only `FMVFO.app`, `FMMemory.app` and `Search.app` |
-   | `Apps.zip` | All 28 overlay apps, those three included (Beam is not supported) |
-   | `SHA256SUMS.txt` | Checksums to verify the downloads |
+   | `Apps.zip` | All 28 apps, those three included |
+   | `SHA256SUMS.txt` | Checksums |
 
-4. **Flash** the firmware with your usual tool (UV Studio, DFU, k5prog).
-5. **Install the apps.** With the radio running, use the **Apps** page of
-   UV Studio. Broadcast FM needs both `FMVFO.app` and `FMMemory.app`; F+4 and
-   F+STAR need `Search.app`.
-6. **Load the CHIRP module.** Use **File → Load Module**, then pick the model
+3. **Flash** the firmware with your usual tool (UV Studio, DFU, k5prog).
+4. **Install the apps** from the **Apps** page of UV Studio, with the radio
+   running. Broadcast FM needs both FM apps; frequency and tone search need
+   `Search.app`.
+5. **Load the CHIRP module** with **File → Load Module**, then pick
    **Quansheng → UV-K1 / UV-K5 V3 KLEANFW**. Modules from other firmwares or
-   versions can overwrite fields: do not use them.
+   versions can overwrite fields.
 
 > [!NOTE]
-> On the first boot after a normal flash, the radio copies the firmware to the
-> multiboot backup slot and shows `Init Main`: **do not switch it off** until it
-> finishes. After a version change it also unlocks the keypad, turns display
-> inversion off and turns `SetRxG` back ON. Channels, calibration, side-key
-> actions and the other settings stay as they were.
+> The first boot copies the firmware to the multiboot backup slot and shows
+> `Init Main`: **do not switch the radio off** until it finishes. A version
+> change also unlocks the keypad, turns display inversion off and turns
+> `SetRxG` back ON. Channels, calibration and your other settings stay.
 
-## Keys you will use
+## Essential keys
 
 Press **F**, release it, then press the second key.
 
-| On the main screen | Press |
+| To | Press |
 | --- | --- |
 | Open Messenger | **F + MENU** |
-| Broadcast FM (needs the FM apps) | **F + 0** |
-| Next band (VFO) / copy the channel to the VFO (MR) | **F + 1** |
-| Switch VFO A / B (Full Watch: A → B → C → D) | **F + 2** |
-| Switch between VFO and memory channels (MR) | **F + 3** |
-| Search a frequency / a CTCSS-DCS tone (needs `Search.app`) | **F + 4** / **F + STAR** |
-| Open the spectrum analyser | **F + 5** |
-| TX power | **F + 6** |
-| Open the list of installed apps | **F + 7** |
-| Backlight: always on → always off → normal | **F + 8** |
-| Send a call melody | **F + 9** |
-| Squelch up / down (while scanning: change the scan list) | **F + UP** / **F + DOWN** |
-| Lock or unlock the keypad | Hold **F** |
+| Listen to broadcast FM | **F + 0** |
+| Switch between VFO and memory channels | **F + 3** |
+| Search a frequency / a tone | **F + 4** / **F + STAR** |
+| Open Spectrum | **F + 5** |
+| Open the app list | **F + 7** |
 | Start scanning | Hold **STAR** |
-| Stop scanning: stay on the signal / go back to the start | **PTT** or **MENU** / **EXIT** |
-| VOX on or off | Hold **7** |
+| Lock or unlock the keypad | Hold **F** |
+| Pick a firmware slot | Hold **MENU** while switching on |
+| Open the Service menu, where F Lock is | Hold **PTT + SIDE1** while switching on |
 
-| In Spectrum | Press |
-| --- | --- |
-| Switch between VFO and memory channels (graph) | Short **MENU** |
-| Next scan list (MR) / listen bandwidth | **4** / **6** |
-| Ignore this peak (graph) / backlight cycle | **SIDE1** / **SIDE2** |
-| Listen to the peak, then leave for it | **PTT**, then **PTT** again |
-
-| While switching the radio on | Hold |
-| --- | --- |
-| Pick a firmware slot | **MENU** |
-| Open the hidden Service menu, where F Lock is | **PTT + SIDE1** |
-
-Some actions have no fixed key. Assign them in **MENU → Keys** to SIDE1 or
-SIDE2 (short or long press) or to a long MENU press:
-
-| Action | What it does |
-| --- | --- |
-| **HEARD** | Opens the list of stations heard. There, **MENU** offers SEND PING (Range Check) and AUTO CHECK |
-| **SCRAMBLE** | Turns the channel scrambler on or off |
-| **COMPAND RX** (`COMPANDER RX` in CHIRP) | Turns the RX compander on or off for now, without saving |
-
-With erased settings, SIDE1 is MONITOR, SIDE2 is COMPAND RX (held: WIDE
-NARROW) and a long MENU press is MODE. Updating keeps your own choices.
+HEARD, where Range Check starts, has no fixed key: assign it to a side key or
+to a long MENU press in **MENU → Keys**. The manual has the
+[full key list](MANUAL.md#4-referência-rápida-de-atalhos).
 
 ## HOP and CryKey in 60 seconds
 
@@ -164,10 +136,9 @@ On **every** radio of the group:
 3. Do not scan while you listen. While HOP is active the radio sets
    **MsgRx ON** and **VOX OFF** by itself.
 
-After pressing PTT, **wait about 1 s before talking**: the sync burst is sent
-twice, the second time half a second after the first. On receive, a soft tick
-every half second is normal. The scrambler icon turns inverted while the radio
-is in step.
+After pressing PTT, wait a moment before talking, because the first quarter of
+a second carries the sync burst. A soft tick every half second on receive is
+normal.
 
 With a CryKey set, message **text** is encrypted. Callsigns, message IDs,
 receipts, PING/PONG and battery voltage still go out in clear, and there is no
@@ -182,24 +153,17 @@ default HOP sequence.
 
 ## Compatibility
 
-- **Messenger** still talks to radios running GOGUFW in plain text. Encrypted text only
-  works between KLEANFW radios with the same CryKey; GOGUFW rejects it.
-- **HOP** needs KLEANFW 0.2.0 or newer on every radio. Earlier versions use
-  another sequence and cannot decode it.
-- **CHIRP** needs `KLEANFW_0.3.3_chirp_module.py`. Over USB, CHIRP and UV Studio
-  read the host identity `KLEANFW v7.0.0`, which UV Studio uses to choose the
-  64-slot layout and the F4HWN v7 app catalog. The radio itself, SystemInfo
-  and multiboot show `KLEANFW v0.3.3`.
-- **Apps** use the same official F4HWN API 4 as F4HWN v7, so official apps keep
-  working. The apps that use the KLEANFW extension (FM VFO, FM Memory, Search,
-  APRS RX/TX/Digi, ACARS RX, EPIRB 406, Sonde MTS01) need the builds made for
-  this firmware, 0.3.0 or newer: older ones show `CHECK APP/FIRMWARE`. The
-  CryKey of the old `Crypto.app` test builds must be typed again in the menu.
-- **Left out of this build** to make room: K5Viewer, Audio Scope, RF Log Lite,
-  Action Picker, AirCopy, resume-after-power-off, the scan progress bar, and
-  the PMR, GMRS/FRS/MURS and CA transmit plans.
-
-Everything that changed is listed in the [CHANGELOG](CHANGELOG.md).
+- **Messenger** talks to GOGUFW radios in plain text. Encrypted text needs
+  KLEANFW and the same CryKey on both ends.
+- **HOP** needs KLEANFW 0.2.0 or newer on every radio.
+- **Apps** use the official F4HWN API 4, so F4HWN v7 apps work. The ones built
+  on the KLEANFW extension need builds from 0.3.0 or newer; older ones show
+  `CHECK APP/FIRMWARE`.
+- **UV Studio and CHIRP** see `KLEANFW v7.0.0` over USB, which selects the F4HWN
+  v7 app catalog. The radio itself shows `KLEANFW v0.3.3`.
+- **Left out to make room:** K5Viewer, Audio Scope, RF Log Lite, Action Picker,
+  AirCopy, resume after power-off, the scan progress bar, and the PMR,
+  GMRS/FRS/MURS and CA transmit plans.
 
 ## Documentation
 
@@ -213,37 +177,24 @@ start:
 - [Troubleshooting](MANUAL.md#28-solução-de-problemas) and
   [legal notices](MANUAL.md#30-avisos-legais-e-licenças)
 
-Release notes: [docs/releases/v0.3.3.md](docs/releases/v0.3.3.md).
+What changed: [0.3.3 release notes](docs/releases/v0.3.3.md) and the full
+[CHANGELOG](CHANGELOG.md). Found a bug? Open a
+[GitHub issue](https://github.com/AislanJefferson/KLEANFW/issues) with the
+firmware version, the channel settings and the steps to reproduce.
 
 ## Build
-
-With Docker installed:
 
 ```bash
 ./compile-with-docker.sh   # firmware only -> build/Fusion/kleanfw.bin
 ./build-all.sh             # firmware + all apps + CHIRP module check -> build/dist/
+
+# Without Docker: CMake, Ninja and arm-none-eabi-gcc
+cmake --preset Fusion --fresh && cmake --build --preset Fusion
 ```
 
-A native build needs CMake, Ninja and `arm-none-eabi-gcc`:
-
-```bash
-cmake --preset Fusion --fresh
-cmake --build --preset Fusion
-```
-
-The image must stay within **120,832 bytes**, including the 920-byte
-multiboot loader. Release 0.3.3 uses 120,632 bytes, leaving 200 bytes free, so
-every change is measured. Setup guides:
-[BUILD_WITH_VSCODE.md](BUILD_WITH_VSCODE.md) (Docker) and
-[BUILD_VSCODE_MAC.md](BUILD_VSCODE_MAC.md) (native, macOS).
-
-## Status and feedback
-
-0.3.3 is the current KLEANFW release. Open questions, such as STE on strong
-repeaters and HOP timing under heavy load, are listed under *Known issues* in
-the [CHANGELOG](CHANGELOG.md). Report bugs in
-[GitHub Issues](https://github.com/AislanJefferson/KLEANFW/issues) with the
-firmware version, the channel settings and the steps to reproduce.
+The image must fit in **120,832 bytes**, multiboot loader included; 0.3.3 uses
+120,632. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
+[native on macOS](BUILD_VSCODE_MAC.md).
 
 ## Credits and license
 
