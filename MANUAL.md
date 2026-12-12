@@ -1401,7 +1401,7 @@ Canais criados pela busca mantêm a potência que estava em uso, ficam em **NARR
 
 ## 17. Spectrum
 
-**F + 5** abre o analisador.
+**F + 5** abre o analisador no modo em que o rádio está (MR ou VFO). No gráfico, **MENU** curto alterna entre os dois modos sem sair (veja abaixo).
 
 - **Em MR**: varre a lista de scan do canal que estava na tela (**ChList**) e mostra nome, frequência, modulação e banda de escuta do canal selecionado. Depois da tecla 6, a banda mostrada é a escolhida. A **ScList** do scan de memória não é usada nem alterada.
   - Canal com `ChList` **01–24**: varre os canais dessa lista. Canais excluídos (MENU segurado) ficam de fora, como no scan de memória. Com a prioridade ligada (`+`), os 2 canais prioritários entram na varredura da lista deles (o Spectrum não vigia a prioridade).
@@ -1433,11 +1433,12 @@ O Spectrum escuta sempre **sem scrambler**, mesmo que o canal ou VFO de onde ele
 | **4** | VFO: número de pontos 16 / 32 / 64 / 128 / 256 / 512 / 1024 / 2048 e volta para 16 · MR: `ALL`, depois cada lista com canais (`01`, `02`…), depois `OFF` (todos os canais) e volta para `ALL`. Vale só no Spectrum: não muda a **ScList** nem a lista do canal. A cada troca, a escala e o nível de disparo são recalibrados na primeira varredura da nova lista, como ao abrir o Spectrum |
 | **5** | Digitar uma frequência como na tela VFO, no próprio campo de frequência do topo central (o gráfico continua atrás, parado enquanto digita): os dígitos preenchem `---.---` (MHz.kHz, ponto fixo; um dígito a mais de MHz, `----.---`, se a frequência exibida no topo central estiver acima de 1 GHz; aí, como no VFO, o 1º dígito `0` fica abaixo de 1 GHz, `0125300` = 125.300, e `2` a `9` passam para 6 dígitos, `462300` = 462.300) e a frequência vale ao digitar o último. MENU aplica antes, completando com zeros (`1 4 5` MENU = 145.000). EXIT apaga um dígito; sem dígitos, cancela. Segurar uma tecla não repete (uma pressão, uma ação). Fora da banda, vai para o limite da banda. No gráfico em VFO, a frequência digitada fica no centro do eixo, com qualquer passo (perto do limite da banda, a faixa para na borda da banda). Se estiver escutando, o áudio fecha, e EXIT sem digitar recomeça a varredura. Em VFO, a escala e o nível de disparo são recalibrados na primeira varredura da nova frequência, como ao abrir o Spectrum |
 | **0** | Muda a modulação (só em VFO) |
-| **6** | Largura de banda de escuta 25k / 12,5k / 6,25k, aplicada na hora. Em MR vale para todos os canais, no gráfico e na escuta, até sair ou segurar MENU; antes dela, cada canal usa a própria banda. O canal não muda |
+| **6** | Largura de banda de escuta 25k / 12,5k / 6,25k, aplicada na hora. Em MR vale para todos os canais, no gráfico e na escuta, até sair, segurar MENU ou voltar para MR vindo do VFO (MENU curto); antes dela, cada canal usa a própria banda. O canal não muda |
 | **UP/DOWN** | Desloca a faixa / retoma a varredura. Em MR, escutando um canal: pula esse canal e sintoniza o próximo com sinal no sentido da tecla (veja abaixo) |
 | **SIDE1** | Ignora o pico atual (o canal ou passo que está tocando) até sair do Spectrum |
 | **SIDE2** | Luz sempre acesa → sempre apagada → automática (como **F+8**). Vale até sair do Spectrum |
-| **Segurar MENU** | Volta tudo ao padrão |
+| **MENU** curto | Alterna entre VFO e MR (veja abaixo) |
+| **Segurar MENU** | Volta tudo ao padrão, sem trocar de modo |
 | **PTT** | Para no pico e escuta. Sem pico ainda, não faz nada: logo depois do fim de uma recepção (até a meia varredura seguinte terminar, mesmo com a frequência do último pico na tela), depois do SIDE1 ou de um reinício da varredura |
 | **EXIT** | Sai. Em VFO salva o passo de varredura e o número de pontos (a flash só é gravada se um deles mudou); em MR não grava nada. O topo da escala e o nível de disparo não são salvos: eles são calibrados a cada entrada |
 
@@ -1446,12 +1447,18 @@ Em MR, as teclas 1, 7, 2, 8, 5 e 0 ficam inativas: o gráfico mostra a lista int
 **Luz de fundo:** segue o `BLTime`. Qualquer tecla acende a luz e reinicia o tempo, e **EXIT** com a tela apagada só acende. Quando uma transmissão é encontrada, a luz acende e o tempo recomeça. O fim da transmissão não muda a luz. Com `BLTime = OFF` a luz fica no `BLMin`; com `ON` fica sempre acesa.
 - **Luz fixa (SIDE2):** o 1º toque deixa a luz sempre acesa e o 2º sempre apagada, mesmo com teclas e transmissões; o 3º volta ao `BLTime`. A barra de status mostra a lâmpada do **F+8** ao lado da bateria (cheia = acesa, vazia = apagada); com ela, um nome de canal de 10 letras perde a última. Com a luz apagada fixa, **EXIT** sai direto. Ao sair do Spectrum a luz fixa é cancelada, inclusive a que vinha do **F+8**.
 
+**Alternar entre VFO e MR (MENU curto):** a troca vale só dentro do Spectrum e não grava nada na flash. Se um canal estiver tocando, o áudio fecha. A escala e o nível de disparo são recalibrados na primeira varredura, como ao abrir o Spectrum.
+- **MR → VFO:** a faixa fica centrada na frequência que estava no topo do gráfico, com a modulação e a banda de escuta mostradas.
+- **VFO → MR:** varre a última lista usada no Spectrum desde que ele foi aberto. Se ele foi aberto em VFO, começa em `ALL`. Cada canal volta a usar a própria modulação e a própria banda, mesmo que a tecla **6** tenha sido usada antes.
+- Sem nenhum canal gravado, ou com uma faixa de scan ativa, o MENU curto não faz nada.
+- **EXIT** volta ao canal ou VFO de onde o Spectrum foi aberto. O **PTT** duas vezes leva o pico para o modo em uso.
+
 **Pular para o próximo sinal (MR, UP/DOWN escutando):** o áudio do canal atual fecha e a busca anda pela lista a partir dele, no sentido da tecla (**UP** = canais seguintes). O primeiro canal acima da linha pontilhada é sintonizado. Depois do último canal, a busca continua do primeiro (e, com **DOWN**, do último). O canal pulado fica de fora só durante essa busca: se nenhum outro canal tiver sinal, depois de uma volta pela lista ele é ouvido de novo, se ainda estiver transmitindo; e, quando a recepção encontrada termina, ele volta a valer como qualquer outro. Com **SIDE1** na recepção encontrada, o canal é ignorado e a busca continua, ainda sem o canal pulado. **UP/DOWN** durante a busca, antes de ela achar sinal, é ignorado. Por isso, segurar a tecla pula de sinal em sinal. Uma busca que para cedo não muda a escala do gráfico nem o gatilho automático.
 
 **Ignorar um canal (SIDE1):** funciona como excluir no scan, mas só vale enquanto o Spectrum está aberto e não grava nada na flash. O canal ou passo some do gráfico (a coluna fica vazia), deixa de ser medido, e a varredura continua.
 - Sem pico ainda, por exemplo logo depois de outra exclusão, o SIDE1 não faz nada. Espere a varredura achar o próximo sinal.
 - Com mais de 128 canais ou passos, a coluna continua desenhada (ela é dividida com canais vizinhos), e só as 15 últimas exclusões ficam valendo.
-- As exclusões são apagadas ao sair, ao segurar MENU, ao digitar uma frequência (tecla 5) e, em MR, ao trocar de lista com a tecla 4.
+- As exclusões são apagadas ao sair, ao segurar MENU, ao digitar uma frequência (tecla 5), ao alternar entre VFO e MR (MENU curto) e, em MR, ao trocar de lista com a tecla 4.
 
 ### 17.2 Teclas na escuta
 
@@ -1464,14 +1471,14 @@ Em MR, as teclas 1, 7, 2, 8, 5 e 0 ficam inativas: o gráfico mostra a lista int
 | **0** | Muda a modulação da escuta (só em VFO; a escuta continua abrindo com o mesmo nível de disparo) |
 | **6** | Largura de banda de escuta (em MR continua valendo depois do EXIT, para todos os canais; o canal não muda) |
 | **EXIT** | Fecha o menu de ganho / volta ao gráfico |
-| **PTT** de novo | Leva o pico para o modo em que o Spectrum foi aberto (canal MR ou VFO ativo) e sai, **sem transmitir** |
+| **PTT** de novo | Leva o pico para o modo em uso no Spectrum (canal MR ou VFO ativo) e sai, **sem transmitir** |
 
 Em MR, a escuta usa a modulação e a banda do canal (ou a banda escolhida com a tecla 6), e continua com elas quando o sinal cai e volta.
 
 Ao sair com o segundo PTT:
 
-- **Spectrum aberto em MR**: o rádio vai para o canal do pico, com as configurações do canal.
-- **Spectrum aberto em VFO**: o rádio fica no VFO, mesmo que a frequência esteja salva num canal MR (nada do canal é aplicado). A frequência entra como se tivesse sido digitada, mas com a largura de banda da escuta do Spectrum: 25k vira **W**, 12,5k vira **N** e 6,25k vira **N+**. Como N+ é a opção global **SetNFM**, ela é ligada ou desligada para bater com o Spectrum, o que vale para todos os canais Narrow. Modulação, passo e potência são os do VFO. Tons, offset e reverse são zerados. A frequência é a do pico, sem arredondar para o passo do VFO.
+- **Spectrum em MR**: o rádio vai para o canal do pico, com as configurações do canal.
+- **Spectrum em VFO**: o rádio vai para o VFO (ou continua nele), mesmo que a frequência esteja salva num canal MR (nada do canal é aplicado). A frequência entra como se tivesse sido digitada, mas com a largura de banda da escuta do Spectrum: 25k vira **W**, 12,5k vira **N** e 6,25k vira **N+**. Como N+ é a opção global **SetNFM**, ela é ligada ou desligada para bater com o Spectrum, o que vale para todos os canais Narrow. Modulação, passo e potência são os do VFO. Tons, offset e reverse são zerados. A frequência é a do pico, sem arredondar para o passo do VFO.
 
 A largura de banda de escuta começa igual à do VFO ou canal ativo ao apertar F+5 (W = 25k, N = 12,5k, N com SetNFM = 6,25k), e o filtro é o mesmo que o rádio usa nesses modos.
 

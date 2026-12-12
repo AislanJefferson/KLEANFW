@@ -5,6 +5,16 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
+### Added
+
+- Spectrum: short MENU on the graph switches between the VFO window and the
+  memory channels without leaving. MR to VFO centers the window on the
+  frequency shown, with its modulation and bandwidth; VFO to MR sweeps the
+  last list used in the session (`ALL` when opened in VFO). Inactive with a
+  scan range or without stored channels. EXIT still returns to where Spectrum
+  was opened; the second PTT now lands in the mode in use. Nothing is written
+  to flash by the switch. +220 B. Radio-tested.
+
 ### Fixed
 
 - Full Watch follows the displayed C/D selection for MONITOR, channel
@@ -19,7 +29,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - SetTmr refreshes on state changes and timer ticks. The manual now
   describes elapsed RX time and remaining TX time.
 
-Tested on the host and on the radio with the Fusion build.
+The fixes above were tested on the host and on the radio with the Fusion
+build.
 
 ## KLEANFW 0.3.2 — 2026-12-06
 
