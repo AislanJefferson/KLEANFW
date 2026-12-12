@@ -913,36 +913,6 @@ only.
   could miss the ~0.2 s burst and stay scrambled until the 8 s resync
   (+76 B).
 
-### Known issues and proposals
-
-From the Spectrum review. None of these is changed without a radio test:
-
-- The fixed listen (STILL) opens on an RSSI read with the scan filter
-  (REG_43) and closes on one read with the listen filter. Below a 15k step the
-  two filters differ, which could make it open and close repeatedly.
-- `setTailFoundInterrupt()` does not clear a pending REG_02 interrupt, so an
-  old CTCSS/DCS tail might end a new reception at its first check.
-- dBm values use the band correction of the VFO for every swept frequency.
-- A scan range with more than 65,535 steps overflows the step count (16 bits).
-- The channel name in the VFO listen is cached across sessions: a name edited
-  for the same frequency shows the old one until the frequency changes.
-
-From the review of HOP against the BK4829 register table (register use
-matches it). None of these is changed without a radio A/B test:
-
-- HOP RX guard: zeroing REG_48<9:4> (AF Rx Gain2) is about 30 dB of
-  attenuation, not a mute (the table's range is -28 to +3.5 dB). The
-  Messenger FSK audio mute uses the same method. A full mute would also need
-  REG_48<3:0> = 0 or REG_47<11:8> = 0, if the slot-boundary click is audible.
-- HOP slot clock: the drift tracking above starts at the first resync, so
-  the first 8 s of an over still need about 0.1 % relative clock accuracy
-  between radios. The MCU clock is set by the bootloader and its source is
-  not known here.
-- Messenger TX keeps the channel's voice scrambler as set (fixed, or HOP with
-  a live RX session), while the HOP seed burst turns it off. The table does
-  not say whether REG_31<1> affects the FSK modem; both ends use the same
-  setting today, so changing one side alone could break what works.
-
 ## KLEANFW 0.1.1 — 2026-11-14
 
 Firmware identity `KLEANFW v0.1.1` (the USB host identity stays
@@ -1097,26 +1067,6 @@ at link time.
 - HOP/CryKey now need `ENABLE_FEAT_F4HWN`, like the HOP menu entry: a
   non-F4HWN build could store a scrambler type it then rejected and transmit
   in clear. No change for Fusion.
-
-### Known issues and proposals
-
-- Squelch chopping on a strong repeater signal with STE ON: a false CTCSS/DCS
-  tail ends the reception while the carrier is up (same in GOGUFW and F4HWN).
-  Workaround: STE OFF on such channels (MANUAL, STE item and section 28). A
-  code proposal that resumes audio when the carrier is still present is kept,
-  untested on the radio, in tag `archive/ste-tail-resume`.
-- Deferred flash writes are committed only while the radio is idle (no RX,
-  TX, Messenger transaction or HOP session). A setting changed during a long
-  reception and followed by a power-off before the reception ends is lost.
-  Committing during RX would need a radio test (erase time vs. audio), so it
-  is not changed.
-- HOP RX timing: the receiver stamps the seed burst by polling REG_0C for up
-  to 80 ms. If the main loop serves the FSK sync late (both IRQ bits at once)
-  the slot clock is offset until the next 8 s resync, and on a HOP channel a
-  Messenger frame whose first FIFO IRQ comes after 80 ms does not get the
-  Dual Watch hold. Needs a radio A/B test before any change.
-- Spectrum: with the SIDE2 fixed light, the bulb icon covers the 10th
-  character of a 10-character channel name (documented in the MANUAL).
 
 <details>
 <summary>Development notes before 0.1.0 (chronological, newest first; some
