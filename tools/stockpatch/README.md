@@ -16,15 +16,16 @@ tooling; o firmware compilado continua exatamente o mesmo.
 ## Como funciona
 
 O stub é um mini-firmware de ~8 KB anexado em `0x08014400`, depois do stock
-(que termina em `0x0801405C`). O patcher muda **nove** coisas no stock:
+(que termina em `0x0801405C`). O patcher muda **dez** coisas no stock:
 
 | Onde | O que muda |
 |---|---|
 | `0x080028E8` | literal do `SystemInit` do `Reset_Handler` passa a apontar para o stub |
 | 8 × 4 bytes | hooks nos quatro caminhos de SPI (read / page-program / 2 erases) |
+| 4 bytes | o `bl Read` que carrega a calibração da bateria passa pelo stub (veja Bateria) |
 
-Nenhuma instrução é reescrita. O `Reset_Handler` chama o stub pelo `blx` que já
-existia; o stub chama o `SystemInit` original, faz seu trabalho e devolve o
+Fora desses sites, nenhuma instrução é reescrita. O `Reset_Handler` chama o
+stub pelo `blx` que já existia; o stub chama o `SystemInit` original, faz seu trabalho e devolve o
 controle, e o stock segue para o `__main` como sempre.
 
 O stub contém:
@@ -103,6 +104,29 @@ python3 -I tools/stockpatch/patch_stock.py <firmware> --no-hooks # diagnóstico:
 tools/stockpatch/disasm.sh <firmware> -m k1                      # desmonta o stock decifrado
 ```
 
+## Bateria
+
+O stock compara a leitura crua do ADC com as seis palavras de calibração em
+`0x10140` (compartilhadas com o KLEANFW). Acima de `cal[5]` ele mostra **VOL
+HIGH**, abaixo de `cal[0]` mostra **BAT LOW**, e nos dois casos recusa o TX. O
+BatCal do KLEANFW só ajusta `cal[3]` e grava `cal[5] = 2300`. Com um BatCal
+corrigido pelo multímetro acima de ~2080, uma bateria carregada já passava do
+limite. Exemplo: BatCal 2232 a 8,07 V dava VOL HIGH, com o limite em 7,83 V.
+
+O stub recebe a leitura dessa calibração e recalcula em RAM os outros cinco
+limites a partir de `cal[3]`:
+
+| Índice | Tensão |
+|---|---|
+| `cal[0]` | 5,20 V, BAT LOW abaixo |
+| `cal[1]` | 6,89 V |
+| `cal[2]` | 7,24 V |
+| `cal[4]` | 7,71 V |
+| `cal[5]` | 8,90 V, o mesmo limite de sobretensão do KLEANFW |
+
+A tensão exibida usa só `cal[3]` e não muda. Nada é gravado na SPI. Com `cal[3]`
+fora de 1500–3500, o stock segue com o tratamento próprio dele.
+
 ## Bancos
 
 | Slot | Banco | Base na SPI |
@@ -141,12 +165,13 @@ tem o que este stub injeta.
 
 Estática, depois de `build_stub.sh` e `patch_stock.py`:
 
-- o stub fica em 9.328 B (`.text` 8.408 + copiador RAM 920) e a imagem em
-  82.032 B, dentro do limite de 120.832 B por slot;
+- o stub fica em 9.464 B e a imagem em 82.168 B, dentro do limite de
+  120.832 B por slot;
 - `cmake/check_mb_ramfunc.cmake` passa no copiador RAM (nenhuma referência
   externa);
 - o diff contra o stock original toca só os 2 bytes do literal de boot, os
-  8×4 bytes dos hooks e a cauda (`0xFF…` + stub);
+  8×4 bytes dos hooks, os 4 bytes do `bl` da calibração e a cauda (`0xFF…` +
+  stub);
 - `--rebuild` reproduz o arquivo original byte a byte.
 
 No rádio, o teste que fecha a fase:
@@ -165,7 +190,8 @@ No rádio, o teste que fecha a fase:
 ## Limitações conhecidas
 
 - **Calibração compartilhada**: o stock lê a calibração do KLEANFW em
-  `0x10000`. Se bateria ou S-meter saírem errados, é o primeiro suspeito.
+  `0x10000`. Os limites da bateria são recalculados a partir do BatCal (veja
+  Bateria); o S-meter usa os valores de fábrica como estão.
 - **Só os dois arquivos da tabela de Uso**: todos os endereços e bytes
   esperados foram verificados nesses arquivos exatos (o K1 é o mesmo código do
   K5 V3 nos pontos do patch, deslocado; veja o `AUDIT.md` §15). O patcher aborta
