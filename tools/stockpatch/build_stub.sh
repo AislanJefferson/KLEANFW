@@ -60,6 +60,7 @@ mkdir -p "$OBJ"
 SOURCES="
 tools/stockpatch/stub/stub_entry.S
 tools/stockpatch/stub/stub_hooks.S
+tools/stockpatch/stub/stub_batcal.c
 tools/stockpatch/stub/stub_main.c
 tools/stockpatch/stub/stub_hw.c
 tools/stockpatch/stub/stub_shim.c

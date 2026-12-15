@@ -52,3 +52,11 @@ stub_stock_system_init:
     .word   0xFFFFFFFF
     .size stub_stock_system_init, 4
     .size stub_entry, stub_stock_system_init - stub_entry
+
+/* The stock's SPI flash Read(buf, addr, len) (K5 V3 0x0800F959, K1 0x0800F77D),
+ * called by stub_batcal_read(). Filled by patch_stock.py like the word above. */
+    .global stub_stock_spi_read
+    .type   stub_stock_spi_read, %object
+stub_stock_spi_read:
+    .word   0xFFFFFFFF
+    .size stub_stock_spi_read, 4

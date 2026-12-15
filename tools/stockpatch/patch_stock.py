@@ -24,8 +24,9 @@ Supported inputs, each pinned by SHA-256 (see VARIANTS):
 The stock image is decoded (128-byte XOR key), the 16-byte version block and
 the 2-byte checksum are removed, and the KLEANFW boot stub is appended at
 0x08014400. Inside the stock, the SystemInit literal at 0x080028E8 is redirected
-at the stub and eight 4-byte SPI address emitters become bl's to the stub's
-bank trampolines; nothing else changes.
+at the stub, eight 4-byte SPI address emitters become bl's to the stub's
+bank trampolines, and the bl Read that loads the battery calibration becomes a
+bl to stub_batcal_read; nothing else changes.
 
 The result is a raw internal-flash image, the same kind of file as
 f4hwn.kleanfw.<version>.bin: the multiboot host tool builds the 4 KiB slot
@@ -97,6 +98,15 @@ def hook_sites(shift):
     return tuple((addr + shift, expected, symbol) for addr, expected, symbol in k5)
 
 
+# Battery calibration load: the stock reads 12 bytes from SPI 0x10140 into
+# cal[0..5] with these four instructions, then `bl Read` (AUDIT.md section 16).
+# The bl is redirected at stub_batcal_read, which calls Read and rebuilds the
+# thresholds from cal[3].
+BATCAL_PROLOGUE = bytes.fromhex("3c490c2280313c48")  # ldr r1,=0x100C0; movs r2,#12;
+                                                     # adds r1,#128; ldr r0,=cal
+BATCAL_LITERAL = 0x000100C0
+
+
 # Every offset and expected byte below was verified against these exact files.
 VARIANTS = {
     "91845f1defa29dd1cad21bea468a05b6e91be9309956a0c34fed2c3756608d2e": {
@@ -108,6 +118,8 @@ VARIANTS = {
         "system_init": 0x080111E5,
         "region_table": 0x08014008,
         "hooks": hook_sites(0),
+        "spi_read": 0x0800F958,
+        "batcal_site": 0x0800945A,
     },
     "26d9e46b23ca6a3b2870aa651fe17551042c30b0756a9f860f879c88ce756b6b": {
         "model": "k1",
@@ -118,6 +130,8 @@ VARIANTS = {
         "system_init": 0x08011009,
         "region_table": 0x08013E50,
         "hooks": hook_sites(-0x1DC),
+        "spi_read": 0x0800F77C,
+        "batcal_site": 0x08009456,
     },
 }
 
@@ -298,6 +312,24 @@ def verify_hooks(variant, image):
             die(f"unexpected bytes at 0x{addr:08X}: {found.hex()}, expected {expected.hex()}")
 
 
+def verify_batcal(variant, image):
+    """The calibration load must be exactly the audited sequence: the four
+    instructions before the site set up Read(cal, 0x10140, 12), and the site is
+    a bl to the stock's Read."""
+    site = variant["batcal_site"]
+    off = site - IMAGE_BASE
+    found = image[off - len(BATCAL_PROLOGUE):off]
+    if found != BATCAL_PROLOGUE:
+        die(f"unexpected bytes before 0x{site:08X}: {found.hex()}, expected {BATCAL_PROLOGUE.hex()}")
+    # ldr r1, [pc, #imm8*4] at site - 8: literal at Align(pc + 4, 4) + imm8*4
+    ldr = site - len(BATCAL_PROLOGUE)
+    literal = ((ldr + 4) & ~3) + BATCAL_PROLOGUE[0] * 4
+    if word(image, literal) != BATCAL_LITERAL:
+        die(f"calibration load at 0x{site:08X} does not read from 0x{BATCAL_LITERAL:08X}")
+    if decode_thumb_bl(site, image[off:off + 4]) != variant["spi_read"]:
+        die(f"0x{site:08X} is not a bl to the stock's Read 0x{variant['spi_read']:08X}")
+
+
 def verify_ram(variant, image):
     """The stub's bank word must sit above everything the stock's __main
     initialises: read the scatter-load region table and check that the last
@@ -341,11 +373,13 @@ def load_stub(path):
 def build(variant, image, stub_path, no_hooks):
     verify_boot_hook(variant, image)
     verify_hooks(variant, image)
+    verify_batcal(variant, image)
     verify_ram(variant, image)
     code, elf = load_stub(stub_path)
 
     symbols = elf_symbols(elf)
-    for symbol in ("tramp_addr_hi", "tramp_addr_lo", "stub_stock_system_init"):
+    for symbol in ("tramp_addr_hi", "tramp_addr_lo", "stub_stock_system_init",
+                   "stub_batcal_read", "stub_stock_spi_read"):
         if symbol not in symbols:
             die(f"{elf.name} has no {symbol} symbol (rebuild the stub)")
     trampolines = {s: symbols[s] & ~1 for s in ("tramp_addr_hi", "tramp_addr_lo")}
@@ -353,17 +387,26 @@ def build(variant, image, stub_path, no_hooks):
         if not STUB_BASE <= address < 0x08020000:
             die(f"trampoline at 0x{address:08X} is outside the stub area")
 
-    # The stub calls the stock's SystemInit through a word of its own: fill it
-    # with the value the boot literal is about to lose.
-    sysinit_word = symbols["stub_stock_system_init"]
-    off = sysinit_word - STUB_BASE
-    if sysinit_word & 3 or not 0 <= off <= len(code) - 4:
-        die(f"stub_stock_system_init at 0x{sysinit_word:08X} is not an aligned stub word")
-    if code[off:off + 4] != b"\xff\xff\xff\xff":
-        die("stub_stock_system_init is not the erased placeholder")
+    batcal = symbols["stub_batcal_read"] & ~1
+    if not STUB_BASE <= batcal < 0x08020000:
+        die(f"stub_batcal_read at 0x{batcal:08X} is outside the stub area")
+
+    # The stub calls the stock's SystemInit and Read through words of its own:
+    # fill them with the stock's addresses (SystemInit is the value the boot
+    # literal is about to lose).
     code = bytearray(code)
-    struct.pack_into("<I", code, off, variant["system_init"])
+    fills = (("stub_stock_system_init", variant["system_init"]),
+             ("stub_stock_spi_read", variant["spi_read"] | 1))
+    for symbol, value in fills:
+        address = symbols[symbol]
+        off = address - STUB_BASE
+        if address & 3 or not 0 <= off <= len(code) - 4:
+            die(f"{symbol} at 0x{address:08X} is not an aligned stub word")
+        if code[off:off + 4] != b"\xff\xff\xff\xff":
+            die(f"{symbol} is not the erased placeholder")
+        struct.pack_into("<I", code, off, value)
     code = bytes(code)
+    sysinit_word = symbols["stub_stock_system_init"]
 
     gap = STUB_BASE - (IMAGE_BASE + len(image))
     if gap < 0:
@@ -380,17 +423,22 @@ def build(variant, image, stub_path, no_hooks):
             die(f"bl encoding check failed for 0x{addr:08X}")
         patched[addr - IMAGE_BASE:addr - IMAGE_BASE + 4] = bl
 
+    # Battery calibration load, also with --no-hooks (it is not a bank remap).
+    site = variant["batcal_site"]
+    patched[site - IMAGE_BASE:site - IMAGE_BASE + 4] = thumb_bl(site, batcal)
+
     patched += b"\xff" * gap
     patched += code
 
     if len(patched) > SLOT_LIMIT:
         die(f"patched image is {len(patched)} bytes, the slot limit is {SLOT_LIMIT}")
 
-    # Self-check: only the boot literal and the hook sites change, the tail is
-    # exactly the erased gap plus the stub, and the stub calls the right
-    # SystemInit.
+    # Self-check: only the boot literal, the hook sites and the calibration
+    # load change, the tail is exactly the erased gap plus the stub, and the
+    # stub calls the right SystemInit and Read.
     lit = BOOT_LITERAL - IMAGE_BASE
     allowed = set(range(lit, lit + 4))
+    allowed.update(range(site - IMAGE_BASE, site - IMAGE_BASE + 4))
     for addr, _expected, _symbol in sites:
         allowed.update(range(addr - IMAGE_BASE, addr - IMAGE_BASE + 4))
     diff = {i for i in range(len(image)) if image[i] != patched[i]}
@@ -401,10 +449,14 @@ def build(variant, image, stub_path, no_hooks):
             die(f"hook at 0x{addr:08X} does not reach {symbol}")
     if patched[len(image):] != b"\xff" * gap + code:
         die("appended stub area does not match the stub binary")
+    if decode_thumb_bl(site, bytes(patched[site - IMAGE_BASE:site - IMAGE_BASE + 4])) != batcal:
+        die(f"calibration hook at 0x{site:08X} does not reach stub_batcal_read")
     if word(patched, sysinit_word) != variant["system_init"]:
         die("stub SystemInit word was not written")
+    if word(patched, symbols["stub_stock_spi_read"]) != variant["spi_read"] | 1:
+        die("stub SPI Read word was not written")
 
-    return bytes(patched), len(code), trampolines, sysinit_word
+    return bytes(patched), len(code), trampolines, sysinit_word, batcal
 
 
 def default_output(variant, no_hooks):
@@ -446,7 +498,7 @@ def main():
         print(f"wrote {args.dump_raw} ({len(image)} bytes, base 0x{IMAGE_BASE:08X})")
         return
 
-    patched, stub_len, trampolines, sysinit_word = build(variant, image, args.stub, args.no_hooks)
+    patched, stub_len, trampolines, sysinit_word, batcal = build(variant, image, args.stub, args.no_hooks)
 
     output = args.output or default_output(variant, args.no_hooks)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -464,6 +516,8 @@ def main():
     else:
         for symbol, address in trampolines.items():
             print(f"  {symbol:<13} 0x{address:08X}")
+    print(f"  batcal   0x{variant['batcal_site']:08X}: bl Read 0x{variant['spi_read']:08X} "
+          f"-> stub_batcal_read 0x{batcal:08X}")
     print(f"  bank word 0x{BANK_WORD:08X}")
 
 

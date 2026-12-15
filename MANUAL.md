@@ -1603,6 +1603,15 @@ códigos DTMF, scan list etc.) começam nos defaults dele, não nos do KLEANFW.
 Para deixar também os VFOs e os canais de exemplo iguais aos de um stock
 singleboot, rode uma vez **MENU → RESET → ALL** no stock.
 
+A bateria do stock usa o **BatCal do KLEANFW** (calibração compartilhada,
+seção 20.1). A imagem recalcula a partir dele, só em RAM, os limites que o
+stock usa para os avisos que bloqueiam o TX:
+
+- **VOL HIGH** acima de 8,90 V, o mesmo limite do KLEANFW;
+- **BAT LOW** abaixo de 5,20 V.
+
+Não é preciso refazer o BatCal.
+
 O stock no slot **não fala** (menu VOICE): o pacote de voz de fábrica ficava na
 mesma área da memória que o multiboot usa para o marcador e para os apps, e é
 apagado na primeira troca de slot. Deixe VOICE em OFF. Se você já gravou o stock direto por

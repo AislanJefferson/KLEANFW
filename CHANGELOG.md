@@ -3,6 +3,24 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- `tools/stockpatch`: the stock in a slot refused TX with `VOL HIGH` on a
+  charged battery after BatCal was corrected in KLEANFW (reported with BatCal
+  2232 at 8.07 V). The stock compares the raw battery ADC with the six shared
+  calibration words at `0x10140`. Above `cal[5]` it shows VOL HIGH, and below
+  `cal[0]` it shows BAT LOW, and either one refuses TX. KLEANFW's BatCal moves
+  only `cal[3]` and always stores `cal[5] = 2300`, so the stock's limit fell to
+  `2300 × 7.6 / cal[3]` V (7.83 V here). The bl that loads the calibration now
+  goes through the stub, which rebuilds `cal[0,1,2,4,5]` from `cal[3]` in RAM
+  only (5.20 / 6.89 / 7.24 / 7.71 / 8.90 V, the last one KLEANFW's own limit).
+  The SPI flash and KLEANFW are unchanged, no BatCal has to be redone, and an
+  out-of-range `cal[3]` keeps the stock's own handling. One more 4-byte site
+  in the stock; image 82,168 B. Radio-tested on the K1: BatCal 2232, 8.05 V
+  on the multimeter, the stock shows 8.09 V and transmits.
+
 ## KLEANFW 0.3.3 — 2026-12-12
 
 Spectrum switches between VFO and memory channels with short MENU, Full Watch

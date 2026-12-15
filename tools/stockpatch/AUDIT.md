@@ -129,6 +129,8 @@ interna**. O stub anexado em `0x08014400` não pode ser apagado pelo stock.
   compartilhadas do KLEANFW. Se ele espera outro layout de calibração, bateria
   e S-meter podem sair errados, e o logo de boot pode não ser o esperado.
   Estático não dá para provar o layout esperado; medir no rádio (fase 4).
+  Bateria: o layout é o mesmo, mas a semântica dos limites diverge e causou
+  VOL HIGH no TX. Veja o §16.
 - **Relógio do stub**: no ponto do hook o stock só rodou `SystemInit` (que
   apenas grava o VTOR), então o núcleo ainda está no relógio de reset. O stub
   assume 48 MHz, o que garante atrasos *maiores* que o pedido, nunca menores.
@@ -465,3 +467,75 @@ Implementação:
   `stub_stock_system_init` (placeholder `0xFFFFFFFF`), que o patcher preenche
   com o valor do literal que substitui e depois confere.
 - Com isso, a imagem do K5 V3 ficou byte a byte igual à anterior.
+
+## 16. VOL HIGH no TX com o BatCal do KLEANFW
+
+Sintoma relatado: K1, stock 7.03.05 no slot, KLEANFW como Main com BatCal 2232
+(ajustado pelo multímetro, bateria a 8,07 V). O PTT mostra `VOL HIGH` /
+`DISABLE` e não transmite.
+
+### Provado na análise estática (K1; o K5 V3 tem o mesmo código)
+
+| O quê | K1 | K5 V3 |
+|---|---|---|
+| Carga da calibração: `Read(0x2000284C, 0x10140, 12)` | `bl` em `0x08009456` | `bl` em `0x0800945A` |
+| `Read` do driver SPI | `0x0800F77C` | `0x0800F958` |
+| Nível da bateria (`BATTERY_GetReadings`) | `0x08003E74` | `0x08003E74` |
+
+- A carga (`0x080093F4`): se `cal[0] > 5000`, o stock grava `cal[0]` = 1900,
+  `cal[1]` = 2000 e `cal[5]` = 2300. Os demais ficam como foram lidos.
+- `0x08003E74`: média crua das quatro leituras do ADC comparada com a tabela.
+  `> cal[5]` dá nível 6; `> cal[4]`, `cal[3]`, `cal[2]`, `cal[1]` e `cal[0]`
+  dão os níveis de 5 a 1; abaixo disso, nível 0. A tensão exibida é
+  `média × 760 / cal[3]`. O nível fica em `0x20000078`.
+- Gate de TX (`0x0800B298` no K1): nível 0 dá o estado 2 (`BAT LOW`) e nível 6
+  dá o estado 6 (`VOL HIGH`). Os textos ficam na tabela de 9 B a partir de
+  `0x08012E20`.
+- O stock não grava a calibração a partir da RAM. O literal `0x100C0` só
+  aparece no loader, e os `WriteBuffer` com endereço próprio não chegam a
+  `0x10000` (§13). Só a CPS, com dados vindos do host, alcança essa faixa.
+
+### Causa
+
+O KLEANFW força `gBatteryCalibration[5] = 2300` (`App/settings.c`), o BatCal
+muda só `cal[3]`, e `SETTINGS_SaveBatteryCalibration` grava os 12 B em
+`0x10140`. O KLEANFW usa só `cal[3]` e o limite próprio de 8,90 V. No stock, o
+limite de VOL HIGH vira `2300 × 7,6 / cal[3]` V:
+
+- com `cal[3] = 2232`, o limite é 7,83 V;
+- a 8,07 V, a média do ADC é `807 × 2232 / 760 = 2370`, maior que 2300.
+
+Qualquer BatCal acima de ~2080 põe uma bateria cheia (8,4 V) acima do limite.
+
+### Correção
+
+O `bl Read` da carga vira `bl stub_batcal_read` (`stub/stub_batcal.c`). A
+função:
+
+- chama o `Read` original pela palavra `stub_stock_spi_read`, que o patcher
+  preenche como faz com o `SystemInit`;
+- recalcula em RAM `cal[0,1,2,4,5]` a partir de `cal[3]`, com as razões do
+  BatCal (`App/app/menu.c`): 520, 689, 724, 771 e 890 sobre 760. São 5,20 /
+  6,89 / 7,24 / 7,71 / 8,90 V, e o último é o limite de sobretensão do KLEANFW;
+- mantém o comportamento do stock se `cal[3]` estiver fora de 1500–3500, a
+  mesma faixa de `settings.c`. Com `cal[0]` abaixo de 5000, o default do stock
+  não dispara.
+
+Restrições respeitadas:
+
+- Roda depois do `__main`, então usa só argumentos e pilha. Não toca a `.bss`
+  do stub, que é RAM do stock nessa hora, e preserva `r4`–`r6` (AAPCS). Depois
+  do `bl`, o stock recarrega `r0` e `r2`.
+- A divisão é feita por um laço de 13 passos (`div760`), conferido como exato
+  no host para `cal[3]` de 1500 a 3500 e os cinco fatores. O stub não liga a
+  `libgcc` certa para Cortex-M0+.
+- O patcher confere os 8 B antes do site (`3c49 0c22 8031 3c48`), o literal
+  `0x000100C0` e que o site é `bl Read`. Depois, confere o `bl` novo e a
+  palavra do `Read` no stub. O hook vale também com `--no-hooks`, porque não
+  é remap de banco.
+
+Com `cal[3] = 2232`, a tabela fica `1527, 2023, 2126, 2232, 2264, 2613`: a
+8,07 V a média de 2370 dá nível 5, sem VOL HIGH. Nada é gravado na SPI.
+
+Confirmado no rádio (K1): BatCal 2232, 8,05 V no multímetro. O stock mostra
+8,09 V e transmite.
