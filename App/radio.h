@@ -182,6 +182,7 @@ void     RADIO_SetupAGC(bool listeningAM, bool disable);
 void     RADIO_SetModulation(ModulationMode_t modulation);
 bool     RADIO_IsRxCompanderOn(const VFO_Info_t *pInfo);
 uint8_t  RADIO_RxCompander(const VFO_Info_t *pInfo);
+uint8_t  RADIO_CompanderInUse(const VFO_Info_t *pInfo);
 /* COMPANDER RX shortcut (RAM only): toggle it on a VFO's current record, or
  * end it (Compnd menu). */
 void     RADIO_ToggleRxCompanderTemp(const VFO_Info_t *pVfo);

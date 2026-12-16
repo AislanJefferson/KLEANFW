@@ -1167,13 +1167,21 @@ static void RADIO_SetTxParametersEx(bool fm)
 void RADIO_SetTxParameters(void) { RADIO_SetTxParametersEx(true); }
 void RADIO_PrepareTx(void) { RADIO_SetTxParametersEx(false); }
 
-/* RX compander mode in use (0 when off): the stored one, with the RX bit
- * inverted by the COMPANDER RX shortcut.  The TX side reads the stored value. */
-uint8_t RADIO_RxCompander(const VFO_Info_t *pInfo)
+/* Compander mode in use: the stored one, with the RX bit inverted by the
+ * COMPANDER RX shortcut (shown by the Compnd menu).  RADIO_RxCompander() is
+ * that mode for the RX side (0 when off or not FM); the TX side reads the
+ * stored value. */
+__attribute__((noinline)) uint8_t RADIO_CompanderInUse(const VFO_Info_t *pInfo)
 {
     uint8_t c = pInfo->Compander;
     if (RxCompanderTempActive(pInfo))
         c ^= 2u;
+    return c;
+}
+
+uint8_t RADIO_RxCompander(const VFO_Info_t *pInfo)
+{
+    uint8_t c = RADIO_CompanderInUse(pInfo);
     return (pInfo->Modulation == MODULATION_FM && c >= 2) ? c : 0;
 }
 

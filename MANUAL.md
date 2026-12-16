@@ -456,7 +456,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Padrão**: OFF.
 - **Quando mudar**: só quando **todos** os rádios da conversa usam o compander. Se só um lado usar, o áudio fica com volume irregular.
 - **Atenção**: com o compander de RX ligado, `SetRxG` fica fixo em `ON (COMPND)`. A tela principal não mostra ícone de compander.
-- **Atalho**: a ação lateral **COMPANDER RX** liga e desliga só a parte de RX (o expansor) do canal atual, sem gravar. O `Compnd` do canal não muda: trocar de canal ou de banda no VFO, mexer no `Compnd` ou desligar o rádio volta ao valor gravado. O TX continua como está no `Compnd`. Em Cross Band, assim como o menu `Compnd`, o atalho age no VFO de TX.
+- **Atalho**: a ação lateral **COMPANDER RX** liga e desliga só a parte de RX (o expansor) do canal atual, sem gravar. O menu `Compnd` mostra o valor em uso (por exemplo, `OFF` com o atalho ligado aparece como `RX`), mas o valor gravado no canal não muda: trocar de canal ou de banda no VFO, mexer no `Compnd` ou desligar o rádio volta ao valor gravado. O TX continua como está no `Compnd`. Em Cross Band, assim como o menu `Compnd`, o atalho age no VFO de TX.
 
 #### `Mode`: modulação *(canal)*
 
@@ -1048,7 +1048,7 @@ Configure em **Keys → F1Shrt, F1Long, F2Shrt, F2Long, M Long** (ou pelo CHIRP)
 | **HEARD** | Abre o HEARD (de novo, volta ao rádio) |
 | **CALLTX** | Transmite a melodia de chamada (igual a F+9) |
 | **SCRAMBLE** | Liga/desliga o scrambler do canal atual (só em FM; em AM/USB dá bipe duplo, mudo com `Beep` OFF). Ao religar, restaura o último tipo usado; após ligar o rádio, o tipo padrão é **HOP** |
-| **COMPANDER RX** | Liga/desliga o compander de RX (expansor) do canal atual **sem gravar**: o `Compnd` do canal não muda e volta ao trocar de canal/banda, mexer no `Compnd` ou desligar o rádio. O TX não muda. Funciona em FM, inclusive nos canais prioritários C/D selecionados com **F+2** no Full Watch. Em AM/USB dá bipe duplo. Sem ícone na tela; o efeito aparece em `SetRxG = ON (COMPND)` |
+| **COMPANDER RX** | Liga/desliga o compander de RX (expansor) do canal atual **sem gravar**: o `Compnd` gravado não muda (o menu mostra o valor em uso) e volta ao trocar de canal/banda, mexer no `Compnd` ou desligar o rádio. O TX não muda. Funciona em FM, inclusive nos canais prioritários C/D selecionados com **F+2** no Full Watch. Em AM/USB dá bipe duplo. Sem ícone na tela; o efeito aparece em `SetRxG = ON (COMPND)` |
 
 ---
 
