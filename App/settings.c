@@ -32,6 +32,7 @@
 #include "misc.h"
 #include "settings.h"
 #include "ui/menu.h"
+#include "version.h"
 
 EEPROM_Config_t gEeprom = { 0 };
 
@@ -58,20 +59,32 @@ void SETTINGS_InitEEPROM(void)
 
     //
     // Version check
-    // Read stored version from EEPROM and compare with VERSION_STRING_2
+    // Read stored version from EEPROM and compare with Version ("KLEANFW vX.Y.Z")
     // 
     {
         char storedVersion[16] = {0};
         PY25Q16_ReadBuffer(0x00A160, storedVersion, sizeof(storedVersion));
 
         // Compare with current version
-        if (strncmp(storedVersion, VERSION_STRING_2, sizeof(storedVersion)) != 0)
+        if (strncmp(storedVersion, Version, sizeof(storedVersion)) != 0)
         {
             // Different version: new install or firmware update
 
+            /* KLEANFW up to 0.3.3 stored the bare "v0.N.M"; later ones store
+             * Version ("KLEANFW ..."). No other firmware stores "v0." here
+             * (upstream GOGUFW 0.x had no version hook, later GOGUFW/F4HWN use v2+).
+             * Any other origin (stock, F4HWN, GOGUFW, erased flash after
+             * Reset ALL) is a first install: F Lock starts at STOCK. Same
+             * sector as the writes below, so no extra erase. */
+            if (memcmp(storedVersion, Version, 7) != 0 &&
+                memcmp(storedVersion, "v0.", 3) != 0) {
+                const uint8_t fLock = F_LOCK_STORED_STOCK;
+                PY25Q16_WriteBuffer(0x00A150, &fLock, 1, false);
+            }
+
             // 1. Write new version to EEPROM
             char newVersion[16] = {0};
-            strncpy(newVersion, VERSION_STRING_2, sizeof(newVersion));
+            strncpy(newVersion, Version, sizeof(newVersion));
             PY25Q16_WriteBuffer(0x00A160, newVersion, sizeof(newVersion), false);
 
             // 2. Reset sensitive parameters (MENU_LOCK, etc.)
@@ -392,7 +405,8 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
     PY25Q16_ReadBuffer(0x00A150, Data, 8);
     gSetting_F_LOCK            = (Data[0] == F_LOCK_STORED_NONE) ? F_LOCK_NONE
                                : (Data[0] == F_LOCK_STORED_ALL)  ? F_LOCK_ALL
-                               : F_LOCK_BR;
+                               : (Data[0] == F_LOCK_STORED_FRS)  ? F_LOCK_FRS
+                               : F_LOCK_STOCK;
 #ifndef ENABLE_FEAT_F4HWN
     gSetting_350TX             = (Data[1] < 2) ? Data[1] : false;  // was true
 #endif
@@ -1176,7 +1190,8 @@ void SETTINGS_SaveSettings(void)
     State = SecBuf;
     State[0]  = (gSetting_F_LOCK == F_LOCK_NONE) ? F_LOCK_STORED_NONE
               : (gSetting_F_LOCK == F_LOCK_ALL)  ? F_LOCK_STORED_ALL
-              : F_LOCK_STORED_BR;
+              : (gSetting_F_LOCK == F_LOCK_FRS)  ? F_LOCK_STORED_FRS
+              : F_LOCK_STORED_STOCK;
 #ifndef ENABLE_FEAT_F4HWN
     State[1]  = gSetting_350TX;
 #endif

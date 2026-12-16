@@ -5,6 +5,29 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
+### Added
+
+- F Lock plan **STOCK**: TX only on the stock UV-K5 bands, 144–148, 220–225
+  and 430–440 MHz (upper edge excluded). These are the TX ranges listed for
+  FCC ID XBPUV-K5 in Anatel's imported-radio list. It is the default on a
+  first install (coming from the stock or any other firmware) and after
+  Reset ALL. It is stored as code 11, and any unknown stored value loads as
+  STOCK. The menu order is now STOCK, GMRS/FRS, DISABLE ALL, UNLOCK ALL.
+  Firmware 0.3.3 or older and the older CHIRP modules read code 11 as BRASIL,
+  so a downgrade or an upload with an old module turns STOCK into GMRS/FRS.
+
+### Changed
+
+- F Lock **BRASIL** is now named **GMRS/FRS**. The allowed frequencies are
+  unchanged: Anatel's general-use channels, 462.5625–462.7125 and
+  467.5625–467.7125 MHz. Radios updated from KLEANFW keep their plan: BRASIL (stored code 0) loads as GMRS/FRS, and DISABLE ALL
+  and UNLOCK ALL are kept.
+- The version stamp at `0xA160` now stores `KLEANFW vX.Y.Z` instead of the
+  bare `vX.Y.Z`, so later updates can tell KLEANFW from other firmware. The
+  first boot of this version still recognises the `v0.x` stamp of older
+  KLEANFW releases.
+- CHIRP module: F Lock lists the four plans.
+
 ### Fixed
 
 - `tools/stockpatch`: the stock in a slot refused TX with `VOL HIGH` on a
