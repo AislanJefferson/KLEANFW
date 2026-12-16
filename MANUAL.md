@@ -532,7 +532,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 |---|---|---|---|
 | **ScList** | 01–24, ALL | 01 | Lista usada pelo scan de memória |
 | **ScPri** | OFF, ON | ON | Scan de prioridade |
-| **PriCh1 / PriCh2** | Canal 1–1024, None | — | Canais prioritários |
+| **PriCh1 / PriCh2** | Canal 1–1024, None | 1024 (146.520 MHz) / — | Canais prioritários |
 | **ScnRev** | STOP · CARRIER 0,25–20 s · TIMEOUT 5 s–2 min | CARRIER 3,5 s | Como o scan retoma |
 | **SetScn** | NORMAL, FAST | FAST | Velocidade do scan |
 
@@ -548,7 +548,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 - **O que faz**: com `ON`, o scan volta periodicamente aos canais `PriCh1`/`PriCh2`, para não perder o que acontece neles.
 - **Opções**: `OFF`, `ON`.
-- **Padrão**: ON.
+- **Padrão**: ON (também gravado na primeira instalação vinda de outro firmware).
 - **Quando mudar**: desligue se você não usa canais prioritários e quer um scan contínuo.
 - **Atenção**: com prioridade ligada, aparece um `+` após o nome da lista na barra de status. As idas a `PriCh1`/`PriCh2` não aparecem na tela: ela continua no canal da lista até haver sinal ou mensagem num canal prioritário (seção 8.3).
 
@@ -556,6 +556,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 - **O que faz**: define os dois canais vigiados com prioridade durante o scan.
 - **Opções**: canal 1–1024 ou `None`.
+- **Padrão**: na primeira instalação (vindo do firmware original ou de outro firmware) e depois de `Reset ALL`, o rádio cria o canal 1024 com 146.520 MHz (FM, Wide, potência HIGH, sem nome) e o põe em `PriCh1`. Se o canal 1024 já estiver em uso, ele é mantido e `PriCh1` não muda. `PriCh2` fica `None`. Ao atualizar um KLEANFW, nada disso muda.
 - **Quando mudar**: coloque o canal principal do seu grupo, ou um canal de emergência.
 - **Atenção**: nos modos **Full Watch** (seção 18), estes canais viram os canais C e D, escutados junto com A e B.
 
@@ -862,7 +863,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | **RP STE** | OFF, 1–10 × 100 ms | OFF | Elimina a cauda da repetidora |
 | **Roger** | OFF, ROGER, MDC | OFF | Sinal de fim de TX |
 | **VOX** | OFF, 1–10 | OFF | Transmissão ativada por voz |
-| **RxMode** | 6 modos (seção 18) | DUAL RX RESPOND | Modo de recepção |
+| **RxMode** | 6 modos (seção 18) | MAIN TX FULL RX | Modo de recepção |
 
 #### `Sql`: squelch
 
@@ -909,7 +910,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 - **O que faz**: define se o rádio escuta só o VFO principal ou vários canais ao mesmo tempo, e em qual deles transmite.
 - **Opções**: `MAIN ONLY`, `DUAL RX RESPOND`, `CROSS BAND`, `MAIN TX DUAL RX`, `FULL RX RESPOND`, `MAIN TX FULL RX`. A explicação de cada modo está na seção 18.
-- **Padrão**: DUAL RX RESPOND.
+- **Padrão**: MAIN TX FULL RX na primeira instalação e depois de `Reset ALL`. Ao atualizar um KLEANFW, o modo escolhido é mantido.
 - **Quando mudar**:
   - `MAIN ONLY` para focar num canal;
   - `DUAL`/`FULL` para vigiar 2 a 4 canais;
@@ -1047,7 +1048,7 @@ Configure em **Keys → F1Shrt, F1Long, F2Shrt, F2Long, M Long** (ou pelo CHIRP)
 | **HEARD** | Abre o HEARD (de novo, volta ao rádio) |
 | **CALLTX** | Transmite a melodia de chamada (igual a F+9) |
 | **SCRAMBLE** | Liga/desliga o scrambler do canal atual (só em FM; em AM/USB dá bipe duplo, mudo com `Beep` OFF). Ao religar, restaura o último tipo usado; após ligar o rádio, o tipo padrão é **HOP** |
-| **COMPANDER RX** | Liga/desliga o compander de RX (expansor) do canal atual **sem gravar**: o `Compnd` do canal não muda e volta ao trocar de canal/banda, mexer no `Compnd` ou desligar o rádio. O TX não muda. Só em FM; em AM/USB (ou com um canal prioritário do Full Watch escolhido para TX) dá bipe duplo. Sem ícone na tela; o efeito aparece em `SetRxG = ON (COMPND)` |
+| **COMPANDER RX** | Liga/desliga o compander de RX (expansor) do canal atual **sem gravar**: o `Compnd` do canal não muda e volta ao trocar de canal/banda, mexer no `Compnd` ou desligar o rádio. O TX não muda. Funciona em FM, inclusive nos canais prioritários C/D selecionados com **F+2** no Full Watch. Em AM/USB dá bipe duplo. Sem ícone na tela; o efeito aparece em `SetRxG = ON (COMPND)` |
 
 ---
 

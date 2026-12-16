@@ -279,14 +279,15 @@ static struct {
     uint16_t          Channel;
 } gRxCompTemp;
 
+static bool RxCompanderTempActive(const VFO_Info_t *pVfo)
+{
+    return gRxCompTemp.pVfo == pVfo && gRxCompTemp.Channel == pVfo->CHANNEL_SAVE;
+}
+
 void RADIO_ToggleRxCompanderTemp(const VFO_Info_t *pVfo)
 {
-    if (gRxCompTemp.pVfo == pVfo && gRxCompTemp.Channel == pVfo->CHANNEL_SAVE) {
-        gRxCompTemp.pVfo = NULL;
-    } else {
-        gRxCompTemp.pVfo    = pVfo;
-        gRxCompTemp.Channel = pVfo->CHANNEL_SAVE;
-    }
+    gRxCompTemp.pVfo = RxCompanderTempActive(pVfo) ? NULL : pVfo;
+    gRxCompTemp.Channel = pVfo->CHANNEL_SAVE;
 }
 
 void RADIO_ClearRxCompanderTemp(void)
@@ -340,11 +341,9 @@ void RADIO_ConfigureChannel(const unsigned int VFO, const unsigned int configure
         channel = FREQ_CHANNEL_LAST - 1;
 
     ChannelAttributes_t* att = MR_GetChannelAttributes(channel);
-    if (gRxCompTemp.pVfo == pVfo &&
-        (att->__val == 0xFFFF || gRxCompTemp.Channel != channel))
-        gRxCompTemp.pVfo = NULL;   // COMPANDER RX shortcut: one record only
-
     if (att->__val == 0xFFFF) { // invalid/unused channel
+        if (gRxCompTemp.pVfo == pVfo)
+            RADIO_ClearRxCompanderTemp();
         if (IS_MR_CHANNEL(channel)) {
             channel                    = gEeprom.FreqChannel[VFO];
             gEeprom.ScreenChannel[VFO] = channel;
@@ -364,6 +363,10 @@ void RADIO_ConfigureChannel(const unsigned int VFO, const unsigned int configure
 // Only frequency records use the physical slot to compute the address.
 void RADIO_LoadChannel(VFO_Info_t *pVfo, uint16_t channel, unsigned int VFO, unsigned int configure)
 {
+    // Full Watch priorities also load records directly, bypassing RADIO_ConfigureChannel.
+    if (gRxCompTemp.pVfo == pVfo && gRxCompTemp.Channel != channel)
+        RADIO_ClearRxCompanderTemp();
+
     const ChannelAttributes_t *att = MR_GetChannelAttributes(channel);
     uint8_t band = att->band;
     if (band > BAND7_470MHz) {
@@ -1169,7 +1172,7 @@ void RADIO_PrepareTx(void) { RADIO_SetTxParametersEx(false); }
 uint8_t RADIO_RxCompander(const VFO_Info_t *pInfo)
 {
     uint8_t c = pInfo->Compander;
-    if (gRxCompTemp.pVfo == pInfo && gRxCompTemp.Channel == pInfo->CHANNEL_SAVE)
+    if (RxCompanderTempActive(pInfo))
         c ^= 2u;
     return (pInfo->Modulation == MODULATION_FM && c >= 2) ? c : 0;
 }

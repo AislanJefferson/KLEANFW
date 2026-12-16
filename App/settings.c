@@ -53,117 +53,178 @@ static void SETTINGS_LoadEepromDtmf(uint32_t addr, char *dest, size_t size, cons
     }
 }
 
-void SETTINGS_InitEEPROM(void)
+static void SETTINGS_ApplyVersionChanges(uint8_t config[16])
 {
-    uint8_t Data[16] = {0};
-
-    //
-    // Version check
-    // Read stored version from EEPROM and compare with Version ("KLEANFW vX.Y.Z")
-    // 
+    // Keep the stamp and migration buffers out of the temporary VFO's lifetime.
+    bool firstInstall;
     {
-        char storedVersion[16] = {0};
+        char storedVersion[16];
         PY25Q16_ReadBuffer(0x00A160, storedVersion, sizeof(storedVersion));
+        if (strncmp(storedVersion, Version, sizeof(storedVersion)) == 0)
+            return;
 
-        // Compare with current version
-        if (strncmp(storedVersion, Version, sizeof(storedVersion)) != 0)
-        {
-            // Different version: new install or firmware update
+        // KLEANFW through v0.3.3 stored just "v0.N.M". Preserve both KLEANFW
+        // formats on upgrade. Stock, other firmware and Reset ALL start fresh.
+        firstInstall = memcmp(storedVersion, Version, 7) != 0 &&
+                       memcmp(storedVersion, "v0.", 3) != 0;
+    }
 
-            /* KLEANFW up to 0.3.3 stored the bare "v0.N.M"; later ones store
-             * Version ("KLEANFW ..."). No other firmware stores "v0." here
-             * (upstream GOGUFW 0.x had no version hook, later GOGUFW/F4HWN use v2+).
-             * Any other origin (stock, F4HWN, GOGUFW, erased flash after
-             * Reset ALL) is a first install: F Lock starts at STOCK. Same
-             * sector as the writes below, so no extra erase. */
-            if (memcmp(storedVersion, Version, 7) != 0 &&
-                memcmp(storedVersion, "v0.", 3) != 0) {
-                const uint8_t fLock = F_LOCK_STORED_STOCK;
-                PY25Q16_WriteBuffer(0x00A150, &fLock, 1, false);
-            }
+    if (firstInstall) {
+        // MAIN TX FULL RX. Leave BatSav (byte 11) alone.
+        config[10] = CROSS_BAND_CHAN_A;
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+        config[12] = DUAL_WATCH_FULL;
+#endif
 
-            // 1. Write new version to EEPROM
-            char newVersion[16] = {0};
-            strncpy(newVersion, Version, sizeof(newVersion));
-            PY25Q16_WriteBuffer(0x00A160, newVersion, sizeof(newVersion), false);
+        const bool chFree = MR_GetChannelAttributes(MR_CHANNEL_LAST)->band > BAND7_470MHz;
+        if (chFree) {
+            // Create CH-1024 before any write to the 0xA000 sector so the
+            // settings stay in a single cache entry. 146.520 MHz needs a
+            // 5 kHz step because it is off the default 12.5 kHz grid.
+            VFO_Info_t vfo;
+            RADIO_InitInfo(&vfo, MR_CHANNEL_LAST, 14652000);
+            vfo.OUTPUT_POWER = OUTPUT_POWER_HIGH;
+            vfo.STEP_SETTING = STEP_5kHz;
+            SETTINGS_SaveChannel(MR_CHANNEL_LAST, 0, &vfo, 2);
+        }
 
-            // 2. Reset sensitive parameters (MENU_LOCK, etc.)
-            uint8_t configByte[8] = {0};
-            PY25Q16_ReadBuffer(0x00A000, configByte, sizeof(configByte));
+        // Keep PriCh1 if CH-1024 was occupied. Preserve the AES key and
+        // Spectrum settings between the scan bytes and F Lock.
+        uint8_t scan[0x21];
+        PY25Q16_ReadBuffer(0x00A130, scan, sizeof(scan));
+        scan[0] |= 0x80;                      // ScPri ON
+        if (chFree) {
+            scan[1] = MR_CHANNEL_LAST & 0xFF; // PriCh1
+            scan[2] = MR_CHANNEL_LAST >> 8;
+        }
+        scan[0x20] = F_LOCK_STORED_STOCK;     // 0xA150
+        PY25Q16_WriteBuffer(0x00A130, scan, sizeof(scan), false);
+    }
 
-            configByte[4] &= (uint8_t)~0x01;  // KEY_LOCK = 0
-            configByte[4] &= (uint8_t)~0x02;  // MENU_LOCK = 0
-            configByte[4] &= (uint8_t)~0x3C;  // SET_KEY = 0
-            //configByte[4] &= (uint8_t)~0x40;  // SET_NAV = 0
+#ifdef ENABLE_FEAT_F4HWN
+    // Version is a zero-padded char[16] (version.c)
+    PY25Q16_WriteBuffer(0x00A160, Version, 16, false);
+#else
+    char newVersion[16] = {0};
+    strncpy(newVersion, Version, sizeof(newVersion));
+    PY25Q16_WriteBuffer(0x00A160, newVersion, sizeof(newVersion), false);
+#endif
 
-            PY25Q16_WriteBuffer(0x00A000, configByte, sizeof(configByte), false);
+    config[4] &= 0xC0;  // Clear KEY_LOCK, MENU_LOCK and SET_KEY, keep SET_NAV.
+    PY25Q16_WriteBuffer(0x00A000, config, 16, false);
 
-            // 3. Reset display inversion (SET_INV = 0)
-            uint8_t displayByte[8] = {0};
-            PY25Q16_ReadBuffer(0x00A158, displayByte, sizeof(displayByte));
+    {
+        uint8_t displayByte[8];
+        PY25Q16_ReadBuffer(0x00A158, displayByte, sizeof(displayByte));
+        displayByte[5] &= (uint8_t)~0x10;  // Reset SET_INV
+        PY25Q16_WriteBuffer(0x00A158, displayByte, sizeof(displayByte), false);
+    }
 
-            displayByte[5] &= (uint8_t)~0x10;  // Clear bit 4 (SET_INV)
-
-            PY25Q16_WriteBuffer(0x00A158, displayByte, sizeof(displayByte), false);
-
-            // 4. Reset logo lines (clear to null for strlen() == 0)
-
-            char logoLines[32];
-            PY25Q16_ReadBuffer(0x00A0C8, logoLines, sizeof(logoLines));
-
-            bool needsWrite = false;
-
-            for (int line = 0; line < 2; line++) {
-                int offset = line * 16;
-                
-                for (int i = 0; i < 16; i++) {
-                    char c = logoLines[offset + i];
-                    if (c == 0) {
-                        break;
-                    }
-                    if (c < 0x20 || c > 0x7E) {
-                        memset(logoLines + offset, 0, 16);
-                        needsWrite = true;
-                        break;
-                    }
-                }
-            }
-
-            if (needsWrite) {
-                PY25Q16_WriteBuffer(0x00A0C8, logoLines, sizeof(logoLines), false);
-            }
-
-            // 5. Reset dBmCorrTable
-            int8_t buf[7];
-            PY25Q16_ReadBuffer(0x00A0B9, (uint8_t *)buf, 7);
-
-            needsWrite = true;
-            for (uint8_t i = 0; i < 7; i++) {
-                if ((uint8_t)buf[i] != 0xFF) {
-                    needsWrite = false;
+    {
+        // Only clear the lines containing invalid characters before the NUL.
+        char lines[2][16];
+        PY25Q16_ReadBuffer(SETTINGS_BOOT_MESSAGE_LINE1_ADDR, lines, sizeof(lines));
+        for (unsigned line = 0; line < ARRAY_SIZE(lines); ++line) {
+            for (unsigned i = 0; i < sizeof(lines[line]); ++i) {
+                char c = lines[line][i];
+                if (!c)
+                    break;
+                if (c < 0x20 || c > 0x7E) {
+                    memset(lines[line], 0, sizeof(lines[line]));
                     break;
                 }
             }
-
-            // Older settings saves overwrote the first two band corrections
-            // with zero. Repair those entries without disturbing custom values
-            // for the remaining bands.
-            if (needsWrite || (buf[0] == 0 && buf[1] == 0)) {
-                for (uint8_t i = 0; i < (needsWrite ? 7 : 2); i++)
-                    buf[i] = dBmCorrTable[i];
-                PY25Q16_WriteBuffer(0x00A0B9, buf, 7, false);
-            }
-
-            /* 0x00A0C0 was unused in the Fusion build. Preserve the previous
-             * receive behaviour on upgrade by enabling the new BK4829 AF
-             * noise gate once; subsequent saves keep the user's SetRxG value. */
-            uint8_t rxg = 1u;
-            PY25Q16_WriteBuffer(0x00A0C0, &rxg, 1u, false);
         }
+        // WriteBuffer skips unchanged data.
+        PY25Q16_WriteBuffer(SETTINGS_BOOT_MESSAGE_LINE1_ADDR, lines, sizeof(lines), false);
     }
 
-    // 0E70..0E77
-    PY25Q16_ReadBuffer(0x00A000, Data, 8);
+    {
+        // Erased corrections need all seven defaults. Older settings saves
+        // zeroed just the first two, so leave any other custom values alone.
+        uint8_t corr[sizeof(dBmCorrTable)];
+        PY25Q16_ReadBuffer(0x00A0B9, corr, sizeof(corr));
+        unsigned i = 0;
+        while (i < sizeof(corr) && corr[i] == 0xFF)
+            ++i;
+        const bool erased = i == sizeof(corr);
+        if (erased || (corr[0] == 0 && corr[1] == 0))
+            PY25Q16_WriteBuffer(0x00A0B9, dBmCorrTable, erased ? sizeof(corr) : 2, false);
+    }
+
+    /* 0x00A0C0 was unused in the Fusion build. Preserve the previous
+     * receive behaviour on upgrade by enabling the new BK4829 AF
+     * noise gate once; subsequent saves keep the user's SetRxG value. */
+    uint8_t rxg = 1u;
+    PY25Q16_WriteBuffer(0x00A0C0, &rxg, 1u, false);
+}
+
+#ifdef ENABLE_FEAT_F4HWN
+static void SETTINGS_LoadF4HWNOptions(const uint8_t *display)
+{
+    const uint8_t set_ptt_scn_sav = display[7] & 0x0F;
+    const bool set_ptt_scn_sav_erased = display[7] == 0xFF;
+#ifdef ENABLE_FEAT_F4HWN_LOGO_SAV
+    const bool set_ptt_scn_sav_valid = !set_ptt_scn_sav_erased && set_ptt_scn_sav < (SET_SAV_LEN << 2);
+#else
+    const bool set_ptt_scn_sav_valid = !set_ptt_scn_sav_erased && set_ptt_scn_sav < 4;
+#endif
+    const uint8_t power = display[7] >> 4;
+    gSetting_set_pwr = power < 7 ? power : 0;
+    gSetting_set_ptt = set_ptt_scn_sav_valid ? (set_ptt_scn_sav & 0x01) : 0;
+#ifdef ENABLE_FEAT_F4HWN_SCAN_FASTER
+    gSetting_set_scn = set_ptt_scn_sav_valid ? ((set_ptt_scn_sav & 0x02) == 0) : 1;  // erased: FAST
+#endif
+#ifdef ENABLE_FEAT_F4HWN_LOGO_SAV
+    gSetting_set_sav = set_ptt_scn_sav_valid ? ((set_ptt_scn_sav >> 2) & 0x03) : SET_SAV_OFF;
+#endif
+
+    const uint8_t tot = display[6] >> 4;
+    const uint8_t eot = display[6] & 0x0F;
+    gSetting_set_tot = tot < 4 ? tot : 0;
+    gSetting_set_eot = eot < 4 ? eot : 0;
+
+    const uint8_t flags = display[5] >> 4;
+
+#ifdef ENABLE_FEAT_F4HWN_INV
+    gSetting_set_inv = flags & 0x01;
+#else
+    gSetting_set_inv = 0;
+#endif
+    gSetting_set_lck = (flags >> 1) & 0x01;
+    /* Erased record (display[7] is never 0xFF once saved: set_pwr < 7): TINY.
+     * display[5] can't tell, 0xFF is valid there and the version hook clears
+     * its bit 4 on the first boot. */
+    gSetting_set_met = set_ptt_scn_sav_erased ? 0 : (flags >> 2) & 0x01;
+    gSetting_set_gui = (flags >> 3) & 0x01;
+
+#ifdef ENABLE_FEAT_F4HWN_CTR
+    const uint8_t contrast = display[5] & 0x0F;
+    gSetting_set_ctr = contrast ? contrast : 10;
+#else
+    gSetting_set_ctr = 10;
+#endif
+
+    gSetting_set_tmr = display[4] & 0x01;
+#ifdef ENABLE_FEAT_F4HWN_SLEEP
+    gSetting_set_off = (display[4] >> 1) > 120 ? 60 : (display[4] >> 1);
+#endif
+
+    // And set special session settings for actions
+    gSetting_set_ptt_session = gSetting_set_ptt;
+    gEeprom.KEY_LOCK_PTT = gSetting_set_lck;
+}
+#endif
+
+void SETTINGS_InitEEPROM(void)
+{
+    uint8_t Data[16];
+
+    // Apply any version changes to the same block we decode below.
+    PY25Q16_ReadBuffer(0x00A000, Data, sizeof(Data));
+    SETTINGS_ApplyVersionChanges(Data);
+
+    // 0xA000..0xA007
     #ifdef ENABLE_FEAT_F4HWN_AUDIO
         gSetting_set_audio_fm = ((Data[0] & 0x0F) < 5) ? (Data[0] & 0x0F) : 0;
         gSetting_set_audio_am = (((Data[0] >> 4) & 0x0F) < 3) ? ((Data[0] >> 4) & 0x0F) : 0;
@@ -185,84 +246,67 @@ void SETTINGS_InitEEPROM(void)
     #endif
     gEeprom.MIC_SENSITIVITY      = (Data[7] <  9) ? Data[7] : 4;
 
-    // 0E78..0E7F
-    PY25Q16_ReadBuffer(0x00A008, Data, 8);
+    // 0xA008..0xA00F
     /* Zero is not a usable maximum brightness.  Besides rejecting erased or
      * corrupt settings, this repairs units affected by the former overlay-app
      * stack collision that could persist BLMax=0 to EEPROM. */
-    gEeprom.BACKLIGHT_MAX         = (Data[0] & 0xF) >= 1 && (Data[0] & 0xF) <= 10
-                                  ? (Data[0] & 0xF) : 10;
-    gEeprom.BACKLIGHT_MIN         = (Data[0] >> 4) < gEeprom.BACKLIGHT_MAX ? (Data[0] >> 4) : 0;
+    gEeprom.BACKLIGHT_MAX         = (Data[8] & 0xF) >= 1 && (Data[8] & 0xF) <= 10
+                                  ? (Data[8] & 0xF) : 10;
+    gEeprom.BACKLIGHT_MIN         = (Data[8] >> 4) < gEeprom.BACKLIGHT_MAX ? (Data[8] >> 4) : 0;
 #ifdef ENABLE_BLMIN_TMP_OFF
     gEeprom.BACKLIGHT_MIN_STAT    = BLMIN_STAT_ON;
 #endif
     // Erased: NAME + FREQ (4 instead of 3 - extra display mode)
-    gEeprom.CHANNEL_DISPLAY_MODE  = (Data[1] < 4) ? Data[1] : MDF_NAME_FREQ;
-    gEeprom.CROSS_BAND_RX_TX      = (Data[2] < 3) ? Data[2] : CROSS_BAND_OFF;
-    gEeprom.BATTERY_SAVE          = (Data[3] < 6) ? Data[3] : 4;
+    gEeprom.CHANNEL_DISPLAY_MODE  = (Data[9] < 4) ? Data[9] : MDF_NAME_FREQ;
+    gEeprom.CROSS_BAND_RX_TX      = (Data[10] < 3) ? Data[10] : CROSS_BAND_CHAN_A;
+    gEeprom.BATTERY_SAVE          = (Data[11] < 6) ? Data[11] : 4;
     #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-        gEeprom.DUAL_WATCH        = (Data[4] <= DUAL_WATCH_FULL) ? Data[4] : DUAL_WATCH_CHAN_A;
+        gEeprom.DUAL_WATCH        = (Data[12] <= DUAL_WATCH_FULL) ? Data[12] : DUAL_WATCH_FULL;
     #else
-        gEeprom.DUAL_WATCH        = (Data[4] < 3) ? Data[4] : DUAL_WATCH_CHAN_A;
+        gEeprom.DUAL_WATCH        = (Data[12] < 3) ? Data[12] : DUAL_WATCH_CHAN_A;
     #endif
-    gEeprom.BACKLIGHT_TIME        = (Data[5] < 62) ? Data[5] : 12;
+    gEeprom.BACKLIGHT_TIME        = (Data[13] < 62) ? Data[13] : 12;
     #ifdef ENABLE_FEAT_F4HWN_NARROWER
-        gEeprom.TAIL_TONE_ELIMINATION = Data[6] & 0x01;
+        gEeprom.TAIL_TONE_ELIMINATION = Data[14] & 0x01;
         /* Saved values only use bits 0..2, so 0xFF is erased flash:
          * default to plain Narrow (12.5 kHz), not N+. */
-        gSetting_set_nfm = (Data[6] != 0xFF) && ((Data[6] >> 1) & 0x01);
+        gSetting_set_nfm = (Data[14] != 0xFF) && ((Data[14] >> 1) & 0x01);
         #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
-            gEeprom.VFO_OPEN = ((Data[6] >> 2) & 0x01) != 0 ? true : true;
+            gEeprom.VFO_OPEN = true;
         #endif
     #else
-        gEeprom.TAIL_TONE_ELIMINATION = (Data[6] < 2) ? Data[6] : false;
+        gEeprom.TAIL_TONE_ELIMINATION = (Data[14] < 2) ? Data[14] : false;
     #endif
 
     #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
-        gEeprom.CURRENT_STATE =  Data[7]        & 0x07;   // bits 0..2
-        gEeprom.CURRENT_LIST  = (Data[7] >> 3)  & 0x1F;   // bits 3..7
+        gEeprom.CURRENT_STATE =  Data[15]        & 0x07;   // bits 0..2
+        gEeprom.CURRENT_LIST  = (Data[15] >> 3)  & 0x1F;   // bits 3..7
     #else
-        gEeprom.VFO_OPEN              = (Data[7] < 2) ? Data[7] : true;
+        gEeprom.VFO_OPEN              = (Data[15] < 2) ? Data[15] : true;
     #endif
 
-    // 0E80..0E87
-    /*    
-    PY25Q16_ReadBuffer(0x00A010, Data, 8);
-    gEeprom.ScreenChannel[0]   = IS_VALID_CHANNEL(Data[0]) ? Data[0] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
-    gEeprom.ScreenChannel[1]   = IS_VALID_CHANNEL(Data[3]) ? Data[3] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
-    gEeprom.MrChannel[0]       = IS_MR_CHANNEL(Data[1])    ? Data[1] : MR_CHANNEL_FIRST;
-    gEeprom.MrChannel[1]       = IS_MR_CHANNEL(Data[4])    ? Data[4] : MR_CHANNEL_FIRST;
-    gEeprom.FreqChannel[0]     = IS_FREQ_CHANNEL(Data[2])  ? Data[2] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
-    gEeprom.FreqChannel[1]     = IS_FREQ_CHANNEL(Data[5])  ? Data[5] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
+    // Two screen/MR/band triples followed by the two NOAA indices.
+    {
+        uint16_t channels[8];
+        PY25Q16_ReadBuffer(0x00A010, channels, sizeof(channels));
+        for (unsigned vfo = 0; vfo < 2; ++vfo) {
+            const uint16_t screen = channels[3 * vfo];
+            const uint16_t mr = channels[3 * vfo + 1];
+            const uint16_t freq = channels[3 * vfo + 2];
+            const uint16_t fallback = FREQ_CHANNEL_FIRST + BAND6_400MHz;
 #ifdef ENABLE_NOAA
-    gEeprom.NoaaChannel[0] = IS_NOAA_CHANNEL(Data[6])  ? Data[6] : NOAA_CHANNEL_FIRST;
-    gEeprom.NoaaChannel[1] = IS_NOAA_CHANNEL(Data[7])  ? Data[7] : NOAA_CHANNEL_FIRST;
-#endif
-    */
-
-// 0x00A010 .. 0x00A01F
-uint16_t Data16[8];
-
-PY25Q16_ReadBuffer(0x00A010, Data16, sizeof(Data16));
-
-/* Without NOAA, channels 1031..1040 have no attributes (NULL) and no band:
- * accept only memory and VFO channels. */
-#ifdef ENABLE_NOAA
-    #define IS_SCREEN_CHANNEL(x) IS_VALID_CHANNEL(x)
+            const bool valid = IS_VALID_CHANNEL(screen);
+            const uint16_t noaa = channels[6 + vfo];
+            gEeprom.NoaaChannel[vfo] = IS_NOAA_CHANNEL(noaa) ? noaa : NOAA_CHANNEL_FIRST;
 #else
-    #define IS_SCREEN_CHANNEL(x) (IS_MR_CHANNEL(x) || IS_FREQ_CHANNEL(x))
+            // NOAA has no attributes or band in this build.
+            const bool valid = IS_MR_CHANNEL(screen) || IS_FREQ_CHANNEL(screen);
 #endif
-gEeprom.ScreenChannel[0] = IS_SCREEN_CHANNEL(Data16[0]) ? Data16[0] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
-gEeprom.MrChannel[0]     = IS_MR_CHANNEL(Data16[1]) ? Data16[1] : MR_CHANNEL_FIRST;
-gEeprom.FreqChannel[0]   = IS_FREQ_CHANNEL(Data16[2]) ? Data16[2] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
-gEeprom.ScreenChannel[1] = IS_SCREEN_CHANNEL(Data16[3]) ? Data16[3] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
-gEeprom.MrChannel[1]     = IS_MR_CHANNEL(Data16[4]) ? Data16[4] : MR_CHANNEL_FIRST;
-gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
-
-#ifdef ENABLE_NOAA
-    gEeprom.NoaaChannel[0]   = IS_NOAA_CHANNEL(Data16[6]) ? Data16[6] : NOAA_CHANNEL_FIRST;
-    gEeprom.NoaaChannel[1]   = IS_NOAA_CHANNEL(Data16[7]) ? Data16[7] : NOAA_CHANNEL_FIRST;
-#endif
+            gEeprom.ScreenChannel[vfo] = valid ? screen : fallback;
+            gEeprom.MrChannel[vfo] = IS_MR_CHANNEL(mr) ? mr : MR_CHANNEL_FIRST;
+            gEeprom.FreqChannel[vfo] = IS_FREQ_CHANNEL(freq) ? freq : fallback;
+        }
+    }
 
 #ifdef ENABLE_FMRADIO
     {   // 0E88..0E8F
@@ -316,8 +360,8 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
         memcpy(&gEeprom.POWER_ON_PASSWORD, Data, 4);
     #endif
 
-    // 0EA0..0EA7
-    PY25Q16_ReadBuffer(0x00A0A8 + 0x10, Data, 8);
+    // 0xA0B8..0xA0BF
+    PY25Q16_ReadBuffer(0x00A0B8, Data, sizeof(Data));
     #ifdef ENABLE_VOICE
     gEeprom.VOICE_PROMPT = (Data[0] < 3) ? Data[0] : VOICE_PROMPT_ENGLISH;
     #endif
@@ -329,21 +373,20 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
         }
     #endif
 
-    // 0EA8..0EAF
-    PY25Q16_ReadBuffer(0x00A0A8 + 0x18, Data, 8);
+    // 0xA0C0..0xA0C7
     #ifdef ENABLE_FEAT_F4HWN_AUDIO
-        gSetting_set_rxg = (Data[0] < 2u) ? Data[0] : true;
+        gSetting_set_rxg = (Data[8] < 2u) ? Data[8] : true;
     #endif
     #ifdef ENABLE_ALARM
-        gEeprom.ALARM_MODE                 = (Data[0] <  2) ? Data[0] : true;
+        gEeprom.ALARM_MODE                 = (Data[8] <  2) ? Data[8] : true;
     #endif
-    gEeprom.ROGER                          = (Data[1] <  3) ? Data[1] : ROGER_MODE_OFF;
-    gEeprom.REPEATER_TAIL_TONE_ELIMINATION = (Data[2] < 11) ? Data[2] : 0;
-    gEeprom.TX_VFO                         = (Data[3] <  2) ? Data[3] : 0;
-    gEeprom.BATTERY_TYPE                   = (Data[4] < BATTERY_TYPE_UNKNOWN) ? Data[4] : BATTERY_TYPE_1600_MAH;
+    gEeprom.ROGER                          = (Data[9] <  3) ? Data[9] : ROGER_MODE_OFF;
+    gEeprom.REPEATER_TAIL_TONE_ELIMINATION = (Data[10] < 11) ? Data[10] : 0;
+    gEeprom.TX_VFO                         = (Data[11] <  2) ? Data[11] : 0;
+    gEeprom.BATTERY_TYPE                   = (Data[12] < BATTERY_TYPE_UNKNOWN) ? Data[12] : BATTERY_TYPE_1600_MAH;
 
-    // 0ED0..0ED7
-    PY25Q16_ReadBuffer(0x00A0A8 + 0x40, Data, 8);
+    // 0xA0E8..0xA0EF
+    PY25Q16_ReadBuffer(0x00A0E8, Data, sizeof(Data));
     gEeprom.DTMF_SIDE_TONE               = (Data[0] <   2) ? Data[0] : true;
 
 #ifdef ENABLE_DTMF_CALLING
@@ -356,13 +399,12 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
     gEeprom.DTMF_FIRST_CODE_PERSIST_TIME = (Data[6] < 101) ? Data[6] * 10 : 100;
     gEeprom.DTMF_HASH_CODE_PERSIST_TIME  = (Data[7] < 101) ? Data[7] * 10 : 100;
 
-    // 0ED8..0EDF
-    PY25Q16_ReadBuffer(0x00A0A8 + 0x48, Data, 8);
-    gEeprom.DTMF_CODE_PERSIST_TIME  = (Data[0] < 101) ? Data[0] * 10 : 100;
-    gEeprom.DTMF_CODE_INTERVAL_TIME = (Data[1] < 101) ? Data[1] * 10 : 100;
+    // 0xA0F0..0xA0F7
+    gEeprom.DTMF_CODE_PERSIST_TIME  = (Data[8] < 101) ? Data[8] * 10 : 100;
+    gEeprom.DTMF_CODE_INTERVAL_TIME = (Data[9] < 101) ? Data[9] * 10 : 100;
 
 #ifdef ENABLE_DTMF_CALLING
-    gEeprom.PERMIT_REMOTE_KILL      = (Data[2] <   2) ? Data[2] : true;
+    gEeprom.PERMIT_REMOTE_KILL      = (Data[10] <   2) ? Data[10] : true;
 
     // 0EE0..0EE7
     SETTINGS_LoadEepromDtmf(0x00A0F8, gEeprom.ANI_DTMF_ID, sizeof(gEeprom.ANI_DTMF_ID), "123");
@@ -401,8 +443,8 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
             (uint16_t)Data[5] |
             ((uint16_t)Data[6] << 8);
 
-    // 0F40..0F47
-    PY25Q16_ReadBuffer(0x00A150, Data, 8);
+    // 0xA150..0xA15F (F Lock and display options)
+    PY25Q16_ReadBuffer(0x00A150, Data, sizeof(Data));
     gSetting_F_LOCK            = (Data[0] == F_LOCK_STORED_NONE) ? F_LOCK_NONE
                                : (Data[0] == F_LOCK_STORED_ALL)  ? F_LOCK_ALL
                                : (Data[0] == F_LOCK_STORED_FRS)  ? F_LOCK_FRS
@@ -440,6 +482,10 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
         #endif
     #endif
     gSetting_backlight_on_tx_rx = (Data[7] >> 6) & 3u;
+
+#ifdef ENABLE_FEAT_F4HWN
+    SETTINGS_LoadF4HWNOptions(Data + 8);
+#endif
 
     if (!gEeprom.VFO_OPEN)
     {
@@ -501,72 +547,6 @@ gEeprom.FreqChannel[1]   = IS_FREQ_CHANNEL(Data16[5]) ? Data16[5] : (FREQ_CHANNE
                 return;
             }
         }
-    #endif
-
-    #ifdef ENABLE_FEAT_F4HWN
-        // 1FF0..0x1FF7
-        // TODO: address TBD
-        PY25Q16_ReadBuffer(0x00A158, Data, 8);
-        const uint8_t set_ptt_scn_sav = Data[7] & 0x0F;
-        const bool set_ptt_scn_sav_erased = Data[7] == 0xFF;
-#ifdef ENABLE_FEAT_F4HWN_LOGO_SAV
-        const bool set_ptt_scn_sav_valid = !set_ptt_scn_sav_erased && set_ptt_scn_sav < (SET_SAV_LEN << 2);
-#else
-        const bool set_ptt_scn_sav_valid = !set_ptt_scn_sav_erased && set_ptt_scn_sav < 4;
-#endif
-        gSetting_set_pwr = (((Data[7] & 0xF0) >> 4) < 7) ? ((Data[7] & 0xF0) >> 4) : 0;
-        gSetting_set_ptt = set_ptt_scn_sav_valid ? (set_ptt_scn_sav & 0x01) : 0;
-#ifdef ENABLE_FEAT_F4HWN_SCAN_FASTER
-        gSetting_set_scn = set_ptt_scn_sav_valid ? ((set_ptt_scn_sav & 0x02) == 0) : 1;  // erased: FAST
-#endif
-#ifdef ENABLE_FEAT_F4HWN_LOGO_SAV
-        gSetting_set_sav = set_ptt_scn_sav_valid ? ((set_ptt_scn_sav >> 2) & 0x03) : SET_SAV_OFF;
-#endif
-
-        gSetting_set_tot = (((Data[6] & 0xF0) >> 4) < 4) ? ((Data[6] & 0xF0) >> 4) : 0;
-        gSetting_set_eot = (((Data[6] & 0x0F)) < 4) ? ((Data[6] & 0x0F)) : 0;
-
-        /*
-        int tmp = ((Data[5] & 0xF0) >> 4);
-
-        gSetting_set_inv = (((tmp >> 0) & 0x01) < 2) ? ((tmp >> 0) & 0x01): 0;
-        gSetting_set_lck = (((tmp >> 1) & 0x01) < 2) ? ((tmp >> 1) & 0x01): 0;
-        gSetting_set_met = (((tmp >> 2) & 0x01) < 2) ? ((tmp >> 2) & 0x01): 0;
-        gSetting_set_gui = (((tmp >> 3) & 0x01) < 2) ? ((tmp >> 3) & 0x01): 0;
-        gSetting_set_ctr = (((Data[5] & 0x0F)) > 00 && ((Data[5] & 0x0F)) < 16) ? ((Data[5] & 0x0F)) : 10;
-
-        gSetting_set_tmr = ((Data[4] & 1) < 2) ? (Data[4] & 1): 0;
-        */
-
-        int tmp = (Data[5] & 0xF0) >> 4;
-
-#ifdef ENABLE_FEAT_F4HWN_INV
-        gSetting_set_inv = (tmp >> 0) & 0x01;
-#else
-        gSetting_set_inv = 0;
-#endif
-        gSetting_set_lck = (tmp >> 1) & 0x01;
-        /* Erased record (Data[7] is never 0xFF once saved: set_pwr < 7): TINY.
-         * Data[5] can't tell, 0xFF is valid there and the version hook clears
-         * its bit 4 on the first boot. */
-        gSetting_set_met = set_ptt_scn_sav_erased ? 0 : (tmp >> 2) & 0x01;
-        gSetting_set_gui = (tmp >> 3) & 0x01;
-
-#ifdef ENABLE_FEAT_F4HWN_CTR
-        int ctr_value = Data[5] & 0x0F;
-        gSetting_set_ctr = (ctr_value > 0 && ctr_value < 16) ? ctr_value : 10;
-#else
-        gSetting_set_ctr = 10;
-#endif
-
-        gSetting_set_tmr = Data[4] & 0x01;
-#ifdef ENABLE_FEAT_F4HWN_SLEEP
-        gSetting_set_off = (Data[4] >> 1) > 120 ? 60 : (Data[4] >> 1); 
-#endif
-
-        // And set special session settings for actions
-        gSetting_set_ptt_session = gSetting_set_ptt;
-        gEeprom.KEY_LOCK_PTT = gSetting_set_lck;
     #endif
 }
 

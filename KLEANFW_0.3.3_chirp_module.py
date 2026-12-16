@@ -584,7 +584,8 @@ UVK5_POWER_LEVELS = [chirp_common.PowerLevel("USER = < 20mW to 5W", watts=0.000)
 COMPANDER_LIST = ["OFF", "TX", "RX", "TX/RX"]
 
 # rx mode
-RXMODE_LIST = ["MAIN ONLY", "DUAL RX RESPOND", "CROSS BAND", "MAIN TX DUAL RX"]
+RXMODE_LIST = ["MAIN ONLY", "DUAL RX RESPOND", "CROSS BAND", "MAIN TX DUAL RX",
+               "FULL RX RESPOND", "MAIN TX FULL RX"]
 
 # channel display mode
 CHANNELDISP_LIST = ["Frequency (FREQ)", "CHANNEL NUMBER", "NAME", "Name + Frequency (NAME + FREQ)"]
@@ -1922,8 +1923,14 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
             elif elname == "rx_mode":
                 tmptxmode = int(element.value)
                 tmpmainvfo = _mem.TX_VFO + 1
-                _mem.crossband = tmpmainvfo * bool(tmptxmode & 0b10)
-                _mem.dual_watch = tmpmainvfo * bool(tmptxmode & 0b01)
+                if tmptxmode >= 4:
+                    # FULL RX modes: dual_watch 3 (Full Watch), cross band
+                    # on for MAIN TX FULL RX
+                    _mem.crossband = tmpmainvfo * (tmptxmode == 5)
+                    _mem.dual_watch = 3
+                else:
+                    _mem.crossband = tmpmainvfo * bool(tmptxmode & 0b10)
+                    _mem.dual_watch = tmpmainvfo * bool(tmptxmode & 0b01)
 
             # Battery Save
             elif elname == "battery_save":
@@ -3001,9 +3008,12 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
         vox_setting = RadioSetting("vox", "Voice-Operated Switch (VOX)", val)
         vox_setting.set_doc('VOX: Voice TX activation sensitivity level')
 
-        tmprxmode = list_def((bool(_mem.crossband) << 1)
-                             + bool(_mem.dual_watch),
-                             RXMODE_LIST, 0)
+        if _mem.dual_watch == 3:
+            tmprxmode = 4 + bool(_mem.crossband)
+        else:
+            tmprxmode = list_def((bool(_mem.crossband) << 1)
+                                 + bool(_mem.dual_watch),
+                                 RXMODE_LIST, 0)
         val = RadioSettingValueList(RXMODE_LIST, None, tmprxmode)
         rx_mode_setting = RadioSetting("rx_mode", "RX Mode (RX MODE)", val)
         rx_mode_setting.set_doc('RX MODE:\n' + \
@@ -3011,7 +3021,9 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
                                 '* DUAL RX RESPOND : Listens both frequencies, if signal received on the secondary frequency, it locks to \n' + \
                                 'it for a couple of seconds so you can respond to the call (DWR)\n' + \
                                 '* CROSS BAND : Always transmits on the primary and listens on the secondary frequency (XB)\n' + \
-                                '* MAIN TX DUAL RX : Always transmits on the primary, listens to both (DW)')
+                                '* MAIN TX DUAL RX : Always transmits on the primary, listens to both (DW)\n' + \
+                                '* FULL RX RESPOND : Listens to A, B, PriCh1 and PriCh2, responds on the one received\n' + \
+                                '* MAIN TX FULL RX : Always transmits on the primary, listens to A, B, PriCh1 and PriCh2 (default)')
 
         #val = RadioSettingValueBoolean(_mem.freq_mode_allowed)
         #freq_mode_allowed_setting = RadioSetting("freq_mode_allowed", "Frequency Mode Allowed", val)

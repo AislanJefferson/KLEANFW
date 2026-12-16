@@ -18,6 +18,16 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Changed
 
+- New defaults on a first install (coming from the stock or any other
+  firmware) and after Reset ALL: RxMode **MAIN TX FULL RX**, ScPri **ON**,
+  and PriCh1 on **CH-1024**, created with 146.520 MHz (FM, Wide, power HIGH,
+  step 5 kHz, no name). If CH-1024 is already in use it is kept and PriCh1
+  is left as it was. Radios updated from KLEANFW keep their settings. No
+  flash erase on Reset ALL; at most one, once, on a first install over a
+  deleted CH-1024.
+- CHIRP module: RX Mode lists the six modes, including FULL RX RESPOND and
+  MAIN TX FULL RX. Before, a settings upload turned a Full Watch mode into
+  MAIN TX DUAL RX.
 - F Lock **BRASIL** is now named **GMRS/FRS**. The allowed frequencies are
   unchanged: Anatel's general-use channels, 462.5625–462.7125 and
   467.5625–467.7125 MHz. Radios updated from KLEANFW keep their plan: BRASIL (stored code 0) loads as GMRS/FRS, and DISABLE ALL
@@ -27,8 +37,13 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   first boot of this version still recognises the `v0.x` stamp of older
   KLEANFW releases.
 - CHIRP module: F Lock lists the four plans.
+- Simplified EEPROM loading, F Lock checks, COMPAND RX and Spectrum startup.
+  The Fusion image shrank by 212 bytes to 120,600 bytes, leaving 232 bytes
+  free. The EEPROM layout and static RAM usage are unchanged. Radio-tested.
 
 ### Fixed
+
+- COMPAND RX now toggles temporary RX expansion on FM priority channels C/D selected with F+2 in Full Watch.
 
 - `tools/stockpatch`: the stock in a slot refused TX with `VOL HIGH` on a
   charged battery after BatCal was corrected in KLEANFW (reported with BatCal
