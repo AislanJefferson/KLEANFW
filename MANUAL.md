@@ -328,7 +328,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | **BusyCL** | OFF, ON | OFF | Impede TX com o canal ocupado *(canal)* |
 | **Compnd** | OFF, TX, RX, TX/RX | OFF | Compressor/expansor de áudio *(canal)* |
 | **Mode** | FM, AM, USB | FM | Modulação *(canal)* |
-| **TXLock** | OFF, ON | ON | Respeitar ou não o F Lock *(canal)* |
+| **TXLock** | OFF, ON | OFF | Bloquear o TX neste canal *(canal)* |
 | **PTT ID** | OFF, UP CODE, DOWN CODE, UP+DOWN CODE, APOLLO QUINDAR | OFF | Sinal DTMF ao apertar/soltar o PTT *(canal)* |
 | **ChList** | OFF, 01–24, ALL | — | Lista de scan do canal *(canal)* |
 | **ChSave** | Canal 1–1024 | — | Grava o VFO num canal |
@@ -469,15 +469,15 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Quando mudar**: para ouvir aviação (AM, 118–137 MHz) ou sinais em SSB.
 - **Atenção**: só há TX em **FM**. Em AM/USB o PTT mostra `TX DISABLE`. Scrambler, Messenger, HOP e CTCSS/DCS também exigem FM: em AM/USB, onde a tela mostra o tom (`SetGUI` TINY, ou CLASSIC em MAIN ONLY), ela mostra o passo; o tom gravado volta a valer (e a aparecer) em FM. A ação lateral **MODE** alterna FM → AM → USB.
 
-#### `TXLock`: respeitar o F Lock *(canal)*
+#### `TXLock`: bloquear o TX *(canal)*
 
 - **O que faz**:
-  - `ON`: o canal só transmite se a frequência estiver dentro do plano `F Lock` (seção 21).
-  - `OFF`: libera o TX de **voz** neste canal mesmo fora do plano.
-- **Opções**: `OFF`, `ON`. Se a frequência de TX já está dentro do plano, o item mostra `Inside F Lock Plan`.
-- **Padrão**: ON.
-- **Quando mudar**: radioamadores licenciados podem liberar canais específicos sem usar `UNLOCK ALL`.
-- **Atenção**: o Messenger (FSK) continua obedecendo ao F Lock. Um cadeado na tela principal indica um canal com TX bloqueado. Você é responsável por respeitar as normas.
+  - `ON`: proíbe qualquer TX neste canal (voz, Messenger, Range Check e apps), mesmo dentro do plano `F Lock` (seção 21).
+  - `OFF`: o canal transmite se a frequência estiver dentro do plano `F Lock`.
+- **Opções**: `OFF`, `ON`. Se a frequência de TX está fora do plano, o item mostra `Outside F Lock Plan`: ali o TX fica bloqueado de qualquer jeito.
+- **Padrão**: OFF.
+- **Quando mudar**: para impedir TX acidental num canal só de escuta.
+- **Atenção**: o `F Lock` sempre vale; `TXLock` só pode bloquear mais, nunca liberar. Ao atualizar de KLEANFW 0.4.0 ou anterior (ou de outro firmware), o primeiro boot desliga o TXLock de todos os canais e VFOs, porque lá `ON` queria dizer "respeitar o F Lock". Um cadeado na tela principal indica um canal com TX bloqueado. Você é responsável por respeitar as normas.
 
 #### `PTT ID`: identificação DTMF *(canal)*
 
@@ -1163,7 +1163,7 @@ Antes de cada mensagem, retentativa, ACK, PING ou PONG, o rádio verifica as con
 | Motivo exibido | Causa | Como resolver |
 |---|---|---|
 | `NO FSK SELECTED` | O canal tem a política **No FSK TX** | Use outro canal ou mude a política no CHIRP |
-| `TX FREQ BLOCKED` | Frequência fora do F Lock ou da faixa de RX | Use uma frequência permitida (seção 21) |
+| `TX FREQ BLOCKED` | Frequência fora do F Lock ou da faixa de RX, ou canal com `TXLock = ON` | Use uma frequência permitida (seção 21) ou ponha `TXLock` em OFF |
 | `FM MODE REQUIRED` | Modulação AM ou USB | Mude `Mode` para FM |
 | `CONFIG IN PROGRESS` | O CHIRP está conectado/programando | Aguarde terminar |
 | `BATTERY BLOCK` | Bateria fraca (ou tensão excessiva) | Carregue a bateria |
@@ -1652,7 +1652,7 @@ O acesso dura até o próximo boot normal.
 - **O que faz**: define em quais frequências o rádio pode transmitir. Os planos estão explicados na seção 21.3.
 - **Opções**: `STOCK`, `GMRS/FRS`, `DISABLE ALL`, `UNLOCK ALL`. `UNLOCK ALL` pede três confirmações e mostra `READ MANUAL`.
 - **Padrão**: STOCK na primeira instalação (vindo do firmware original ou de outro firmware) e depois de `Reset ALL`. Ao atualizar um KLEANFW, o plano escolhido é mantido (o antigo BRASIL vira GMRS/FRS).
-- **Atenção**: canais com `TXLock = OFF` ignoram o plano para TX de voz.
+- **Atenção**: o plano vale para todos os canais e VFOs; `TXLock = ON` bloqueia um canal mesmo dentro do plano.
 
 #### `350 En`: recepção em 350–400 MHz
 
@@ -1699,7 +1699,7 @@ O acesso dura até o próximo boot normal.
 |---|---|
 | **STOCK** | Faixas de TX do UV-K5 original (FCC ID XBPUV-K5 na Lista de Rádios Importados da Anatel): **144–148 MHz**, **220–225 MHz** e **430–440 MHz** (limite superior excluído) |
 | **GMRS/FRS** | Só nos canais GMRS/FRS que são de uso geral na Anatel (Ato 14448, Tabela XII): **462,5625–462,7125 MHz** e **467,5625–467,7125 MHz** |
-| **DISABLE ALL** | Nenhum TX (também religa o TXLock de todos os canais) |
+| **DISABLE ALL** | Nenhum TX |
 | **UNLOCK ALL** | Todas as bandas suportadas. Exige **três confirmações** (aparece `READ MANUAL`) |
 
 - STOCK cobre 2 m, 1,25 m e 70 cm, faixas de radioamador: transmitir nelas exige licença (COER).
@@ -1731,7 +1731,7 @@ Estas políticas valem para **canais de memória** e são configuradas **só pel
 | Ondas de rádio | TX FSK (Messenger) permitido neste canal |
 | Nota musical | Roger/MDC global ativo e permitido neste canal |
 | Onda dupla | Scrambler ligado |
-| Cadeado (na borda esquerda da linha do VFO) | TX bloqueado nesta frequência pelo `F Lock` (canal com `TXLock = ON`). Não aparece durante a recepção nem no VFO que está transmitindo |
+| Cadeado (na borda esquerda da linha do VFO) | TX bloqueado: frequência fora do `F Lock` ou canal com `TXLock = ON`. Não aparece durante a recepção nem no VFO que está transmitindo |
 
 ---
 

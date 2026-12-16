@@ -189,6 +189,8 @@ void     RADIO_ToggleRxCompanderTemp(const VFO_Info_t *pVfo);
 void     RADIO_ClearRxCompanderTemp(void);
 void     RADIO_SetVfoState(VfoState_t State);
 void     RADIO_PrepareTX(void);
+// F Lock always applies; TXLock ON also blocks TX on an allowed frequency.
+bool     RADIO_IsTxBlocked(const VFO_Info_t *pVfo);
 void     RADIO_SendCssTail(void);
 void     RADIO_PrepareCssTX(void);
 void     RADIO_SendEndOfTransmission(void);

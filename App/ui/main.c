@@ -1833,7 +1833,7 @@ void UI_DisplayMain(void)
 #endif
         }
 
-        if((gScanStateDir == SCAN_OFF || vfo_num != gEeprom.RX_VFO) && TX_freq_check(displayVfo->pTX->Frequency) != 0 && displayVfo->TX_LOCK == true)
+        if((gScanStateDir == SCAN_OFF || vfo_num != gEeprom.RX_VFO) && RADIO_IsTxBlocked(displayVfo))
         {
             if (!FUNCTION_IsRx() || gEeprom.RX_VFO != vfo_num)
                 memcpy(p_line0 + 0, BITMAP_VFO_Lock, sizeof(BITMAP_VFO_Lock));

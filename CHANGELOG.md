@@ -3,6 +3,34 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Changed
+
+- **F Lock always applies, and TXLock ON blocks TX.** TX is refused when the
+  frequency is outside the F Lock plan **or** the channel has TXLock ON. This
+  covers voice PTT, Messenger, Range Check and app beacons. Before, TXLock ON
+  (the default) meant "follow F Lock" and TXLock OFF let voice TX bypass the
+  plan. TXLock now defaults to OFF. When the TX frequency is outside the plan,
+  the TXLock menu shows `Outside F Lock Plan` (before: `Inside F Lock Plan`
+  when it was inside).
+- On the first boot after updating from KLEANFW 0.4.0 or older, or from
+  another firmware, TXLock is turned OFF in every channel and VFO. Under the
+  old rule, ON was the default. Only bits are cleared, so no sector is
+  erased. Uploading a CHIRP image saved under 0.4.0 also restores the old
+  version stamp, and the next boot clears those bits again.
+- F Lock DISABLE ALL no longer rewrites every channel to TXLock ON. It already
+  blocks all TX, and under the new rule the rewrite would have blocked every
+  channel for good.
+- A channel received through Beam, or written by an app, from an older
+  firmware or app can still arrive with TXLock ON and be blocked; set it to
+  OFF in the menu.
+- CHIRP module: the TXLock help text describes the new rule. Same layout.
+- Downgrade: firmware 0.4.0 or older (and F4HWN) reads TXLock OFF as "voice
+  TX ignores F Lock". After the migration every channel is OFF, so flashing
+  0.4.0 back, uploading a new CHIRP image to an old firmware or Beaming a
+  channel to an old radio lets voice TX bypass the plan there.
+
 ## KLEANFW 0.4.0 — 2026-12-16
 
 New first-install defaults: the F Lock plan STOCK (TX only on the stock UV-K5

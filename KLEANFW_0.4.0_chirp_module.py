@@ -1781,7 +1781,7 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
         enc = list_def(_mem.txLock, SET_OFF_ON_LIST, 0)
         val = RadioSettingValueList(SET_OFF_ON_LIST, None, enc)
         rs = RadioSetting("txLock", "TX Lock  (TXLock)", val)
-        rs.set_doc('TXLock: If the TX is permit on this channel, allow TX')
+        rs.set_doc('TXLock: ON blocks TX on this channel. F Lock always applies')
         mem.extra.append(rs)
 
         # No FSK TX

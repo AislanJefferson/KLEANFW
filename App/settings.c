@@ -53,6 +53,24 @@ static void SETTINGS_LoadEepromDtmf(uint32_t addr, char *dest, size_t size, cons
     }
 }
 
+// Up to KLEANFW v0.4.0 (and in stock/F4HWN) TXLock ON meant "follow F Lock"
+// and was the default. Now ON blocks TX, so clear it once on upgrade. Only
+// 1 -> 0 bit changes: programmed in place, no sector erase. Erased records
+// (0xFF) keep their sentinel.
+static void __attribute__((noinline)) SETTINGS_ClearOldTxLock(void)
+{
+    for (uint32_t addr = 12; addr < 0x009000 + 14 * 16; addr += 16) {
+        if (addr == MR_CHANNELS_MAX * 16 + 12)
+            addr = 0x009000 + 12;  // skip to the VFO records
+        uint8_t d4;
+        PY25Q16_ReadBuffer(addr, &d4, 1);
+        if (d4 != 0xFF && (d4 & 0x40)) {
+            d4 &= (uint8_t)~0x40;
+            PY25Q16_WriteBuffer(addr, &d4, 1, false);
+        }
+    }
+}
+
 static void SETTINGS_ApplyVersionChanges(uint8_t config[16])
 {
     // Keep the stamp and migration buffers out of the temporary VFO's lifetime.
@@ -67,6 +85,15 @@ static void SETTINGS_ApplyVersionChanges(uint8_t config[16])
         // formats on upgrade. Stock, other firmware and Reset ALL start fresh.
         firstInstall = memcmp(storedVersion, Version, 7) != 0 &&
                        memcmp(storedVersion, "v0.", 3) != 0;
+
+        // Fixed threshold, never Version: TXLock ON set on purpose after the
+        // upgrade must survive later upgrades. "KLEANFW v0.4.0" or older
+        // (single-digit parts) still has the old TXLock meaning.
+        const char *v = storedVersion + 9;   // after "KLEANFW v"
+        if (memcmp(storedVersion, "KLEANFW v", 9) != 0 ||
+            (v[0] == '0' && v[1] == '.' && v[3] == '.' &&
+             (v[2] < '4' || (v[2] == '4' && v[4] == '0' && v[5] == '\0'))))
+            SETTINGS_ClearOldTxLock();
     }
 
     if (firstInstall) {
@@ -720,7 +747,7 @@ bool SETTINGS_FetchChannelScanDisplayInfo(const uint16_t channel, ChannelScanDis
         info->channelBandwidth = BANDWIDTH_WIDE;
         info->outputPower      = OUTPUT_POWER_LOW1;
         info->busyChannelLock  = false;
-        info->txLock           = true;
+        info->txLock           = false;
     }
     else
     {
@@ -1508,47 +1535,4 @@ State[1] = 0
         State[6] = gEeprom.VOLUME_GAIN_BACKUP;
         PY25Q16_WriteBuffer(0x010000 + 0x188, State, sizeof(State), false);
     }
-#endif
-
-#ifdef ENABLE_FEAT_F4HWN
-
-void SETTINGS_ResetTxLock(void)
-{
-    // This is an expensive operation: full scan of all MR channels
-
-    #define CHANNEL_SIZE               16
-    #define TXLOCK_BYTE_OFFSET         12
-    #define TXLOCK_BIT                 6
-    #define SETTINGS_ResetTxLock_BATCH 32
-
-    const uint32_t TotalBytes  = MR_CHANNELS_MAX * CHANNEL_SIZE;   // 1024 * 16 = 16 384
-    const uint32_t BatchSize   = TotalBytes / SETTINGS_ResetTxLock_BATCH; // 16 384 / 32 = 512
-    const uint32_t BatchChCnt  = BatchSize / CHANNEL_SIZE;         // 32 channels per batch
-
-    uint8_t Buf[BatchSize];
-
-    for (uint32_t batch = 0; batch < SETTINGS_ResetTxLock_BATCH; batch++)
-    {
-        uint32_t Offset = batch * BatchSize;
-
-        PY25Q16_ReadBuffer(Offset, Buf, BatchSize);
-
-        for (uint32_t ch = 0; ch < BatchChCnt; ch++)
-        {
-            uint32_t off = ch * CHANNEL_SIZE;
-            Buf[off + TXLOCK_BYTE_OFFSET] |= (1 << TXLOCK_BIT);
-        }
-
-        PY25Q16_WriteBuffer(Offset, Buf, BatchSize, false);
-    }
-
-    RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);
-    RADIO_ConfigureChannel(1, VFO_CONFIGURE_RELOAD);
-
-    #undef SETTINGS_ResetTxLock_BATCH
-    #undef CHANNEL_SIZE
-    #undef TXLOCK_BYTE_OFFSET
-    #undef TXLOCK_BIT
-}
-
 #endif
