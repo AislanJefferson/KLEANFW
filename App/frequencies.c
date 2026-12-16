@@ -162,42 +162,44 @@ uint32_t FREQUENCY_RoundToStep(uint32_t freq, uint16_t step)
 }
 
 int32_t TX_freq_check(const uint32_t Frequency)
-{   // return '0' if TX frequency is allowed
-    // otherwise return '-1'
+{
+    // Stock UV-K5 TX bands (FCC ID XBPUV-K5, Anatel imported-radio list).
+    static const freq_band_table_t stock[] = {
+        {14400000, 14800000}, {22000000, 22500000}, {43000000, 44000000}
+    };
+    // Anatel Ato 14448, Table XII. Add one 10 Hz unit to include the last
+    // frequency of each GMRS/FRS range in the exclusive-upper-bound check.
+    static const freq_band_table_t frs[] = {
+        {46256250, 46271250 + 1}, {46756250, 46771250 + 1}
+    };
 
     if (RX_freq_check(Frequency))
         return -1;
 
-    switch (gSetting_F_LOCK)
-    {
+    const freq_band_table_t *bands;
+    unsigned count;
+    switch (gSetting_F_LOCK) {
         case F_LOCK_STOCK:
-            // Stock UV-K5 TX bands (FCC ID XBPUV-K5, Anatel imported-radio list).
-            if ((Frequency >= 14400000 && Frequency < 14800000) ||
-                (Frequency >= 22000000 && Frequency < 22500000) ||
-                (Frequency >= 43000000 && Frequency < 44000000))
-                return 0;
+            bands = stock;
+            count = ARRAY_SIZE(stock);
             break;
-
         case F_LOCK_FRS:
-            // GMRS/FRS limited to the Anatel Ato 14448, item 15.1.1 /
-            // Tabela XII general-use channels 01-13 (462.5625-462.7125 MHz)
-            // and 14-26 (467.5625-467.7125 MHz), 12.5 kHz apart.
-            if ((Frequency >= 46256250 && Frequency <= 46271250) ||
-                (Frequency >= 46756250 && Frequency <= 46771250))
-                return 0;
+            bands = frs;
+            count = ARRAY_SIZE(frs);
             break;
-
-        case F_LOCK_ALL:
-            break;
-
         case F_LOCK_NONE:
-            for (uint32_t i = 0; i < ARRAY_SIZE(frequencyBandTable); i++)
-                if (Frequency >= frequencyBandTable[i].lower && Frequency < frequencyBandTable[i].upper)
-                    return 0;
+            bands = frequencyBandTable;
+            count = ARRAY_SIZE(frequencyBandTable);
             break;
+        case F_LOCK_ALL:
+        default:
+            return -1;
     }
 
-    // dis-allowed TX frequency
+    for (unsigned i = 0; i < count; ++i) {
+        if (Frequency >= bands[i].lower && Frequency < bands[i].upper)
+            return 0;
+    }
     return -1;
 }
 

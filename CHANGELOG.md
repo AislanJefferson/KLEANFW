@@ -37,6 +37,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   first boot of this version still recognises the `v0.x` stamp of older
   KLEANFW releases.
 - CHIRP module: F Lock lists the four plans.
+- Simplified EEPROM loading, F Lock checks, COMPAND RX and Spectrum startup.
+  The Fusion image shrank by 212 bytes to 120,600 bytes, leaving 232 bytes
+  free. The EEPROM layout and static RAM usage are unchanged. Radio-tested.
 
 ### Fixed
 

@@ -270,7 +270,7 @@ uint16_t statuslineUpdateTimer = 0;
 #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
 static void LoadSettings()
 {
-    uint8_t Data[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    uint8_t Data[8];
     PY25Q16_ReadBuffer(0x00A148, Data, sizeof(Data));
 
     // Data[0]: scanStepIndex (7:4), legacy stepsCount (3:2), listenBw (1:0)
