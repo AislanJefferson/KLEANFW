@@ -26,6 +26,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   firmware or app can still arrive with TXLock ON and be blocked; set it to
   OFF in the menu.
 - CHIRP module: the TXLock help text describes the new rule. Same layout.
+- Downgrade: firmware 0.4.0 or older (and F4HWN) reads TXLock OFF as "voice
+  TX ignores F Lock". After the migration every channel is OFF, so flashing
+  0.4.0 back, uploading a new CHIRP image to an old firmware or Beaming a
+  channel to an old radio lets voice TX bypass the plan there.
 
 ## KLEANFW 0.4.0 — 2026-12-16
 

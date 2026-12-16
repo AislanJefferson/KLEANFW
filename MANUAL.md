@@ -1163,7 +1163,7 @@ Antes de cada mensagem, retentativa, ACK, PING ou PONG, o rádio verifica as con
 | Motivo exibido | Causa | Como resolver |
 |---|---|---|
 | `NO FSK SELECTED` | O canal tem a política **No FSK TX** | Use outro canal ou mude a política no CHIRP |
-| `TX FREQ BLOCKED` | Frequência fora do F Lock ou da faixa de RX | Use uma frequência permitida (seção 21) |
+| `TX FREQ BLOCKED` | Frequência fora do F Lock ou da faixa de RX, ou canal com `TXLock = ON` | Use uma frequência permitida (seção 21) ou ponha `TXLock` em OFF |
 | `FM MODE REQUIRED` | Modulação AM ou USB | Mude `Mode` para FM |
 | `CONFIG IN PROGRESS` | O CHIRP está conectado/programando | Aguarde terminar |
 | `BATTERY BLOCK` | Bateria fraca (ou tensão excessiva) | Carregue a bateria |
@@ -1731,7 +1731,7 @@ Estas políticas valem para **canais de memória** e são configuradas **só pel
 | Ondas de rádio | TX FSK (Messenger) permitido neste canal |
 | Nota musical | Roger/MDC global ativo e permitido neste canal |
 | Onda dupla | Scrambler ligado |
-| Cadeado (na borda esquerda da linha do VFO) | TX bloqueado nesta frequência pelo `F Lock` (canal com `TXLock = ON`). Não aparece durante a recepção nem no VFO que está transmitindo |
+| Cadeado (na borda esquerda da linha do VFO) | TX bloqueado: frequência fora do `F Lock` ou canal com `TXLock = ON`. Não aparece durante a recepção nem no VFO que está transmitindo |
 
 ---
 
