@@ -1195,7 +1195,7 @@ void MENU_ShowCurrentSetting(void)
             break;
 
         case MENU_COMPAND:
-            gSubMenuSelection = gTxVfo->Compander;
+            gSubMenuSelection = RADIO_CompanderInUse(gTxVfo);   // with the COMPANDER RX shortcut
             return;
 
         case MENU_1_CALL:

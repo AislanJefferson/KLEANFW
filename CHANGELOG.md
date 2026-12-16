@@ -44,6 +44,11 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 ### Fixed
 
 - COMPAND RX now toggles temporary RX expansion on FM priority channels C/D selected with F+2 in Full Watch.
+- The Compnd menu now shows the compander in use: with the COMPAND RX
+  shortcut on, its RX part is shown flipped (for example OFF shows as RX).
+  Before, it showed only the stored value. Confirming the menu still saves
+  the value shown and ends the shortcut. +20 bytes (120,620 bytes, 212
+  free).
 
 - `tools/stockpatch`: the stock in a slot refused TX with `VOL HIGH` on a
   charged battery after BatCal was corrected in KLEANFW (reported with BatCal
