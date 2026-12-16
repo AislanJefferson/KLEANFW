@@ -3,7 +3,14 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.4.1 — 2026-12-16
+
+F Lock now always applies, and TXLock ON blocks TX on its channel even inside
+the plan. TXLock defaults to OFF, and the first boot clears the old ON bits
+(no sector erase). Same EEPROM layout as 0.4.0; the CHIRP module only changes
+the TXLock help text and its version. Apps byte-identical to 0.4.0. Image
+120,636 / 120,832 bytes (196 bytes free); RAM 15,616 / 16,384 bytes at link
+time. Radio-tested.
 
 ### Changed
 
