@@ -337,7 +337,8 @@ const char gSubMenu_RESET[][4] =
 
 const char * const gSubMenu_F_LOCK[] =
 {
-    "BRASIL\n462 MHz\n467 MHz",
+    "STOCK\n144-148\n220-225\n430-440",
+    "GMRS/FRS\n462 MHz\n467 MHz",
     "DISABLE\nALL",
     "UNLOCK\nALL",
 };

@@ -48,18 +48,21 @@ enum POWER_OnDisplayMode_t {
 typedef enum POWER_OnDisplayMode_t POWER_OnDisplayMode_t;
 
 enum TxLockModes_t {
-    F_LOCK_BR,   // Brazil, license-free general-use radio (Anatel Ato 14448, Tabela XII)
-    F_LOCK_ALL,  // disable TX on all frequencies
-    F_LOCK_NONE, // enable TX on all frequencies
+    F_LOCK_STOCK, // stock UV-K5 TX bands (FCC ID XBPUV-K5): 144-148, 220-225, 430-440 MHz
+    F_LOCK_FRS,   // GMRS/FRS 462/467 MHz (includes Anatel Ato 14448, Tabela XII)
+    F_LOCK_ALL,   // disable TX on all frequencies
+    F_LOCK_NONE,  // enable TX on all frequencies
     F_LOCK_LEN
 };
 
-/* Stored F-LOCK byte. It keeps the legacy Fusion/CHIRP codes (9 = DISABLE ALL,
- * 10 = UNLOCK ALL) so existing radios keep those two choices; every other
- * stored value, including the removed regional plans, loads as F_LOCK_BR. */
-#define F_LOCK_STORED_BR    0u
+/* Stored F-LOCK byte. It keeps the legacy codes 0 (the former BRASIL plan, now
+ * GMRS/FRS), 9 (DISABLE ALL) and 10 (UNLOCK ALL) so existing radios keep their
+ * choice; every other stored value, including erased flash and the removed
+ * regional plans, loads as F_LOCK_STOCK. */
+#define F_LOCK_STORED_FRS   0u
 #define F_LOCK_STORED_ALL   9u
 #define F_LOCK_STORED_NONE  10u
+#define F_LOCK_STORED_STOCK 11u
 
 /*
 enum {

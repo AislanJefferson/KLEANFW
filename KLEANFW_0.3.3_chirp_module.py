@@ -15,7 +15,8 @@
 # RngRsp, Callsign, CryKey, Drafts, FM names, No FSK TX, No Roger,
 # Scrambler (fixed carriers and HOP), the SCRAMBLE and COMPANDER RX key
 # actions and Compander.
-# F Lock offers the firmware's three plans: BRASIL, DISABLE ALL, UNLOCK ALL.
+# F Lock offers the firmware's four plans: STOCK, GMRS/FRS, DISABLE ALL,
+# UNLOCK ALL.
 
 # Quansheng UV-K5 driver (c) 2023 Jacek Lipkowski <sq5bpf@lipkowski.org>
 # Adapted For UV-K5 EGZUMER custom software By EGZUMER, JOC2
@@ -697,12 +698,14 @@ DTCS_CODES = [  # TODO: add negative codes
     731, 732, 734, 743, 754
 ]
 
-# F Lock: the firmware has three plans. The stored byte keeps the historical
-# codes 9 (DISABLE ALL) and 10 (UNLOCK ALL); any other value loads as BRASIL.
-FLOCK_LIST = ["BRASIL (462.5625-462.7125, 467.5625-467.7125 MHz)",
+# F Lock: the firmware has four plans. The stored byte keeps the historical
+# codes 0 (GMRS/FRS, formerly BRASIL), 9 (DISABLE ALL) and 10 (UNLOCK ALL);
+# STOCK is 11 and any other value loads as STOCK.
+FLOCK_LIST = ["STOCK (144-148, 220-225, 430-440 MHz)",
+              "GMRS/FRS (462.5625-462.7125, 467.5625-467.7125 MHz)",
               "DISABLE ALL",
               "UNLOCK ALL"]
-FLOCK_STORED = [0, 9, 10]
+FLOCK_STORED = [11, 0, 9, 10]
 
 # Scan Resum List
 SCANRESUME_LIST = ["STOP : Stop scan when a signal is received"]
@@ -3188,7 +3191,7 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
         # F-LOCK
         def validate_int_flock(value):
             mem_val = self._memobj.int_flock
-            if mem_val != FLOCK_STORED[2] and value == FLOCK_LIST[2]:
+            if mem_val != FLOCK_STORED[3] and value == FLOCK_LIST[3]:
                 msg = "\"" + value + "\" can only be enabled from radio menu"
                 raise InvalidValueError(msg)
             return value

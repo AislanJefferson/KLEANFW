@@ -170,10 +170,18 @@ int32_t TX_freq_check(const uint32_t Frequency)
 
     switch (gSetting_F_LOCK)
     {
-        case F_LOCK_BR:
-            // Anatel Ato 14448, item 15.1.1 / Tabela XII: general-use radio
-            // channels 01-13 (462.5625-462.7125 MHz) and 14-26
-            // (467.5625-467.7125 MHz), 12.5 kHz apart.
+        case F_LOCK_STOCK:
+            // Stock UV-K5 TX bands (FCC ID XBPUV-K5, Anatel imported-radio list).
+            if ((Frequency >= 14400000 && Frequency < 14800000) ||
+                (Frequency >= 22000000 && Frequency < 22500000) ||
+                (Frequency >= 43000000 && Frequency < 44000000))
+                return 0;
+            break;
+
+        case F_LOCK_FRS:
+            // GMRS/FRS limited to the Anatel Ato 14448, item 15.1.1 /
+            // Tabela XII general-use channels 01-13 (462.5625-462.7125 MHz)
+            // and 14-26 (467.5625-467.7125 MHz), 12.5 kHz apart.
             if ((Frequency >= 46256250 && Frequency <= 46271250) ||
                 (Frequency >= 46756250 && Frequency <= 46771250))
                 return 0;

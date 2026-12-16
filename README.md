@@ -26,8 +26,9 @@ What sets KLEANFW apart:
   hopping and the message encryption.
 - **Flash that lasts.** The SPI flash is erased far less often, so settings
   saves, Messenger traffic and tuning do not wear it out.
-- **Safe defaults.** Transmit is limited to Brazil's general-use channels until
-  you change F Lock, and fresh channels start in Narrow.
+- **Safe defaults.** On a first install, transmit is limited to the stock UV-K5
+  bands (144–148, 220–225 and 430–440 MHz) until you change F Lock, and fresh
+  channels start in Narrow.
 - **Room for fixes.** Rarely used features were moved out of the build so that
   bug fixes still fit the 118 KiB program flash.
 
@@ -65,7 +66,8 @@ What sets KLEANFW apart:
 
 - Deferred flash erases, Messenger IDs reserved 64 at a time, and no
   calibration-sector writes on mute.
-- **F Lock**: BRASIL (default), DISABLE ALL or UNLOCK ALL.
+- **F Lock**: STOCK (default on a first install), GMRS/FRS, DISABLE ALL or
+  UNLOCK ALL.
 - **Multiboot** with up to five firmware images and separate settings banks,
   plus 64 slots for overlay apps (APRS, SSTV, tools, games), as in F4HWN v7.
 - The **Quansheng stock firmware** can run from a slot too, with the same
@@ -215,7 +217,7 @@ documented design reference.
 | [joaquimorg](https://github.com/joaquimorg/UV-KX-firmware) and [Kamil / NUNU](https://github.com/kamilsss655/uv-k5-firmware-custom) | Earlier UV-K5 radio-to-radio Messenger work that helped establish the feature and provided comparison material. NUNU's manual Spectrum behavior also served as a reference while correcting GOGUFW's manual mode. |
 | [Gogu-Qs / GOGUFW](https://github.com/Gogu-Qs/GOGUFW-UV-K1-Messenger) | Original code base of KLEANFW (GOGUFW 3.6.2): Messenger, HEARD, multi-radio Range Check, wake/ACK/PONG reliability work, the CALLTX feature and melodies, FM names and Live RSSI, channel policies, the fixed per-channel scrambler integration, UI adaptations and CHIRP integration. |
 | [Jacek Lipkowski SQ5BPF](https://github.com/sq5bpf/uvk5-reverse-engineering), EGZUMER, JOC2 and F4HWN | The Quansheng UV-K5 CHIRP driver and its adaptations, from which the KLEANFW CHIRP module is derived. |
-| [AislanJefferson](https://github.com/AislanJefferson) | KLEANFW: HOP voice scrambler, CryKey and encrypted Messenger text, Spectrum rework, flash-wear reduction, F Lock BRASIL, menu-category integration, the fixes listed in the CHANGELOG and the user manual. |
+| [AislanJefferson](https://github.com/AislanJefferson) | KLEANFW: HOP voice scrambler, CryKey and encrypted Messenger text, Spectrum rework, flash-wear reduction, F Lock STOCK and GMRS/FRS plans, menu-category integration, the fixes listed in the CHANGELOG and the user manual. |
 
 The GOGUFW project also thanks [lohtse](https://github.com/lohtse),
 [mkalin22](https://github.com/mkalin22), Konstantin Leibovitch and

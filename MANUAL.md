@@ -64,7 +64,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 | **Full Watch** | Escuta de até 4 canais (A, B e 2 prioritários) |
 | **Apps overlay** | 64 slots para aplicativos instaláveis (APRS, SSTV, jogos etc.) |
 | **Multiboot** | Até 5 firmwares no rádio, com bancos de configuração separados |
-| **F Lock BRASIL** ★ | TX restrito por padrão aos canais de uso geral da Anatel |
+| **F Lock STOCK** ★ | Na primeira instalação, TX restrito às faixas do UV-K5 original (144–148, 220–225 e 430–440 MHz) |
 
 ---
 
@@ -1639,7 +1639,7 @@ O acesso dura até o próximo boot normal.
 
 | Item | Opções | Padrão | Resumo |
 |---|---|---|---|
-| **F Lock** | BRASIL, DISABLE ALL, UNLOCK ALL | BRASIL | Plano de frequências liberadas para TX |
+| **F Lock** | STOCK, GMRS/FRS, DISABLE ALL, UNLOCK ALL | STOCK | Plano de frequências liberadas para TX |
 | **350 En** | OFF, ON | ON | Recepção na faixa de 350–400 MHz |
 | **BatCal** | 1500–3500 | — | Calibração da leitura de tensão |
 | **BatTyp** | 1600mAh K5, 2200mAh K5, 3500mAh K5, 1400mAh K1, 2500mAh K1 | 1600mAh K5 | Tipo de bateria |
@@ -1649,8 +1649,8 @@ O acesso dura até o próximo boot normal.
 #### `F Lock`: plano de TX
 
 - **O que faz**: define em quais frequências o rádio pode transmitir. Os planos estão explicados na seção 21.3.
-- **Opções**: `BRASIL`, `DISABLE ALL`, `UNLOCK ALL`. `UNLOCK ALL` pede três confirmações e mostra `READ MANUAL`.
-- **Padrão**: BRASIL.
+- **Opções**: `STOCK`, `GMRS/FRS`, `DISABLE ALL`, `UNLOCK ALL`. `UNLOCK ALL` pede três confirmações e mostra `READ MANUAL`.
+- **Padrão**: STOCK na primeira instalação (vindo do firmware original ou de outro firmware) e depois de `Reset ALL`. Ao atualizar um KLEANFW, o plano escolhido é mantido (o antigo BRASIL vira GMRS/FRS).
 - **Atenção**: canais com `TXLock = OFF` ignoram o plano para TX de voz.
 
 #### `350 En`: recepção em 350–400 MHz
@@ -1696,13 +1696,14 @@ O acesso dura até o próximo boot normal.
 
 | Plano | TX permitido |
 |---|---|
-| **BRASIL** | Só nos canais de uso geral da Anatel (Ato 14448, Tabela XII): **462,5625–462,7125 MHz** e **467,5625–467,7125 MHz** |
+| **STOCK** | Faixas de TX do UV-K5 original (FCC ID XBPUV-K5 na Lista de Rádios Importados da Anatel): **144–148 MHz**, **220–225 MHz** e **430–440 MHz** (limite superior excluído) |
+| **GMRS/FRS** | Só nos canais GMRS/FRS que são de uso geral na Anatel (Ato 14448, Tabela XII): **462,5625–462,7125 MHz** e **467,5625–467,7125 MHz** |
 | **DISABLE ALL** | Nenhum TX (também religa o TXLock de todos os canais) |
 | **UNLOCK ALL** | Todas as bandas suportadas. Exige **três confirmações** (aparece `READ MANUAL`) |
 
-- Radioamadores licenciados (COER) precisam de **UNLOCK ALL** para 2 m e 70 cm.
+- STOCK cobre 2 m, 1,25 m e 70 cm, faixas de radioamador: transmitir nelas exige licença (COER).
 - O firmware não limita a potência. A regra da Anatel é escrita para rádios homologados de uso geral: você é responsável por cumprir as normas.
-- Planos antigos (FCC, CE, PMR446, GMRS etc.) foram removidos. Qualquer valor antigo, exceto DISABLE ALL e UNLOCK ALL, é carregado como BRASIL.
+- Planos antigos (FCC, CE, PMR446 etc.) foram removidos. O valor do antigo BRASIL é carregado como GMRS/FRS; qualquer outro valor desconhecido, como STOCK.
 
 ### 21.4 Reset
 
@@ -1784,7 +1785,7 @@ Se as setas parecerem invertidas, ajuste `SetNav`.
 - grupo GGFW: MsgRx, MsgAck, MsgBeep, MsgLed, CllVol, RngRsp, indicativo, **CryKey** e os 8 rascunhos;
 - por canal: TXLock, No FSK TX, No Roger, Scrambler, BusyCL, FreqRev, PTT ID, Compander e listas de scan;
 - 48 nomes de FM (15 caracteres);
-- **F Lock** com os três planos do firmware (BRASIL, DISABLE ALL, UNLOCK ALL; UNLOCK ALL só pode ser escolhido no menu do rádio);
+- **F Lock** com os quatro planos do firmware (STOCK, GMRS/FRS, DISABLE ALL, UNLOCK ALL; UNLOCK ALL só pode ser escolhido no menu do rádio);
 - SetNFM e as ações de teclas laterais deste build (inclusive **SCRAMBLE** e **COMPANDER RX**).
 
 > [!WARNING]
@@ -1895,7 +1896,7 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | Sintoma | Causa provável | Solução |
 |---|---|---|
 | `TX BLOCKED` no Messenger | Veja a tabela da seção 9.6 | Corrija o motivo exibido |
-| Rádio não transmite voz | Frequência fora do F Lock BRASIL | Ajuste `F Lock` (seção 21) ou `TXLock` do canal |
+| Rádio não transmite voz | Frequência fora do plano do F Lock (STOCK por padrão) | Ajuste `F Lock` (seção 21) ou `TXLock` do canal |
 | Mensagens não chegam | MsgRx OFF, VOX ON, CryKey diferente, No FSK TX, canais diferentes | Confira MsgRx/VOX/CryKey e use o mesmo canal |
 | Sempre `?` em Sent | `MsgAck` OFF no remetente | Ligue `MsgAck` |
 | Sempre `x` em Sent | `MsgAck` OFF no receptor, CryKey diferente ou fora de alcance | Ligue `MsgAck` no receptor, confira a CryKey, faça um SEND PING |
