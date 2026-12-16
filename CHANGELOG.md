@@ -3,7 +3,18 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.4.0 — 2026-12-16
+
+New first-install defaults: the F Lock plan STOCK (TX only on the stock UV-K5
+bands), MAIN TX FULL RX, ScPri ON and PriCh1 on CH-1024 at 146.520 MHz. Radios
+updated from KLEANFW keep their settings. BRASIL is renamed GMRS/FRS, the
+version stamp now reads `KLEANFW vX.Y.Z`, COMPAND RX works on Full Watch
+priority channels, the Compnd menu shows the compander in use, and the stock
+firmware in a multiboot slot no longer refuses TX with VOL HIGH. Same EEPROM
+layout as 0.3.3, but the CHIRP module is new (six RX modes, four F Lock plans)
+and must match. Apps byte-identical to 0.3.3. Image 120,620 / 120,832 bytes
+(212 bytes free); RAM 15,616 / 16,384 bytes at link time. All firmware
+changes are radio-tested.
 
 ### Added
 
@@ -49,7 +60,6 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   Before, it showed only the stored value. Confirming the menu still saves
   the value shown and ends the shortcut. +20 bytes (120,620 bytes, 212
   free). Radio-tested.
-
 - `tools/stockpatch`: the stock in a slot refused TX with `VOL HIGH` on a
   charged battery after BatCal was corrected in KLEANFW (reported with BatCal
   2232 at 8.07 V). The stock compares the raw battery ADC with the six shared
