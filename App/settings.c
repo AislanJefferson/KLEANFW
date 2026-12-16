@@ -79,12 +79,25 @@ void SETTINGS_InitEEPROM(void)
             const bool first = memcmp(storedVersion, Version, 7) != 0 &&
                                memcmp(storedVersion, "v0.", 3) != 0;
             /* First install also gets ScPri ON and, when CH-1024 is free
-             * (erased or deleted), PriCh1 = CH-1024, created with 146.520 MHz
-             * at the end of this hook. A used CH-1024 is kept, with PriCh1. */
-            bool chFree = false;
+             * (erased or deleted), PriCh1 = CH-1024, created with 146.520 MHz.
+             * A used CH-1024 is kept, with PriCh1. */
             if (first) {
                 uint8_t scan[0x21];
-                chFree = MR_GetChannelAttributes(MR_CHANNEL_LAST)->band > BAND7_470MHz;
+                const bool chFree = MR_GetChannelAttributes(MR_CHANNEL_LAST)->band > BAND7_470MHz;
+                if (chFree) {
+                    /* CH-1024 = 146.520 MHz FM Wide HIGH, no name. Written
+                     * before any 0xA000-sector write, so that sector stays
+                     * in the flash cache until the boot's last settings
+                     * write and is erased at most once. A free channel is
+                     * erased or deleted: no erase on Reset ALL, at most one
+                     * (sector 0x3000) over a deleted CH-1024 record.
+                     * Step 5 kHz: 146.520 is off the 12.5 kHz grid. */
+                    VFO_Info_t vfo;
+                    RADIO_InitInfo(&vfo, MR_CHANNEL_LAST, 14652000);
+                    vfo.OUTPUT_POWER = OUTPUT_POWER_HIGH;
+                    vfo.STEP_SETTING = STEP_5kHz;
+                    SETTINGS_SaveChannel(MR_CHANNEL_LAST, 0, &vfo, 2);
+                }
                 PY25Q16_ReadBuffer(0x00A130, scan, sizeof(scan));
                 scan[0] |= 0x80;                      // ScPri ON
                 if (chFree) {
@@ -184,19 +197,6 @@ void SETTINGS_InitEEPROM(void)
              * noise gate once; subsequent saves keep the user's SetRxG value. */
             uint8_t rxg = 1u;
             PY25Q16_WriteBuffer(0x00A0C0, &rxg, 1u, false);
-
-            /* 6. First install: CH-1024 = 146.520 MHz FM Wide HIGH, no name.
-             * Last, after every 0xA000-sector write, so that sector is
-             * flushed once. A free channel is erased (or deleted): no erase
-             * on Reset ALL, at most one on a first install over a deleted
-             * CH-1024 record. Step 5 kHz: 146.520 is off the 12.5 kHz grid. */
-            if (chFree) {
-                VFO_Info_t vfo;
-                RADIO_InitInfo(&vfo, MR_CHANNEL_LAST, 14652000);
-                vfo.OUTPUT_POWER = OUTPUT_POWER_HIGH;
-                vfo.STEP_SETTING = STEP_5kHz;
-                SETTINGS_SaveChannel(MR_CHANNEL_LAST, 0, &vfo, 2);
-            }
         }
     }
 
