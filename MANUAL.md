@@ -1048,7 +1048,7 @@ Configure em **Keys → F1Shrt, F1Long, F2Shrt, F2Long, M Long** (ou pelo CHIRP)
 | **HEARD** | Abre o HEARD (de novo, volta ao rádio) |
 | **CALLTX** | Transmite a melodia de chamada (igual a F+9) |
 | **SCRAMBLE** | Liga/desliga o scrambler do canal atual (só em FM; em AM/USB dá bipe duplo, mudo com `Beep` OFF). Ao religar, restaura o último tipo usado; após ligar o rádio, o tipo padrão é **HOP** |
-| **COMPANDER RX** | Liga/desliga o compander de RX (expansor) do canal atual **sem gravar**: o `Compnd` do canal não muda e volta ao trocar de canal/banda, mexer no `Compnd` ou desligar o rádio. O TX não muda. Só em FM; em AM/USB (ou com um canal prioritário do Full Watch escolhido para TX) dá bipe duplo. Sem ícone na tela; o efeito aparece em `SetRxG = ON (COMPND)` |
+| **COMPANDER RX** | Liga/desliga o compander de RX (expansor) do canal atual **sem gravar**: o `Compnd` do canal não muda e volta ao trocar de canal/banda, mexer no `Compnd` ou desligar o rádio. O TX não muda. Funciona em FM, inclusive nos canais prioritários C/D selecionados com **F+2** no Full Watch. Em AM/USB dá bipe duplo. Sem ícone na tela; o efeito aparece em `SetRxG = ON (COMPND)` |
 
 ---
 

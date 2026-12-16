@@ -169,12 +169,7 @@ static void ACTION_Scramble(void)
  * power-off brings it back.  FM only, like the expander itself. */
 static void ACTION_CompanderRx(void)
 {
-    if (gTxVfo->Modulation != MODULATION_FM
-#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-        /* gTxVfo is then a virtual priority VFO no channel load would end. */
-        || APP_FullWatchManualTxSelected()
-#endif
-    ) {
+    if (gTxVfo->Modulation != MODULATION_FM) {
         gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
         return;
     }

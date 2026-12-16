@@ -40,6 +40,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Fixed
 
+- COMPAND RX now toggles temporary RX expansion on FM priority channels C/D selected with F+2 in Full Watch.
+
 - `tools/stockpatch`: the stock in a slot refused TX with `VOL HIGH` on a
   charged battery after BatCal was corrected in KLEANFW (reported with BatCal
   2232 at 8.07 V). The stock compares the raw battery ADC with the six shared

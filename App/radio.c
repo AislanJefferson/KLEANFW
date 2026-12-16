@@ -340,11 +340,9 @@ void RADIO_ConfigureChannel(const unsigned int VFO, const unsigned int configure
         channel = FREQ_CHANNEL_LAST - 1;
 
     ChannelAttributes_t* att = MR_GetChannelAttributes(channel);
-    if (gRxCompTemp.pVfo == pVfo &&
-        (att->__val == 0xFFFF || gRxCompTemp.Channel != channel))
-        gRxCompTemp.pVfo = NULL;   // COMPANDER RX shortcut: one record only
-
     if (att->__val == 0xFFFF) { // invalid/unused channel
+        if (gRxCompTemp.pVfo == pVfo)
+            RADIO_ClearRxCompanderTemp();
         if (IS_MR_CHANNEL(channel)) {
             channel                    = gEeprom.FreqChannel[VFO];
             gEeprom.ScreenChannel[VFO] = channel;
@@ -382,6 +380,9 @@ void RADIO_LoadChannel(VFO_Info_t *pVfo, uint16_t channel, unsigned int VFO, uns
 
     pVfo->Band                    = band;
     pVfo->SCANLIST_PARTICIPATION  = bParticipation;
+    // Full Watch priorities also load records directly, bypassing RADIO_ConfigureChannel.
+    if (gRxCompTemp.pVfo == pVfo && gRxCompTemp.Channel != channel)
+        RADIO_ClearRxCompanderTemp();
     pVfo->CHANNEL_SAVE            = channel;
 
     uint32_t base;
