@@ -302,7 +302,7 @@ static void LoadSettings()
 
 static void SaveSettings()
 {
-    uint8_t Data[8] = {0};
+    uint8_t Data[8];   // filled by the read below
     PY25Q16_ReadBuffer(0x00A148, Data, sizeof(Data));
 
     // Data[0]: scanStepIndex (7:4), legacy stepsCount (3:2), listenBw (1:0)

@@ -55,14 +55,14 @@ static void SETTINGS_LoadEepromDtmf(uint32_t addr, char *dest, size_t size, cons
 
 void SETTINGS_InitEEPROM(void)
 {
-    uint8_t Data[16] = {0};
+    uint8_t Data[16];   // every use follows a ReadBuffer that fills it
 
     //
     // Version check
     // Read stored version from EEPROM and compare with Version ("KLEANFW vX.Y.Z")
     // 
     {
-        char storedVersion[16] = {0};
+        char storedVersion[16];
         PY25Q16_ReadBuffer(0x00A160, storedVersion, sizeof(storedVersion));
 
         // Compare with current version
@@ -76,20 +76,45 @@ void SETTINGS_InitEEPROM(void)
              * Any other origin (stock, F4HWN, GOGUFW, erased flash after
              * Reset ALL) is a first install: F Lock starts at STOCK. Same
              * sector as the writes below, so no extra erase. */
-            if (memcmp(storedVersion, Version, 7) != 0 &&
-                memcmp(storedVersion, "v0.", 3) != 0) {
-                const uint8_t fLock = F_LOCK_STORED_STOCK;
-                PY25Q16_WriteBuffer(0x00A150, &fLock, 1, false);
+            const bool first = memcmp(storedVersion, Version, 7) != 0 &&
+                               memcmp(storedVersion, "v0.", 3) != 0;
+            /* First install also gets ScPri ON and, when CH-1024 is free
+             * (erased or deleted), PriCh1 = CH-1024, created with 146.520 MHz
+             * at the end of this hook. A used CH-1024 is kept, with PriCh1. */
+            bool chFree = false;
+            if (first) {
+                uint8_t scan[0x21];
+                chFree = MR_GetChannelAttributes(MR_CHANNEL_LAST)->band > BAND7_470MHz;
+                PY25Q16_ReadBuffer(0x00A130, scan, sizeof(scan));
+                scan[0] |= 0x80;                      // ScPri ON
+                if (chFree) {
+                    scan[1] = MR_CHANNEL_LAST & 0xFF; // PriCh1
+                    scan[2] = MR_CHANNEL_LAST >> 8;
+                }
+                scan[0x20] = F_LOCK_STORED_STOCK;     // 0xA150
+                PY25Q16_WriteBuffer(0x00A130, scan, sizeof(scan), false);
             }
 
             // 1. Write new version to EEPROM
+#ifdef ENABLE_FEAT_F4HWN
+            // Version is a zero-padded char[16] (version.c)
+            PY25Q16_WriteBuffer(0x00A160, Version, 16, false);
+#else
             char newVersion[16] = {0};
             strncpy(newVersion, Version, sizeof(newVersion));
             PY25Q16_WriteBuffer(0x00A160, newVersion, sizeof(newVersion), false);
+#endif
 
             // 2. Reset sensitive parameters (MENU_LOCK, etc.)
-            uint8_t configByte[8] = {0};
+            uint8_t configByte[16];
             PY25Q16_ReadBuffer(0x00A000, configByte, sizeof(configByte));
+
+            if (first) {   // RxMode MAIN TX FULL RX (byte 11 is BatSav)
+                configByte[10] = CROSS_BAND_CHAN_A;
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+                configByte[12] = DUAL_WATCH_FULL;
+#endif
+            }
 
             configByte[4] &= (uint8_t)~0x01;  // KEY_LOCK = 0
             configByte[4] &= (uint8_t)~0x02;  // MENU_LOCK = 0
@@ -99,7 +124,7 @@ void SETTINGS_InitEEPROM(void)
             PY25Q16_WriteBuffer(0x00A000, configByte, sizeof(configByte), false);
 
             // 3. Reset display inversion (SET_INV = 0)
-            uint8_t displayByte[8] = {0};
+            uint8_t displayByte[8];
             PY25Q16_ReadBuffer(0x00A158, displayByte, sizeof(displayByte));
 
             displayByte[5] &= (uint8_t)~0x10;  // Clear bit 4 (SET_INV)
@@ -159,6 +184,19 @@ void SETTINGS_InitEEPROM(void)
              * noise gate once; subsequent saves keep the user's SetRxG value. */
             uint8_t rxg = 1u;
             PY25Q16_WriteBuffer(0x00A0C0, &rxg, 1u, false);
+
+            /* 6. First install: CH-1024 = 146.520 MHz FM Wide HIGH, no name.
+             * Last, after every 0xA000-sector write, so that sector is
+             * flushed once. A free channel is erased (or deleted): no erase
+             * on Reset ALL, at most one on a first install over a deleted
+             * CH-1024 record. Step 5 kHz: 146.520 is off the 12.5 kHz grid. */
+            if (chFree) {
+                VFO_Info_t vfo;
+                RADIO_InitInfo(&vfo, MR_CHANNEL_LAST, 14652000);
+                vfo.OUTPUT_POWER = OUTPUT_POWER_HIGH;
+                vfo.STEP_SETTING = STEP_5kHz;
+                SETTINGS_SaveChannel(MR_CHANNEL_LAST, 0, &vfo, 2);
+            }
         }
     }
 
@@ -198,10 +236,10 @@ void SETTINGS_InitEEPROM(void)
 #endif
     // Erased: NAME + FREQ (4 instead of 3 - extra display mode)
     gEeprom.CHANNEL_DISPLAY_MODE  = (Data[1] < 4) ? Data[1] : MDF_NAME_FREQ;
-    gEeprom.CROSS_BAND_RX_TX      = (Data[2] < 3) ? Data[2] : CROSS_BAND_OFF;
+    gEeprom.CROSS_BAND_RX_TX      = (Data[2] < 3) ? Data[2] : CROSS_BAND_CHAN_A;
     gEeprom.BATTERY_SAVE          = (Data[3] < 6) ? Data[3] : 4;
     #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-        gEeprom.DUAL_WATCH        = (Data[4] <= DUAL_WATCH_FULL) ? Data[4] : DUAL_WATCH_CHAN_A;
+        gEeprom.DUAL_WATCH        = (Data[4] <= DUAL_WATCH_FULL) ? Data[4] : DUAL_WATCH_FULL;
     #else
         gEeprom.DUAL_WATCH        = (Data[4] < 3) ? Data[4] : DUAL_WATCH_CHAN_A;
     #endif

@@ -8,9 +8,11 @@
 #endif
 
 #ifdef ENABLE_FEAT_F4HWN
-    const char Version[]      = AUTHOR_STRING_2 " " VERSION_STRING_2;
+    /* Zero-padded to 16 bytes: SETTINGS_InitEEPROM() writes it as is as the
+     * version stamp at 0xA160. */
+    const char Version[16]    = AUTHOR_STRING_2 " " VERSION_STRING_2;
     /* The CHIRP/UART handshake reserves 16 bytes including the terminator. */
-    _Static_assert(sizeof(Version) <= 16u, "firmware identity exceeds UART version field");
+    _Static_assert(sizeof(AUTHOR_STRING_2 " " VERSION_STRING_2) <= 16u, "firmware identity exceeds UART version field");
     /* Host-only identity (UART 0x0515), in F4HWN's "<name> v7.0.0" form: UV
        Studio reads the semantic version to pick the v7 service generation, the
        64-slot app layout and the matching official API-4 app catalog. The
