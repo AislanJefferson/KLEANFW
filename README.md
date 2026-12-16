@@ -67,7 +67,8 @@ What sets KLEANFW apart:
 - Deferred flash erases, Messenger IDs reserved 64 at a time, and no
   calibration-sector writes on mute.
 - **F Lock**: STOCK (default on a first install), GMRS/FRS, DISABLE ALL or
-  UNLOCK ALL.
+  UNLOCK ALL. It always applies; the per-channel TXLock can only block TX
+  further.
 - **Multiboot** with up to five firmware images and separate settings banks,
   plus 64 slots for overlay apps (APRS, SSTV, tools, games), as in F4HWN v7.
 - The **Quansheng stock firmware** can run from a slot too, with the same

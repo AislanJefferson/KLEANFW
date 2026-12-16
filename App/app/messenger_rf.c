@@ -209,10 +209,9 @@ static void MSG_RF_ResumeFmIfIdle(void)
 
 static bool MSG_RF_FrequencyBlocked(const VFO_Info_t *vfo)
 {
-    /* Messenger/Range Check use the F Lock plan as a hard safety boundary.
-     * Unlike voice PTT, a per-channel TXLock override cannot enable an
-     * unattended FSK transmission outside the configured plan. */
-    return !vfo || TX_freq_check(vfo->pTX->Frequency) != 0;
+    /* Same rule as voice PTT: the F Lock plan always applies and TXLock ON
+     * also blocks the channel. */
+    return !vfo || RADIO_IsTxBlocked(vfo);
 }
 
 static MSG_RF_BlockReason_t MSG_RF_TxBlockReason(const VFO_Info_t *vfo)

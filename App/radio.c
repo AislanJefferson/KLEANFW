@@ -234,7 +234,7 @@ void RADIO_InitInfo(VFO_Info_t *pInfo, const uint16_t ChannelSave, const uint32_
     pInfo->StepFrequency            = gStepFrequencyTable[pInfo->STEP_SETTING];
     pInfo->CHANNEL_SAVE             = ChannelSave;
     pInfo->FrequencyReverse         = false;
-    pInfo->TX_LOCK                  = true;
+    pInfo->TX_LOCK                  = false;
     pInfo->NO_FSK_TX                = false;
     pInfo->NO_ROGER                 = false;
     pInfo->OUTPUT_POWER             = OUTPUT_POWER_LOW1;
@@ -452,7 +452,7 @@ void RADIO_LoadChannel(VFO_Info_t *pVfo, uint16_t channel, unsigned int VFO, uns
                                                                          : BANDWIDTH_NARROW;
             pVfo->OUTPUT_POWER      = OUTPUT_POWER_LOW1;
             pVfo->BUSY_CHANNEL_LOCK = false;
-            pVfo->TX_LOCK = true;
+            pVfo->TX_LOCK = false;
         }
         else
         {
@@ -1351,6 +1351,11 @@ void RADIO_SetVfoState(VfoState_t State)
 }
 
 
+bool RADIO_IsTxBlocked(const VFO_Info_t *pVfo)
+{
+    return pVfo->TX_LOCK || TX_freq_check(pVfo->pTX->Frequency) != 0;
+}
+
 void RADIO_PrepareTX(void)
 {
     VfoState_t State = VFO_STATE_NORMAL;  // default to OK to TX
@@ -1382,15 +1387,12 @@ void RADIO_PrepareTX(void)
 
     RADIO_SelectCurrentVfo();
 
-    if(TX_freq_check(gCurrentVfo->pTX->Frequency) != 0
-#ifdef ENABLE_FEAT_F4HWN
-        && gCurrentVfo->TX_LOCK == true
-#endif
+    if(RADIO_IsTxBlocked(gCurrentVfo)
 #if defined(ENABLE_ALARM) || defined(ENABLE_TX1750)
         && gAlarmState != ALARM_STATE_SITE_ALARM
 #endif
     ){
-        // TX frequency not allowed
+        // F Lock or TXLock forbids TX on this channel
         State = VFO_STATE_TX_DISABLE;
         gVfoConfigureMode = VFO_CONFIGURE;
     } else if (SerialConfigInProgress()) {

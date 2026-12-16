@@ -1649,9 +1649,9 @@ void UI_DisplayMenu(void)
             break;
 
         case MENU_TX_LOCK:
-            if(TX_freq_check(gTxVfo->pTX->Frequency) == 0)
-            {
-                strcpy(String, "Inside\nF Lock\nPlan");
+            if(TX_freq_check(gTxVfo->pTX->Frequency) != 0)
+            {   // F Lock blocks TX here whatever TXLock says
+                strcpy(String, "Outside\nF Lock\nPlan");
             }
             else
             {
