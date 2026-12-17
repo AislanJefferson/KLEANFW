@@ -30,6 +30,7 @@
 
 #include "driver/backlight.h"
 #include "app/action.h"
+#include "app/main.h"
 #include "bitmaps.h"
 #include "frequencies.h"
 #include "ui/helper.h"
@@ -1022,7 +1023,6 @@ static void ExitToSpectrumPeak()
     if (selectedPeakFrequency == 0)
         return;
 
-    const uint8_t targetVfo = gEeprom.TX_VFO;
     const uint32_t f = NormalizeScanFrequency(selectedPeakFrequency);
     ToggleRX(false);
     RestoreRegisters();
@@ -1032,26 +1032,18 @@ static void ExitToSpectrumPeak()
         const uint16_t channel = SpectrumChannelAt(selectedPeakIndex);
         if (!IS_MR_CHANNEL(channel))
             return;
-        gEeprom.MrChannel[targetVfo] = channel;
-        gEeprom.ScreenChannel[targetVfo] = channel;
-        gRequestSaveVFO = true;
-        gVfoConfigureMode = VFO_CONFIGURE_RELOAD;
+        MAIN_SelectMemory(channel);
     }
     else
     {
-        // Modulation, step and power come from the band's VFO record, as
-        // with keypad entry; tones/offset/reverse are reset.
-        const uint16_t vfoChannel = FREQ_CHANNEL_FIRST + FREQUENCY_GetBand(f);
-        gEeprom.FreqChannel[targetVfo] = vfoChannel;
-        gEeprom.ScreenChannel[targetVfo] = vfoChannel;
-        RADIO_ConfigureChannel(targetVfo, VFO_CONFIGURE_RELOAD);
-        VFO_Info_t *target = &gEeprom.VfoInfo[targetVfo];
-        RADIO_SetSimplexFrequency(target, f);
+        // MENU can switch an MR sweep to VFO even within the same band.
+        MAIN_SelectVfoBand(FREQUENCY_GetBand(f));
+        RADIO_SetSimplexFrequency(gTxVfo, f);
         // The Spectrum listen filter (inherited, or changed with key 6)
         // becomes the VFO mode. N+ is the global SetNFM: saved only if it
         // actually changes.
         const bool narrow = settings.listenBw != BK4819_FILTER_BW_WIDE;
-        target->CHANNEL_BANDWIDTH = narrow ? BANDWIDTH_NARROW : BANDWIDTH_WIDE;
+        gTxVfo->CHANNEL_BANDWIDTH = narrow ? BANDWIDTH_NARROW : BANDWIDTH_WIDE;
 #ifdef ENABLE_FEAT_F4HWN_NARROWER
         const bool nfm = settings.listenBw == BK4819_FILTER_BW_NARROWER;
         if (narrow && gSetting_set_nfm != nfm)
@@ -1060,11 +1052,8 @@ static void ExitToSpectrumPeak()
             gRequestSaveSettings = true;
         }
 #endif
-        target->pRX = &target->freq_config_RX;
-        target->pTX = &target->freq_config_TX;
-        RADIO_ApplyOffset(target);
+        RADIO_RefreshFrequencies(gTxVfo);
 
-        gRequestSaveVFO = true;
         gRequestSaveChannel = 1;
         gVfoConfigureMode = VFO_CONFIGURE;
     }
@@ -1733,18 +1722,18 @@ static bool IsRssiHistoryInvalid(uint16_t rssi)
     return rssi == 0 || rssi == RSSI_MAX_VALUE;
 }
 
-// applied x2 to prevent initial rounding.
+// Double the scale without left-shifting negative dBm values.
 // A mild square-root compression (sugar map) is applied so that weak signals
 // occupy more of the display height while strong peaks are not clipped.
 uint8_t Rssi2PX(uint16_t rssi, uint8_t pxMin, uint8_t pxMax)
 {
-    const int DB_MIN = settings.dbMin << 1;
-    const int DB_MAX = settings.dbMax << 1;
+    const int DB_MIN = settings.dbMin * 2u;
+    const int DB_MAX = settings.dbMax * 2u;
     const int DB_RANGE = DB_MAX - DB_MIN;
 
     const uint8_t PX_RANGE = pxMax - pxMin;
 
-    int dbm = clamp(Rssi2DBm(rssi) << 1, DB_MIN, DB_MAX);
+    int dbm = clamp(Rssi2DBm(rssi) * 2u, DB_MIN, DB_MAX);
 
     // Linear 0..PX_RANGE position
     uint8_t linear = (uint8_t)(((dbm - DB_MIN) * PX_RANGE + DB_RANGE / 2) / DB_RANGE);

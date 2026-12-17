@@ -400,7 +400,7 @@ void MAIN_SetStep(uint8_t sortedIndex)
         gRequestSaveChannel = 1;
 }
 
-static void SelectMemory(uint16_t channel)
+void MAIN_SelectMemory(uint16_t channel)
 {
     *APP_SelectedMrChannel() = channel;
     gVfoConfigureMode = VFO_CONFIGURE_RELOAD;
@@ -411,6 +411,23 @@ static void SelectMemory(uint16_t channel)
     }
 #endif
     gEeprom.ScreenChannel[gEeprom.TX_VFO] = channel;
+    gRequestSaveVFO = true;
+}
+
+void MAIN_SelectVfoBand(FREQUENCY_Band_t band)
+{
+    const uint16_t channel = FREQ_CHANNEL_FIRST + band;
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+    // C/D keep their own settings in RAM and have no saved band records.
+    if (APP_FullWatchManualTxSelected()) {
+        gTxVfo->Band = band;
+        gTxVfo->CHANNEL_SAVE = channel;
+        return;
+    }
+#endif
+    const uint8_t slot = gEeprom.TX_VFO;
+    gEeprom.ScreenChannel[slot] = gEeprom.FreqChannel[slot] = channel;
+    RADIO_ConfigureChannel(slot, VFO_CONFIGURE_RELOAD);
     gRequestSaveVFO = true;
 }
 
@@ -626,7 +643,7 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
             }
             else {
                 if (RADIO_CheckValidChannel(gEeprom.CHAN_1_CALL, false, 0)) {
-                    SelectMemory(gEeprom.CHAN_1_CALL);
+                    MAIN_SelectMemory(gEeprom.CHAN_1_CALL);
 #ifdef ENABLE_VOICE
                     AUDIO_SetVoiceID(0, VOICE_ID_CHANNEL_MODE);
                     AUDIO_SetDigitVoice(1, gEeprom.CHAN_1_CALL + 1);
@@ -711,7 +728,7 @@ void channelMoveSwitch(void) {
         if (RADIO_CheckValidChannel(Channel - 1, false, 0)) {
             gBeepToPlay = BEEP_NONE;
             if (Channel - 1 != gTxVfo->CHANNEL_SAVE)
-                SelectMemory(Channel - 1);
+                MAIN_SelectMemory(Channel - 1);
 #ifdef ENABLE_FEAT_F4HWN_RESCUE_OPS
             gRemoveOffset = false;
             gPowerHigh = false;
@@ -746,21 +763,8 @@ static void ApplyFrequencyInput(void)
 
     const FREQUENCY_Band_t band = FREQUENCY_GetBand(Frequency);
 
-    if (gTxVfo->Band != band) {
-        const uint16_t channel = band + FREQ_CHANNEL_FIRST;
-#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-        if (APP_FullWatchManualTxSelected()) {
-            gTxVfo->Band = band;
-            gTxVfo->CHANNEL_SAVE = channel;
-        } else
-#endif
-        {
-            const uint8_t slot = gEeprom.TX_VFO;
-            gEeprom.ScreenChannel[slot] = gEeprom.FreqChannel[slot] = channel;
-            SETTINGS_SaveVfoIndices();
-            RADIO_ConfigureChannel(slot, VFO_CONFIGURE_RELOAD);
-        }
-    }
+    if (gTxVfo->Band != band)
+        MAIN_SelectVfoBand(band);
 
     Frequency = FREQUENCY_RoundToStep(Frequency, gTxVfo->StepFrequency);
 
@@ -1314,7 +1318,7 @@ static void MAIN_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
                 return;
             if (Channel == Next)
                 return;
-            SelectMemory(Next);
+            MAIN_SelectMemory(Next);
 
 #ifdef ENABLE_VOICE
             if (!bKeyHeld) {

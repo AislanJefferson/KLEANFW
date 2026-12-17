@@ -21,6 +21,7 @@
 
 #include <stdint.h>
 #include "driver/keyboard.h"
+#include "frequencies.h"
 
 #ifdef ENABLE_GOGUFW_CALLTX
 extern bool gCallToneTxActive;
@@ -32,6 +33,8 @@ void MAIN_SendPmrCallToneAction(void);
 #endif
 KEY_Code_t MAIN_PlayRogerPreview(uint8_t mode);
 void MAIN_SetStep(uint8_t sortedIndex);
+void MAIN_SelectMemory(uint16_t channel);
+void MAIN_SelectVfoBand(FREQUENCY_Band_t band);
 void channelMoveSwitch(void);
 
 #endif

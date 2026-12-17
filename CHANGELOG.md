@@ -3,6 +3,15 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- In both Full Watch modes, pressing PTT twice in Spectrum now applies the
+  peak channel or frequency to the selected position (C or D) in RAM. A, B,
+  PriCh1 and PriCh2 keep their original settings. Tested on the host with
+  Fusion and on the radio.
+
 ## KLEANFW 0.4.1 — 2026-12-16
 
 F Lock now always applies, and TXLock ON blocks TX on its channel even inside

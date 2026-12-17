@@ -1480,6 +1480,7 @@ Ao sair com o segundo PTT:
 
 - **Spectrum em MR**: o rádio vai para o canal do pico, com as configurações do canal.
 - **Spectrum em VFO**: o rádio vai para o VFO (ou continua nele), mesmo que a frequência esteja salva num canal MR (nada do canal é aplicado). A frequência entra como se tivesse sido digitada, mas com a largura de banda da escuta do Spectrum: 25k vira **W**, 12,5k vira **N** e 6,25k vira **N+**. Como N+ é a opção global **SetNFM**, ela é ligada ou desligada para bater com o Spectrum, o que vale para todos os canais Narrow. Modulação, passo e potência são os do VFO. Tons, offset e reverse são zerados. A frequência é a do pico, sem arredondar para o passo do VFO.
+- Em **FULL RX RESPOND** e **MAIN TX FULL RX**, se **C ou D** estiver selecionado, o segundo **PTT** substitui o canal ou a frequência dessa posição na RAM. A, B e os valores de `PriCh1` e `PriCh2` ficam preservados.
 
 A largura de banda de escuta começa igual à do VFO ou canal ativo ao apertar F+5 (W = 25k, N = 12,5k, N com SetNFM = 6,25k), e o filtro é o mesmo que o rádio usa nesses modos.
 
