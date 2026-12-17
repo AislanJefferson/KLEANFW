@@ -26,7 +26,7 @@ What sets KLEANFW apart:
   hopping and the message encryption.
 - **Flash that lasts.** The SPI flash is erased far less often, so settings
   saves, Messenger traffic and tuning do not wear it out.
-- **Safe defaults.** On a first install, transmit is limited to the stock UV-K5
+- **Safe defaults.** On a first install, transmit is limited to the stock UV-K5/K1
   bands (144–148, 220–225 and 430–440 MHz) until you change F Lock, and fresh
   channels start in Narrow.
 - **Room for fixes.** Rarely used features were moved out of the build so that
