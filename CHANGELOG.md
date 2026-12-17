@@ -3,22 +3,13 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
-
-### Fixed
-
-- In both Full Watch modes, pressing PTT twice in Spectrum now applies the
-  peak channel or frequency to the selected position (C or D) in RAM. A, B,
-  PriCh1 and PriCh2 keep their original settings. Tested on the host with
-  Fusion and on the radio.
-
 ## KLEANFW 0.4.1 — 2026-12-16
 
 F Lock now always applies, and TXLock ON blocks TX on its channel even inside
 the plan. TXLock defaults to OFF, and the first boot clears the old ON bits
 (no sector erase). Same EEPROM layout as 0.4.0; the CHIRP module only changes
 the TXLock help text and its version. Apps byte-identical to 0.4.0. Image
-120,636 / 120,832 bytes (196 bytes free); RAM 15,616 / 16,384 bytes at link
+120,600 / 120,832 bytes (232 bytes free); RAM 15,616 / 16,384 bytes at link
 time. Radio-tested.
 
 ### Changed
@@ -46,6 +37,13 @@ time. Radio-tested.
   TX ignores F Lock". After the migration every channel is OFF, so flashing
   0.4.0 back, uploading a new CHIRP image to an old firmware or Beaming a
   channel to an old radio lets voice TX bypass the plan there.
+
+### Fixed
+
+- In both Full Watch modes, pressing PTT twice in Spectrum now applies the
+  peak channel or frequency to the selected position (C or D) in RAM. A, B,
+  PriCh1 and PriCh2 keep their original settings. -36 B. Radio-tested. Added
+  when 0.4.1 was re-published on 2026-12-17.
 
 ## KLEANFW 0.4.0 — 2026-12-16
 

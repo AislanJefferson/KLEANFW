@@ -1949,7 +1949,7 @@ Cada app tem no máximo 4 KiB de código.
 
 ### 29.3 Espaço e otimizações de build
 
-A Flash interna é de **120.832 bytes**, e a versão 0.4.1 usa **120.636 bytes** (incluindo os 920 bytes do stub do multiboot): restam **196 bytes**. Recursos novos precisam liberar espaço.
+A Flash interna é de **120.832 bytes**, e a versão 0.4.1 usa **120.600 bytes** (incluindo os 920 bytes do stub do multiboot): restam **232 bytes**. Recursos novos precisam liberar espaço.
 
 Técnicas já usadas no projeto:
 
