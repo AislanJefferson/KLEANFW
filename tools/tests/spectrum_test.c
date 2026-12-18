@@ -291,7 +291,7 @@ static void test_geometry(void)
     initialCalibrationPending = true;
     RearmRuntimeState();
     sweep();
-    // A-B scan range entirely inside 630-840 MHz must measure every point.
+    // A 1501-point A-B scan range must measure every point.
     gScanRangeStart = 65000000;
     gScanRangeStop = 80000000;
     SetScanGeometry(S_STEP_100_0kHz, STEPS_64);
@@ -682,17 +682,17 @@ static void test_tuning(void)
     assert(ScanFrequencyAt(8) == 65000000);
     type_frequency("800000");
     assert(ScanFrequencyAt(8) == 80000000);
-    // Window crosses 630 MHz and 840 MHz smoothly without jumping.
+    // UP/DOWN moves the window by exactly one pan step.
     SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
     CenterVfoScanWindowOn(62990000);
-    const uint32_t before630 = windowStart;
+    const uint32_t beforeUp = windowStart;
     press(KEY_UP, 4);
-    assert(windowStart == before630 + settings.frequencyChangeStep);
+    assert(windowStart == beforeUp + settings.frequencyChangeStep);
     assert(windowStart < 63000000 && GetFEnd() > 63000000);
     CenterVfoScanWindowOn(84010000);
-    const uint32_t before840 = windowStart;
+    const uint32_t beforeDown = windowStart;
     press(KEY_DOWN, 4);
-    assert(windowStart == before840 - settings.frequencyChangeStep);
+    assert(windowStart == beforeDown - settings.frequencyChangeStep);
     assert(windowStart < 84000000 && GetFEnd() > 84000000);
     SetScanGeometry(S_STEP_1_0kHz, STEPS_16);
     type_frequency("000");
@@ -1033,14 +1033,14 @@ static void main_type_digits(const char *digits)
 static void test_main_interface(void)
 {
     reset();
-    // RX_freq_check allows 630-840 MHz while keeping global bounds F_MIN..F_MAX.
+    // RX_freq_check keeps the global bounds F_MIN..F_MAX.
     assert(RX_freq_check(F_MIN - 1) < 0);
     assert(RX_freq_check(F_MAX + 1) < 0);
     assert(RX_freq_check(63000000) == 0);
     assert(RX_freq_check(73500000) == 0);
     assert(RX_freq_check(83999999) == 0);
 
-    // Restricted F_LOCK plans still block TX in 630-840 MHz; UNLOCK ALL allows it.
+    // TX_freq_check follows the selected F_LOCK plan.
     gSetting_F_LOCK = F_LOCK_STOCK;
     assert(TX_freq_check(70000000) != 0);
     gSetting_F_LOCK = F_LOCK_FRS;
@@ -1050,7 +1050,7 @@ static void test_main_interface(void)
     gSetting_F_LOCK = F_LOCK_NONE;
     assert(TX_freq_check(70000000) == 0);
 
-    // Direct keypad entry on main VFO screen accepts 630-840 MHz without clamping.
+    // Direct keypad entry on main VFO screen keeps the typed frequency.
     main_type_digits("700000");
     assert(gTxVfo->pRX->Frequency == 70000000 && gTxVfo->Band == BAND7_470MHz);
     main_type_digits("630000");
@@ -1058,7 +1058,7 @@ static void test_main_interface(void)
     main_type_digits("839975");
     assert(gTxVfo->pRX->Frequency == 83997500 && gTxVfo->Band == BAND7_470MHz);
 
-    // UP/DOWN on main VFO screen crosses 630 MHz upward and 840 MHz downward cleanly.
+    // UP/DOWN on main VFO screen moves by exactly one step.
     gTxVfo->STEP_SETTING = STEP_12_5kHz;
     gTxVfo->StepFrequency = 1250;
     RADIO_SetSimplexFrequency(gTxVfo, 62998750);
@@ -1075,7 +1075,7 @@ static void test_main_interface(void)
     assert(gTxVfo->pRX->Frequency == 83998750 && tuned == 83998750);
     MAIN_ProcessKeys(KEY_DOWN, false, false);
 
-    // MR channel stored inside 630-840 MHz reloads cleanly.
+    // Stored MR channel reloads its exact frequency.
     memory(50, 72512500, 1);
     gEeprom.ScreenChannel[0] = gEeprom.MrChannel[0] = 50;
     RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);
@@ -1310,6 +1310,6 @@ int main(void)
     test_seek();
     test_main_interface();
     test_airband();
-    puts("Spectrum + Main + Airband PASS: 15 steps, 8 counts, MR 1..1024, A/B/C/D, 630-840 MHz, airband 8.33/25 kHz, keyboard, RX, display, REG_43");
+    puts("Spectrum + Main + Airband PASS: 15 steps, 8 counts, MR 1..1024, A/B/C/D, airband 8.33/25 kHz, keyboard, RX, display, REG_43");
     return 0;
 }

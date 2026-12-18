@@ -3,37 +3,13 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
-
-### Fixed
-
-- **Spectrum (F+5)** keeps the VFO window center across all step (`1`/`7`)
-  and sample-count (`4`) changes, preventing 8.33 kHz and 25 kHz airband
-  grids from drifting off-channel when switching steps.
-- In `8.33 kHz` mode, VFO panning (`UP`/`DOWN`) and pan-step adjustments
-  (`2`/`8`) use exact 25 kHz (3-interval) multiples so long panning keeps
-  zero accumulated frequency drift.
-- Avoid 32-bit overflow in the frequency ruler (`DrawTicks`) on scan ranges
-  wider than 33.82 MHz with fewer than 512 samples.
-
-Image 120,108 / 120,832 bytes (+16 bytes vs 0.4.3, 724 bytes free); RAM
-15,616 / 16,384 bytes unchanged. Host-tested with ASan and UBSan; radio-tested.
-
 ## KLEANFW 0.4.3 — 2026-12-18
 
-The 630–840 MHz gap is gone from reception, the VFO and Spectrum, and Spectrum
-(F+5) gets a reworked sweep, tuning and handoff. Same EEPROM layout as 0.4.2;
-the CHIRP module only changes its version. Spectrum scan filter values, apps
-and Spectrum 3D are unchanged (apps byte-identical to 0.4.2). Image 120,092 /
-120,832 bytes (-80 bytes vs 0.4.2, 740 bytes free); RAM 15,616 / 16,384 bytes
-at link time. Host-tested with ASan and UBSan; radio-tested.
-
-### Changed
-
-- Removed the 630–840 MHz frequency restriction in both the main interface
-  (`RX_freq_check`, keypad frequency entry and VFO `UP/DOWN` stepping) and
-  **Spectrum (F+5)**. Restricted `F Lock` TX plans (`STOCK`, `GMRS/FRS` and
-  `DISABLE ALL`) and the optional `350 En` setting remain unchanged.
+Spectrum (F+5) gets a reworked sweep, tuning and handoff. Same EEPROM layout as
+0.4.2; the CHIRP module only changes its version. Spectrum scan filter values,
+apps and Spectrum 3D are unchanged (apps byte-identical to 0.4.2). Image
+120,108 / 120,832 bytes (-64 bytes vs 0.4.2, 724 bytes free); RAM 15,616 /
+16,384 bytes at link time. Host-tested with ASan and UBSan; radio-tested.
 
 ### Fixed
 
@@ -45,7 +21,7 @@ at link time. Host-tested with ASan and UBSan; radio-tested.
 - Large ranges temporarily use the smallest step that fits 65,535 positions.
   The display reports the effective step and sample count. Interlaced sweeps
   finish at the limit and three 8.33 kHz intervals span exactly 25 kHz.
-  Tuning respects RX limits (18–1300 MHz) and `350 En`.
+  Tuning respects RX limits and `350 En`.
 - The audio trigger uses current measurements with per-band dBm correction.
   Calibration keeps at least 10 dB of scale. Fixed listening preserves the
   sweep history and changing modulation keeps the tuned RF path. BYP/RAW
@@ -55,6 +31,15 @@ at link time. Host-tested with ASan and UBSan; radio-tested.
   visible, changing geometry clears old samples, and panning with UP/DOWN
   replaces old samples directly without blanking the graph. VFO to MR starts
   on ALL. Holding EXIT to wake the display or close the gain menu acts once.
+- The VFO window center is kept across all step (`1`/`7`) and sample-count
+  (`4`) changes, so 8.33 kHz and 25 kHz airband grids no longer drift
+  off-channel when switching steps. Added when 0.4.3 was re-published on
+  2026-12-18, like the next two items.
+- In `8.33 kHz` mode, VFO panning (`UP`/`DOWN`) and pan-step adjustments
+  (`2`/`8`) use exact 25 kHz (3-interval) multiples so long panning keeps
+  zero accumulated frequency drift.
+- No 32-bit overflow in the frequency ruler (`DrawTicks`) on scan ranges wider
+  than 33.82 MHz with fewer than 512 samples.
 
 ## KLEANFW 0.4.2 — 2026-12-18
 

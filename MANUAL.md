@@ -195,7 +195,7 @@ Com `SetTmr = ON` (padrão), o cronômetro de RX/TX ocupa o lugar de `MO`/`XB`/`
 
 ### 5.1 Digitando frequência ou canal
 
-- **Em VFO**: digite 6 dígitos em MHz (7 dígitos acima de 1 GHz). Exemplo: `1 4 5 5 0 0` = 145,500 MHz. O formato vem da frequência de antes da digitação e não muda enquanto você digita. Acima de 1 GHz, o 1º dígito escolhe: `0` = abaixo de 1 GHz com 4 dígitos de MHz (`0 1 2 5 3 0 0` = 125,300 MHz), `1` = 1xxx MHz (`1 2 4 0 0 0 0` = 1240,000 MHz), `2` a `9` = 6 dígitos (`4 6 2 3 0 0` = 462,300 MHz, já que o máximo é 1300 MHz). Cada dígito já aplica o valor parcial; a recepção cobre continuamente de 18 a 1300 MHz (sem bloqueio entre 630 e 840 MHz; 350–400 MHz depende de `350 En`) e a frequência é ajustada aos limites e ao passo.
+- **Em VFO**: digite 6 dígitos em MHz (7 dígitos acima de 1 GHz). Exemplo: `1 4 5 5 0 0` = 145,500 MHz. O formato vem da frequência de antes da digitação e não muda enquanto você digita. Acima de 1 GHz, o 1º dígito escolhe: `0` = abaixo de 1 GHz com 4 dígitos de MHz (`0 1 2 5 3 0 0` = 125,300 MHz), `1` = 1xxx MHz (`1 2 4 0 0 0 0` = 1240,000 MHz), `2` a `9` = 6 dígitos (`4 6 2 3 0 0` = 462,300 MHz, já que o máximo é 1300 MHz). Cada dígito já aplica o valor parcial; a frequência é ajustada à banda válida e ao passo.
 - **Em MR**: digite até 4 dígitos do canal. Com 4 dígitos confirma na hora; senão confirma em cerca de 2 s (ou com **MENU**).
 - **EXIT** apaga o último dígito; com todos apagados, restaura o VFO anterior.
 - **Frequência digitada entra em simplex limpo**: ao digitar uma frequência no VFO, CTCSS/DCS (RX e TX), direção e valor do offset e Reverse voltam para OFF. Potência, largura de banda, passo, modulação e scrambler são mantidos. Para usar uma repetidora no VFO, configure `TxODir`, `TxOffs` e os tons **depois** de digitar a frequência, ou copie um canal gravado com **F+1**. Cancelar com EXIT restaura os valores anteriores.
@@ -1420,7 +1420,7 @@ Canais criados pela busca de frequência mantêm a potência que estava em uso, 
 
 **Na faixa A–B**, o Spectrum usa os limites definidos e mostra o passo em uso e o número de pontos de recepção. A contagem inclui o limite superior quando o passo chega exatamente até ele. Se a faixa exigir mais de 65.535 posições, o rádio aumenta o passo temporariamente até a menor opção que caiba. Ao sair, a preferência anterior continua salva, a menos que você mude o passo. As teclas **1 / 7** percorrem os passos compatíveis. A faixa fica fixa e as teclas **4**, **5** e **MENU** curto ficam inativas no gráfico.
 
-A varredura e a sintonia cobrem continuamente de 18 a 1300 MHz (sem bloqueio entre 630 e 840 MHz). Com `350 En` desligado, a varredura pula as frequências de 350 até antes de 400 MHz; na faixa A–B, esse trecho fica vazio no gráfico. Ao digitar dentro dele, o rádio escolhe a borda válida mais próxima, e **UP/DOWN** atravessa o trecho no sentido do ajuste.
+Com `350 En` desligado, a varredura pula as frequências de 350 até antes de 400 MHz; na faixa A–B, esse trecho fica vazio no gráfico. Ao digitar dentro dele, o rádio escolhe a borda válida mais próxima, e **UP/DOWN** atravessa o trecho no sentido do ajuste.
 
 Quando uma transmissão acaba, o Spectrum percebe em até ~45 ms, corta o áudio e volta a varrer. Se outro canal ou passo estiver transmitindo, ele é sintonizado logo em seguida: numa lista FRS de ~22 canais, cerca de 0,1 s depois do fim da anterior. Uma transmissão em andamento não é interrompida por outra mais forte.
 
@@ -1706,7 +1706,7 @@ O acesso dura até o próximo boot normal.
 | **STOCK** | Faixas de TX do UV-K5 original (FCC ID XBPUV-K5 na Lista de Rádios Importados da Anatel): **144–148 MHz**, **220–225 MHz** e **430–440 MHz** (limite superior excluído) |
 | **GMRS/FRS** | Só nos canais GMRS/FRS que são de uso geral na Anatel (Ato 14448, Tabela XII): **462,5625–462,7125 MHz** e **467,5625–467,7125 MHz** |
 | **DISABLE ALL** | Nenhum TX |
-| **UNLOCK ALL** | Todas as bandas suportadas (18–1300 MHz). Exige **três confirmações** (aparece `READ MANUAL`) |
+| **UNLOCK ALL** | Todas as bandas suportadas. Exige **três confirmações** (aparece `READ MANUAL`) |
 
 - STOCK cobre 2 m, 1,25 m e 70 cm, faixas de radioamador: transmitir nelas exige licença (COER).
 - O firmware não limita a potência. A regra da Anatel é escrita para rádios homologados de uso geral: você é responsável por cumprir as normas.
@@ -1954,7 +1954,7 @@ Cada app tem no máximo 4 KiB de código.
 
 ### 29.3 Espaço e otimizações de build
 
-A Flash interna é de **120.832 bytes**, e a versão 0.4.3 usa **120.092 bytes** (incluindo os 920 bytes do stub do multiboot): restam **740 bytes**. Recursos novos precisam liberar espaço.
+A Flash interna é de **120.832 bytes**, e a versão 0.4.3 usa **120.108 bytes** (incluindo os 920 bytes do stub do multiboot): restam **724 bytes**. Recursos novos precisam liberar espaço.
 
 Técnicas já usadas no projeto:
 

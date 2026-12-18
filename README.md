@@ -195,7 +195,7 @@ cmake --preset Fusion --fresh && cmake --build --preset Fusion
 ```
 
 The image must fit in **120,832 bytes**, multiboot loader included; 0.4.3 uses
-120,092. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
+120,108. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
 [native on macOS](BUILD_VSCODE_MAC.md).
 
 ## Credits and license
