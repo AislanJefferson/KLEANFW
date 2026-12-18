@@ -14,12 +14,12 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   nothing is rewritten. A band VFO or channel whose flags were never saved shows
   W instead of N after the update (CHIRP still reads that unwritten bit as NFM).
   Flash optimizations reduce the Fusion image to 120,172 bytes (-428 bytes vs.
-  0.4.1, 660 bytes free).
+  0.4.1, 660 bytes free). Radio-tested.
 
 ### Fixed
 
 - Fast channel scan shows the scanned channel's own scrambler (a HOP channel
-  shows `W`) instead of the one from the RX VFO.
+  shows `W`) instead of the one from the RX VFO. Radio-tested.
 
 ## KLEANFW 0.4.1 — 2026-12-16
 
