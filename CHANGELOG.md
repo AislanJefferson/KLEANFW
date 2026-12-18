@@ -3,7 +3,14 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.4.3 — 2026-12-18
+
+The 630–840 MHz gap is gone from reception, the VFO and Spectrum, and Spectrum
+(F+5) gets a reworked sweep, tuning and handoff. Same EEPROM layout as 0.4.2;
+the CHIRP module only changes its version. Spectrum scan filter values, apps
+and Spectrum 3D are unchanged (apps byte-identical to 0.4.2). Image 120,092 /
+120,832 bytes (-80 bytes vs 0.4.2, 740 bytes free); RAM 15,616 / 16,384 bytes
+at link time. Host-tested with ASan and UBSan; radio-tested.
 
 ### Changed
 
@@ -32,10 +39,6 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   visible, changing geometry clears old samples, and panning with UP/DOWN
   replaces old samples directly without blanking the graph. VFO to MR starts
   on ALL. Holding EXIT to wake the display or close the gain menu acts once.
-
-Spectrum scan filter values, EEPROM layout, apps and Spectrum 3D are unchanged.
-Image 120,092 / 120,832 bytes (-80 bytes vs 0.4.2, 740 bytes free); RAM
-15,616 / 16,384 bytes unchanged. Host-tested with ASan and UBSan; radio-tested.
 
 ## KLEANFW 0.4.2 — 2026-12-18
 
