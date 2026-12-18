@@ -322,7 +322,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | **RxCTCS / TxCTCS** | OFF, 67.0–254.1 Hz (50 tons) | OFF | Tom CTCSS de RX / TX *(canal)* |
 | **TxODir** | OFF, +, − | OFF | Direção do offset de repetidora *(canal)* |
 | **TxOffs** | 0 a 999.99999 MHz | 0 | Valor do offset *(canal)* |
-| **W/N** | WIDE, NARROW | NARROW | Largura de banda *(canal)* |
+| **W/N** | WIDE, NARROW | WIDE | Largura de banda *(canal)* |
 | **SetNFM** | NARROW, NARROWER | NARROW | O que "Narrow" significa no rádio todo |
 | **Scramb** | OFF, 2600–3500 Hz, HOP | OFF | Scrambler de voz *(canal)* |
 | **BusyCL** | OFF, ON | OFF | Impede TX com o canal ocupado *(canal)* |
@@ -409,7 +409,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Opções**:
   - `WIDE`;
   - `NARROW`: 12,5 kHz, ou 6,25 kHz se `SetNFM = NARROWER`.
-- **Padrão**: NARROW.
+- **Padrão**: WIDE.
 - **Quando mudar**: use a mesma largura dos outros rádios da conversa. Com largura diferente, a voz fica baixa e distorcida (larga demais) ou estoura (estreita demais).
 - **Atenção**:
   - A tabela completa de filtros está na seção 13. A ação lateral **WIDE NARROW** troca a largura temporariamente.
@@ -1323,7 +1323,7 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 
 - **W/N** define a banda de cada canal. **SetNFM** define se "Narrow" significa N (12,5 kHz) ou N+ (6,25 kHz) em todos os canais.
 - Na tela: `W` / `N` / `N+` (GUI CLASSIC) ou `WIDE` / `NAR` / `NAR+` (GUI TINY).
-- **Padrões**: canais e VFOs novos em FM ficam em **Narrow**; AM fica em Wide. O Reset deixa `SetNFM = NARROW`.
+- **Padrões**: canais e VFOs novos ficam em **Wide** (mesmo padrão do firmware F4HWN). O mesmo vale para o Reset e para o Search Frequency + SAVE; o Search Tone mantém o `W/N` do canal. Canais e VFOs já gravados mantêm o `W/N` escolhido. O Reset deixa `SetNFM = NARROW`.
 - N e N+ usam o mesmo filtro para sinal fraco, então **N+ não aumenta o alcance** e reduz o desvio de TX.
 - **Exceção, HOP**: num canal com `Scramb = HOP` (em FM), TX e RX usam sempre Wide, e a tela mostra `W`. O `W/N` gravado volta a valer quando o HOP é desligado (seção 12.3).
 
@@ -1396,7 +1396,7 @@ Requer o `Search.app`.
 2. Escolha o canal com **UP/DOWN** ou 4 dígitos. Vazios aparecem como `CH-xxxx`; ocupados mostram número e nome.
 3. **MENU** e confirme `SAVE?` com **MENU** de novo. O canal abre direto em MR.
 
-Canais criados pela busca mantêm a potência que estava em uso, ficam em **NARROW** e, na banda aérea, em **AM**.
+Canais criados pela busca de frequência mantêm a potência que estava em uso, ficam em **WIDE** e, na banda aérea, em **AM** (a busca de tom mantém o `W/N` do canal).
 
 ---
 
@@ -1712,7 +1712,7 @@ O acesso dura até o próximo boot normal.
 > [!WARNING]
 > **As duas opções de Reset (VFO e ALL) apagam a memória de canais.** ALL também apaga as configurações. Faça backup com o CHIRP antes.
 
-Depois do reset: VFO A = 145,500 MHz, VFO B = 433,500 MHz, ambos em Narrow, e `SetNFM = NARROW`. O rádio pede `SURE?`, mostra `WAIT!` e reinicia.
+Depois do reset: VFO A = 145,500 MHz, VFO B = 433,500 MHz, ambos em Wide, e `SetNFM = NARROW`. O rádio pede `SURE?`, mostra `WAIT!` e reinicia.
 
 ---
 
@@ -1833,7 +1833,7 @@ O módulo CHIRP é licenciado pela GNU GPL v2 ou posterior (`LICENSE-GPL-2.0.txt
 
 - **Espere cerca de 2 s antes de desligar** depois de mudar algo: as alterações são gravadas de uma vez após uma pausa (seção 27.5).
 - **Faça backup com o CHIRP** antes de atualizar, de usar `Reset` e de mexer em `SetCfg`.
-- Use **Narrow (12,5 kHz)** como padrão. N+ não melhora o alcance e reduz o desvio de TX.
+- Use **Narrow (12,5 kHz)** quando o grupo usa canais de 12,5 kHz; Wide é o padrão. N+ não melhora o alcance e reduz o desvio de TX.
 - Use **`ChDisp = NAME+FREQ`** para ver o nome e a frequência do canal ao mesmo tempo.
 - Grave as frequências do grupo em canais de memória e use **listas de scan** (`ChList`) para separar grupos de canais.
 - Use **PriCh1/PriCh2** com Full Watch para nunca perder o canal principal do grupo.
