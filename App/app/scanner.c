@@ -209,7 +209,7 @@ static void SCANNER_SaveSelectedChannel(void)
 {
     if (!gScanSingleFrequency) {
         RADIO_InitInfo(gTxVfo, gScanChannel, gScanFrequency);
-        gTxVfo->Modulation = FREQUENCY_GetBand(gScanFrequency) == BAND2_108MHz
+        gTxVfo->Modulation = gTxVfo->Band == BAND2_108MHz
             ? MODULATION_AM : MODULATION_FM;
 
         if (gScanUseCssResult) {
@@ -229,11 +229,9 @@ static void SCANNER_SaveSelectedChannel(void)
         gTxVfo->freq_config_TX.Code     = gScanCssResultCode;
     }
 
-    /* RADIO_InitInfo() deliberately creates a LOW1/WIDE default profile for
-     * generic callers.  A scanner save must instead preserve the user's TX
-     * power selection and create a normal narrow-band memory channel. */
+    /* Preserve the user's TX power selection.  Frequency search inherits the
+     * Wide default from RADIO_InitInfo(); tone search keeps the channel's W/N. */
     gTxVfo->OUTPUT_POWER = scannerSavePower;
-    gTxVfo->CHANNEL_BANDWIDTH = BANDWIDTH_NARROW;
     RADIO_ConfigureSquelchAndOutputPower(gTxVfo);
 
     gTxVfo->CHANNEL_SAVE = gScanChannel;

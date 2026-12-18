@@ -17,6 +17,7 @@
  */
 
 #include "driver/bk4819-regs.h"
+#include <assert.h>
 #include <string.h>
 
 #include "am_fix.h"
@@ -351,12 +352,101 @@ void RADIO_ConfigureChannel(const unsigned int VFO, const unsigned int configure
 
         uint16_t bandIdx = channel - FREQ_CHANNEL_FIRST;
         RADIO_InitInfo(pVfo, channel, frequencyBandTable[bandIdx].lower);
-        if (pVfo->Modulation != MODULATION_AM)
-            pVfo->CHANNEL_BANDWIDTH = BANDWIDTH_NARROW;   // fresh VFO: N+ with SetNFM
         return;
     }
 
     RADIO_LoadChannel(pVfo, channel, VFO, configure);
+}
+
+// Decode a 16-byte channel record at `base` into `pVfo`.
+// When `fallbackFreq` is non-zero (RADIO_LoadChannel), an erased 0xFFFFFFFF
+// frequency uses `fallbackFreq`; when zero (scan/spectrum preview), 0 or
+// 0xFFFFFFFF returns false without modifying `pVfo`.
+bool RADIO_LoadChannelRecord(VFO_Info_t *pVfo, uint32_t base, uint32_t fallbackFreq)
+{
+    struct {
+        uint32_t Frequency;
+        uint32_t Offset;
+        uint8_t  data[8];
+    } raw;
+    static_assert(sizeof(raw) == 16, "channel record is 16 bytes");
+    static_assert(BANDWIDTH_WIDE == 0 && BANDWIDTH_NARROW == 1, "bandwidth bit encoding");
+    static_assert(STEP_12_5kHz < 0x40u, "default step fits 6-bit field");
+
+    PY25Q16_ReadBuffer(base, &raw, sizeof(raw));
+
+    uint32_t rxFreq = raw.Frequency;
+    if (fallbackFreq) {
+        if (rxFreq == 0xFFFFFFFFu)
+            rxFreq = fallbackFreq;
+    } else if (rxFreq == 0u || rxFreq == 0xFFFFFFFFu) {
+        return false;
+    }
+
+    pVfo->freq_config_RX.Frequency = rxFreq;
+    pVfo->TX_OFFSET_FREQUENCY = (raw.Offset >= _1GHz_in_KHz) ? (_1GHz_in_KHz / 100) : raw.Offset;
+
+    uint8_t tmp = raw.data[3] & 0x0Fu;
+    if (tmp > TX_OFFSET_FREQUENCY_DIRECTION_SUB)
+        tmp = TX_OFFSET_FREQUENCY_DIRECTION_OFF;
+    pVfo->TX_OFFSET_FREQUENCY_DIRECTION = tmp;
+
+    uint8_t mod = raw.data[3] >> 4;
+    if (mod >= MODULATION_UKNOWN)
+        mod = MODULATION_FM;
+    pVfo->Modulation = mod;
+
+    uint8_t d4 = raw.data[4];
+    if (d4 == 0xFFu)
+        d4 = (OUTPUT_POWER_LOW1 << 2);  /* Unwritten record: LOW1, Wide, flags OFF. */
+    pVfo->FrequencyReverse  = (d4 >> 0) & 1u;
+    pVfo->CHANNEL_BANDWIDTH = (d4 >> 1) & 1u;
+    pVfo->OUTPUT_POWER      = (d4 >> 2) & 7u;
+    pVfo->BUSY_CHANNEL_LOCK = (d4 >> 5) & 1u;
+    pVfo->TX_LOCK           = (d4 >> 6) & 1u;
+
+    uint8_t d6 = raw.data[6];
+    if (d6 == 0xFFu)
+        d6 = STEP_12_5kHz;
+    pVfo->NO_FSK_TX = (d6 >> 7) & 1u;
+    pVfo->NO_ROGER  = (d6 >> 6) & 1u;
+    d6 &= 0x3Fu;
+    if (d6 >= STEP_N_ELEM)
+        d6 = STEP_12_5kHz;
+    pVfo->STEP_SETTING  = d6;
+    pVfo->StepFrequency = gStepFrequencyTable[d6];
+
+    tmp = raw.data[7];
+#if !defined(ENABLE_FEAT_F4HWN) || defined(ENABLE_GOGUFW_SCRAMBLER)
+    if (tmp > (ARRAY_SIZE(gSubMenu_SCRAMBLER) - 1))
+        tmp = 0;
+    pVfo->SCRAMBLING_TYPE = tmp;
+#else
+    pVfo->SCRAMBLING_TYPE = 0;
+#endif
+
+#ifdef ENABLE_DTMF_CALLING
+    if (raw.data[5] == 0xFFu) {
+        pVfo->DTMF_DECODING_ENABLE = false;
+        pVfo->DTMF_PTT_ID_TX_MODE  = PTT_ID_OFF;
+    } else {
+        pVfo->DTMF_DECODING_ENABLE = (raw.data[5] >> 0) & 1u;
+        uint8_t pttId = (raw.data[5] >> 1) & 7u;
+        pVfo->DTMF_PTT_ID_TX_MODE  = pttId < ARRAY_SIZE(gSubMenu_PTT_ID) ? pttId : PTT_ID_OFF;
+    }
+#else
+    /* When raw.data[5] == 0xFF, ((0xFF >> 1) & 7) == 7 >= ARRAY_SIZE(gSubMenu_PTT_ID) -> PTT_ID_OFF. */
+    static_assert(ARRAY_SIZE(gSubMenu_PTT_ID) <= 7, "0xFF maps to PTT_ID_OFF");
+    uint8_t pttId = (raw.data[5] >> 1) & 7u;
+    pVfo->DTMF_PTT_ID_TX_MODE = pttId < ARRAY_SIZE(gSubMenu_PTT_ID) ? pttId : PTT_ID_OFF;
+#endif
+
+    pVfo->freq_config_RX.CodeType = (raw.data[2] >> 0) & 0x0Fu;
+    pVfo->freq_config_TX.CodeType = (raw.data[2] >> 4) & 0x0Fu;
+    RADIO_ValidateAndSetCode(&pVfo->freq_config_RX, raw.data[0]);
+    RADIO_ValidateAndSetCode(&pVfo->freq_config_TX, raw.data[1]);
+
+    return true;
 }
 
 // Load an already validated memory or band record into its actual owner.
@@ -394,111 +484,7 @@ void RADIO_LoadChannel(VFO_Info_t *pVfo, uint16_t channel, unsigned int VFO, uns
         base = 0x009000 + ((channel - FREQ_CHANNEL_FIRST) * 32) + (VFO * 16);
 
     if (configure == VFO_CONFIGURE_RELOAD || IS_FREQ_CHANNEL(channel))
-    {
-        uint8_t tmp;
-        uint8_t data[8];
-        
-        // ***************
-
-        PY25Q16_ReadBuffer(base + 8, data, sizeof(data));
-
-        tmp = data[3] & 0x0F;
-        if (tmp > TX_OFFSET_FREQUENCY_DIRECTION_SUB)
-            tmp = 0;
-        pVfo->TX_OFFSET_FREQUENCY_DIRECTION = tmp;
-        tmp = data[3] >> 4;
-        if (tmp >= MODULATION_UKNOWN)
-            tmp = MODULATION_FM;
-        pVfo->Modulation = tmp;
-
-        tmp = data[6];
-        if (tmp == 0xFF)
-        {
-            pVfo->NO_FSK_TX = false;
-            pVfo->NO_ROGER  = false;
-            tmp = STEP_12_5kHz;
-        }
-        else
-        {
-            pVfo->NO_FSK_TX = !!((tmp >> 7) & 1u);
-            pVfo->NO_ROGER  = !!((tmp >> 6) & 1u);
-            tmp &= 0x3F;
-            if (tmp >= STEP_N_ELEM)
-                tmp = STEP_12_5kHz;
-        }
-        pVfo->STEP_SETTING  = tmp;
-        pVfo->StepFrequency = gStepFrequencyTable[tmp];
-
-        tmp = data[7];
-#if !defined(ENABLE_FEAT_F4HWN) || defined(ENABLE_GOGUFW_SCRAMBLER)
-        if (tmp > (ARRAY_SIZE(gSubMenu_SCRAMBLER) - 1))
-            tmp = 0;
-        pVfo->SCRAMBLING_TYPE = tmp;
-#else
-        pVfo->SCRAMBLING_TYPE = 0;
-#endif
-
-        pVfo->freq_config_RX.CodeType = (data[2] >> 0) & 0x0F;
-        pVfo->freq_config_TX.CodeType = (data[2] >> 4) & 0x0F;
-
-        RADIO_ValidateAndSetCode(&pVfo->freq_config_RX, data[0]);
-        RADIO_ValidateAndSetCode(&pVfo->freq_config_TX, data[1]);
-
-        if (data[4] == 0xFF)
-        {
-            pVfo->FrequencyReverse  = false;
-            /* Unwritten record: FM defaults to Narrow (N+ with SetNFM). */
-            pVfo->CHANNEL_BANDWIDTH = pVfo->Modulation == MODULATION_AM ? BANDWIDTH_WIDE
-                                                                         : BANDWIDTH_NARROW;
-            pVfo->OUTPUT_POWER      = OUTPUT_POWER_LOW1;
-            pVfo->BUSY_CHANNEL_LOCK = false;
-            pVfo->TX_LOCK = false;
-        }
-        else
-        {
-            const uint8_t d4 = data[4];
-            pVfo->FrequencyReverse  = !!((d4 >> 0) & 1u);
-            pVfo->CHANNEL_BANDWIDTH = !!((d4 >> 1) & 1u);
-            pVfo->OUTPUT_POWER      =   ((d4 >> 2) & 7u);
-            pVfo->BUSY_CHANNEL_LOCK = !!((d4 >> 5) & 1u);
-            pVfo->TX_LOCK           = !!((d4 >> 6) & 1u);
-        }
-
-        if (data[5] == 0xFF)
-        {
-#ifdef ENABLE_DTMF_CALLING
-            pVfo->DTMF_DECODING_ENABLE = false;
-#endif
-            pVfo->DTMF_PTT_ID_TX_MODE  = PTT_ID_OFF;
-        }
-        else
-        {
-#ifdef ENABLE_DTMF_CALLING
-            pVfo->DTMF_DECODING_ENABLE = ((data[5] >> 0) & 1u) ? true : false;
-#endif
-            uint8_t pttId = ((data[5] >> 1) & 7u);
-            pVfo->DTMF_PTT_ID_TX_MODE  = pttId < ARRAY_SIZE(gSubMenu_PTT_ID) ? pttId : PTT_ID_OFF;
-        }
-
-        // ***************
-
-        struct {
-            uint32_t Frequency;
-            uint32_t Offset;
-        } __attribute__((packed)) info;
-        PY25Q16_ReadBuffer(base, &info, sizeof(info));
-        if(info.Frequency==0xFFFFFFFF)
-            pVfo->freq_config_RX.Frequency = frequencyBandTable[band].lower;
-        else
-            pVfo->freq_config_RX.Frequency = info.Frequency;
-
-        if (info.Offset >= _1GHz_in_KHz)
-            info.Offset = _1GHz_in_KHz / 100;
-
-        pVfo->TX_OFFSET_FREQUENCY = info.Offset;
-
-        // ***************
-    }
+        RADIO_LoadChannelRecord(pVfo, base, frequencyBandTable[band].lower);
 
     uint32_t frequency = pVfo->freq_config_RX.Frequency;
 

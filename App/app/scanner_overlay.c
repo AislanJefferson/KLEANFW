@@ -63,7 +63,7 @@ bool SCANNER_OverlaySave(uint32_t frequency, uint16_t tone, uint8_t toneType,
             frequency = b; step = STEP_6_25kHz;
         } else { frequency = a; step = STEP_2_5kHz; }
         RADIO_InitInfo(gTxVfo, ch, frequency);
-        gTxVfo->Modulation = FREQUENCY_GetBand(frequency) == BAND2_108MHz
+        gTxVfo->Modulation = gTxVfo->Band == BAND2_108MHz
             ? MODULATION_AM : MODULATION_FM;
         gTxVfo->STEP_SETTING = step;
     } else {
@@ -74,7 +74,6 @@ bool SCANNER_OverlaySave(uint32_t frequency, uint16_t tone, uint8_t toneType,
     gTxVfo->freq_config_RX.Code = code;
     gTxVfo->freq_config_TX = gTxVfo->freq_config_RX;
     gTxVfo->OUTPUT_POWER = power;
-    gTxVfo->CHANNEL_BANDWIDTH = BANDWIDTH_NARROW;
     RADIO_ConfigureSquelchAndOutputPower(gTxVfo);
     gTxVfo->CHANNEL_SAVE = ch;
     gEeprom.MrChannel[gEeprom.TX_VFO] = ch;

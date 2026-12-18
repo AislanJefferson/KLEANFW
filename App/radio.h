@@ -158,6 +158,7 @@ void     RADIO_NextValidList(int8_t direction);
 bool     RADIO_CheckValidChannel(uint16_t channel, bool checkScanList, uint8_t scanList);
 uint16_t RADIO_FindNextChannel(uint16_t ChNum, int8_t Direction, bool bCheckScanList, uint8_t RadioNum);
 void     RADIO_InitInfo(VFO_Info_t *pInfo, const uint16_t ChannelSave, const uint32_t Frequency);
+bool     RADIO_LoadChannelRecord(VFO_Info_t *pVfo, uint32_t base, uint32_t fallbackFreq);
 void     RADIO_LoadChannel(VFO_Info_t *vfo, uint16_t channel, unsigned int slot, unsigned int configure);
 void     RADIO_ConfigureChannel(const unsigned int VFO, const unsigned int configure);
 void     RADIO_ConfigureSquelchAndOutputPower(VFO_Info_t *pInfo);

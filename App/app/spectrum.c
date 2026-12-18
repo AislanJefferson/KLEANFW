@@ -838,11 +838,11 @@ static void CacheSpectrumChannel(uint16_t ordinal)
     if (spectrumDisplayName[0] == '\0')
         sprintf(spectrumDisplayName, "M:%u", channel + 1);
 
-    ChannelScanDisplayInfo_t info;
-    if (SETTINGS_FetchChannelScanDisplayInfo(channel, &info))
+    VFO_Info_t vfo;
+    if (RADIO_LoadChannelRecord(&vfo, channel * 16u, 0))
     {
-        spectrumDisplayModulation = info.modulation;
-        spectrumDisplayListenBw = ListenBwFor(info.channelBandwidth);
+        spectrumDisplayModulation = vfo.Modulation;
+        spectrumDisplayListenBw = ListenBwFor(vfo.CHANNEL_BANDWIDTH);
     }
     redrawStatus = true;
 }

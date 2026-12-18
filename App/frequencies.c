@@ -167,11 +167,6 @@ int32_t TX_freq_check(const uint32_t Frequency)
     static const freq_band_table_t stock[] = {
         {14400000, 14800000}, {22000000, 22500000}, {43000000, 44000000}
     };
-    // Anatel Ato 14448, Table XII. Add one 10 Hz unit to include the last
-    // frequency of each GMRS/FRS range in the exclusive-upper-bound check.
-    static const freq_band_table_t frs[] = {
-        {46256250, 46271250 + 1}, {46756250, 46771250 + 1}
-    };
 
     if (RX_freq_check(Frequency))
         return -1;
@@ -183,10 +178,14 @@ int32_t TX_freq_check(const uint32_t Frequency)
             bands = stock;
             count = ARRAY_SIZE(stock);
             break;
-        case F_LOCK_FRS:
-            bands = frs;
-            count = ARRAY_SIZE(frs);
-            break;
+        case F_LOCK_FRS: {
+            // Anatel Ato 14448, Table XII: 462.5625-462.7125 and
+            // 467.5625-467.7125 MHz (two 150 kHz windows, 5 MHz apart).
+            uint32_t offset = Frequency - 46256250u;
+            if (offset >= 500000u)
+                offset -= 500000u;
+            return offset <= 15000u ? 0 : -1;
+        }
         case F_LOCK_NONE:
             bands = frequencyBandTable;
             count = ARRAY_SIZE(frequencyBandTable);
@@ -203,6 +202,7 @@ int32_t TX_freq_check(const uint32_t Frequency)
     return -1;
 }
 
+__attribute__((noinline))
 int32_t RX_freq_check(const uint32_t Frequency)
 {   // return '0' if RX frequency is allowed
     // otherwise return '-1'
