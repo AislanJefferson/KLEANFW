@@ -1411,7 +1411,7 @@ Canais criados pela busca de frequência mantêm a potência que estava em uso, 
   - Se a lista não tiver nenhum canal para varrer (por exemplo, o único canal dela está excluído), o Spectrum passa para `ALL` e, se `ALL` também estiver vazia, para todos os canais (`OFF`).
   - No canto superior esquerdo aparecem a lista e o número de canais varridos, por exemplo `RPT 12`, `03 7`, `ALL 42` ou `OFF 60`.
   - Embaixo, `M:1` e `M:<n>` são a primeira e a última posição dentro da lista, não o número do canal. Uma lista com os canais 150–154 mostra `M:1` e `M:5`.
-- **Em VFO**, o gráfico mostra uma janela de 16 a 2.048 pontos. O deslocamento inicial com **UP/DOWN** corresponde à metade da largura dessa janela, calculada com o passo e a quantidade de pontos salvos.
+- **Em VFO**, o gráfico mostra uma janela de 16 a 2.048 pontos. O deslocamento inicial com **UP/DOWN** corresponde à metade da largura dessa janela, calculada com o passo e a quantidade de pontos salvos (em **8,33 kHz**, arredondado ao múltiplo de 25 kHz mais próximo, e as teclas **2 / 8** ajustam em passos de 25 kHz, mantendo a grade alinhada sem deriva).
   - Com o passo de **8,33 kHz**, três intervalos completam exatamente 25 kHz. A varredura parte da borda esquerda, sem arredondar cada frequência para outro canal.
   - Durante a escuta, a barra de status mostra o nome do canal MR que tem exatamente a frequência do pico. Varrendo, ou sem canal nessa frequência, a barra fica sem nome.
 - **Nos dois modos**: a frequência, a modulação e a banda de escuta do pico ficam na linha de cima do gráfico, com a mesma fonte. Durante a escuta, a modulação e a banda mostradas são as que estão em uso.
@@ -1432,7 +1432,7 @@ O Spectrum escuta sempre **sem scrambler**, mesmo que o canal ou VFO de onde ele
 
 | Tecla | Função |
 |---|---|
-| **1 / 7** | Passo de varredura + / −. Abaixo de 2,5 kHz a frequência fica no centro do gráfico; de 2,5 kHz para cima, na borda esquerda. Ao cruzar esse limite, o centro da vista é mantido |
+| **1 / 7** | Passo de varredura + / −. O centro da vista é mantido em todas as trocas de passo ou quantidade de pontos (abaixo de 2,5 kHz o rótulo inferior mostra o centro; de 2,5 kHz para cima, as bordas) |
 | **2 / 8** | Passo de deslocamento + / − |
 | **3 / 9** | Topo da escala +5 / −5 dB |
 | **\* / F** | Nível de disparo sobe / desce |

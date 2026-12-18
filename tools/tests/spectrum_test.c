@@ -246,7 +246,10 @@ static void test_geometry(void)
             CenterVfoScanWindowOn(14512500);
             RearmRuntimeState();
             assert(scanInfo.measurementsCount == 16u << count);
-            assert(settings.frequencyChangeStep == ScanOffset(8u << count));
+            const uint32_t expectedPan = step == S_STEP_8_33kHz
+                ? (((8u << count) + 1u) / 3u) * 2500u
+                : ScanOffset(8u << count);
+            assert(settings.frequencyChangeStep == expectedPan);
             assert(regs[0x43] == filters[step]);
             sweep();
         }
@@ -1079,6 +1082,221 @@ static void test_main_interface(void)
     assert(gEeprom.VfoInfo[0].pRX->Frequency == 72512500 && gEeprom.VfoInfo[0].Band == BAND7_470MHz);
 }
 
+static void test_airband(void)
+{
+    // 1. Airband A-B ranges (118-137 MHz voice and 108-137 MHz full):
+    //    25 kHz and 8.33 kHz fit well below 65,535 positions (no promotion),
+    //    interlaced sweeps visit every ICAO channel including the upper limit,
+    //    and 8.33 kHz matches FREQUENCY_RoundToStep(..., 833) 100% with 0 lost.
+    reset();
+    gScanRangeStart = 11800000;
+    gScanRangeStop = 13700000;
+    SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
+    assert(effectiveStep == S_STEP_25_0kHz && scanInfo.measurementsCount == 761);
+    assert(scanInfo.sampleCount == 761 && ScanFrequencyAt(760) == 13700000);
+    initialCalibrationPending = true;
+    RearmRuntimeState();
+    assert(regs[0x43] == 0x28);
+    sweep();
+
+    SetScanGeometry(S_STEP_8_33kHz, STEPS_64);
+    assert(effectiveStep == S_STEP_8_33kHz && scanInfo.measurementsCount == 2281);
+    assert(scanInfo.sampleCount == 2281 && ScanFrequencyAt(2280) == 13700000);
+    for (unsigned i = 0; i < 2281; ++i)
+    {
+        const uint32_t f = ScanFrequencyAt(i);
+        const uint32_t expected = 11800000 + (i / 3) * 2500 + (i % 3) * 833;
+        assert(f == expected && FREQUENCY_RoundToStep(f, 833) == f);
+        if (i)
+            assert(f > ScanFrequencyAt(i - 1));
+    }
+    initialCalibrationPending = true;
+    RearmRuntimeState();
+    assert(regs[0x43] == 0x48);
+    sweep();
+
+    gScanRangeStart = 10800000;
+    gScanRangeStop = 13700000;
+    SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
+    assert(effectiveStep == S_STEP_25_0kHz && scanInfo.measurementsCount == 1161);
+    assert(ScanFrequencyAt(1160) == 13700000);
+    SetScanGeometry(S_STEP_8_33kHz, STEPS_64);
+    assert(effectiveStep == S_STEP_8_33kHz && scanInfo.measurementsCount == 3481);
+    assert(ScanFrequencyAt(3480) == 13700000);
+    initialCalibrationPending = true;
+    RearmRuntimeState();
+    sweep();
+
+    // 2. Fine steps over 118-137 / 108-137 MHz promote temporarily to 0.5 kHz
+    //    without overwriting the saved step on flash.
+    const uint32_t starts[] = {11800000, 10800000};
+    const uint32_t counts[] = {38001, 58001};
+    for (unsigned r = 0; r < 2; ++r)
+    for (unsigned s = S_STEP_0_01kHz; s <= S_STEP_0_1kHz; ++s)
+    {
+        gScanRangeStart = starts[r];
+        gScanRangeStop = 13700000;
+        SetScanGeometry(s, STEPS_64);
+        assert(effectiveStep == S_STEP_0_5kHz);
+        assert(scanInfo.measurementsCount == counts[r] && scanInfo.sampleCount == counts[r]);
+        assert(ScanFrequencyAt(counts[r] - 1) == 13700000);
+        RearmRuntimeState();
+        assert(regs[0x43] == 0x58);
+        SaveSettings();
+        assert((flash[0xa148] >> 4) == s);
+    }
+
+    // Exact 65,535 promotion threshold for 8.33 kHz (546.125 MHz span).
+    gScanRangeStart = 10800000;
+    gScanRangeStop = 10800000 + (65534u * 2500u + 2497u) / 3u;
+    SetScanGeometry(S_STEP_8_33kHz, STEPS_64);
+    assert(effectiveStep == S_STEP_8_33kHz && scanInfo.measurementsCount == UINT16_MAX);
+    gScanRangeStop++;
+    ConfigureSweep();
+    assert(effectiveStep == S_STEP_10_0kHz && scanInfo.measurementsCount <= UINT16_MAX);
+
+    // 3. Interlaced RX, AM fine-tuning in STILL (+/-0.5 kHz without rounding
+    //    lockup) and exact 2nd-PTT VFO handoff into BAND2_108MHz (AM).
+    const uint32_t airCarriers[] = {11800833, 13699166, 13700000};
+    for (unsigned c = 0; c < ARRAY_SIZE(airCarriers); ++c)
+    {
+        reset();
+        MAIN_SelectVfoBand(BAND2_108MHz);
+        RADIO_SetSimplexFrequency(gTxVfo, 11800000);
+        gTxVfo->Modulation = MODULATION_AM;
+        gTxVfo->STEP_SETTING = STEP_25kHz;
+        gTxVfo->StepFrequency = gStepFrequencyTable[STEP_25kHz];
+        SETTINGS_SaveChannel(gTxVfo->CHANNEL_SAVE, gEeprom.TX_VFO, gTxVfo, 1);
+        gScanRangeStart = 11800000;
+        gScanRangeStop = 13700000;
+        SetScanGeometry(S_STEP_8_33kHz, STEPS_64);
+        settings.modulationType = MODULATION_AM;
+        initialCalibrationPending = true;
+        RearmRuntimeState();
+        sweep();
+
+        carrier = airCarriers[c];
+        InitScanPosition();
+        for (unsigned j = 0; !isListening && j < scanInfo.measurementsCount; ++j)
+            UpdateScan();
+        assert(isListening && audio && tuned == carrier && peak.f == carrier);
+
+        press(KEY_PTT, 4);
+        assert(currentState == STILL && fMeasure == carrier);
+        const int dir = carrier < 13700000 ? 1 : -1;
+        press(dir > 0 ? KEY_UP : KEY_DOWN, 4);
+        assert(tuned == (uint32_t)((int)carrier + dir * 50) && fMeasure == tuned);
+        press(dir > 0 ? KEY_DOWN : KEY_UP, 4);
+        assert(tuned == carrier && fMeasure == carrier);
+        press(dir > 0 ? KEY_UP : KEY_DOWN, 4);
+        const uint32_t fine = (uint32_t)((int)carrier + dir * 50);
+        assert(tuned == fine);
+        press(KEY_PTT, 4);
+        finish_key();
+        assert(gTxVfo->Band == BAND2_108MHz && gTxVfo->Modulation == MODULATION_AM);
+        assert(gTxVfo->pRX->Frequency == fine);
+        RADIO_ConfigureChannel(gEeprom.TX_VFO, VFO_CONFIGURE_RELOAD);
+        assert(gTxVfo->pRX->Frequency == FREQUENCY_RoundToStep(fine, gTxVfo->StepFrequency));
+    }
+
+    // 4. VFO Spectrum airband grid: center-preserving SetScanGeometry (B1) and
+    //    drift-free 25 kHz-multiple panning in 8.33 kHz (B2).
+    reset();
+    const uint32_t vfoInits[] = {12150000, 11800833, 11801666};
+    for (unsigned vi = 0; vi < ARRAY_SIZE(vfoInits); ++vi)
+    for (unsigned count = STEPS_16; count <= STEPS_2048; ++count)
+    {
+        SetScanGeometry(S_STEP_8_33kHz, count);
+        CenterVfoScanWindowOn(vfoInits[vi]);
+        const unsigned n = 16u << count;
+        assert(ScanFrequencyAt(n / 2) == vfoInits[vi]);
+        assert(settings.frequencyChangeStep % 2500u == 0);
+        for (unsigned i = 0; i < n; ++i)
+        {
+            const uint32_t f = ScanFrequencyAt(i);
+            const uint32_t k = (f * 3u + 1250u) / 2500u;
+            const uint32_t nearest = (k / 3u) * 2500u + (k % 3u) * 833u;
+            const uint32_t diff = f > nearest ? f - nearest : nearest - f;
+            assert(diff <= 1u); // <= 10 Hz (1 LSB of BK4829 REG_38/39)
+        }
+    }
+
+    // B1: Stepping with 1/7 or changing sample count (4) from ANY step keeps
+    // 121.500 MHz centered and aligns both 8.33 kHz and 25 kHz grids cleanly.
+    for (unsigned startStep = 0; startStep < ARRAY_SIZE(scanStepValues); ++startStep)
+    for (unsigned count = STEPS_16; count <= STEPS_128; ++count)
+    {
+        SetScanGeometry(startStep, count);
+        CenterVfoScanWindowOn(12150000);
+        while (effectiveStep != S_STEP_8_33kHz)
+            UpdateScanStep(effectiveStep < S_STEP_8_33kHz);
+        assert(windowStart + GetBW() / 2 == 12150000);
+        assert(ScanFrequencyAt(8u << count) == 12150000);
+        while (effectiveStep != S_STEP_25_0kHz)
+            UpdateScanStep(effectiveStep < S_STEP_25_0kHz);
+        assert(windowStart + GetBW() / 2 == 12150000);
+        assert(windowStart % 2500u == 0);
+        assert(ScanFrequencyAt(8u << count) == 12150000);
+    }
+    SetScanGeometry(S_STEP_8_33kHz, STEPS_64);
+    CenterVfoScanWindowOn(12150000);
+    for (unsigned t = 0; t < 8; ++t)
+    {
+        ToggleStepsCount();
+        assert(windowStart + GetBW() / 2 == 12150000);
+        assert(ScanFrequencyAt(8u << settings.stepsCount) == 12150000);
+    }
+
+    // B2: Repeated UP/DOWN panning and 2/8 pan-step adjustments in 8.33 kHz
+    // keep 0 Hz accumulated drift.
+    for (unsigned c = 0; c < 2; ++c)
+    {
+        const StepsCount cnt = c ? STEPS_64 : STEPS_16;
+        SetScanGeometry(S_STEP_8_33kHz, cnt);
+        CenterVfoScanWindowOn(11800000);
+        const uint32_t baseStep = settings.frequencyChangeStep;
+        assert(baseStep % 2500u == 0);
+        UpdateFreqChangeStep(true);
+        assert(settings.frequencyChangeStep == baseStep + 2500u);
+        UpdateFreqChangeStep(false);
+        if (baseStep >= 10000u)
+            assert(settings.frequencyChangeStep == baseStep);
+        SetScanGeometry(S_STEP_8_33kHz, cnt);
+        CenterVfoScanWindowOn(11800000);
+        for (unsigned k = 0; k < 200; ++k)
+        {
+            UpdateCurrentFreq(true);
+            const uint32_t center = ScanFrequencyAt(8u << cnt);
+            assert(center == 11800000 + (k + 1) * baseStep && center % 2500u == 0);
+        }
+        for (unsigned k = 0; k < 200; ++k)
+            UpdateCurrentFreq(false);
+        assert(ScanFrequencyAt(8u << cnt) == 11800000);
+    }
+
+    // 5. B3: DrawTicks() matches 64-bit arithmetic with no 32-bit overflow
+    //    on >33.82 MHz spans with <512 samples (e.g. 108-158 MHz @ 100 kHz).
+    reset();
+    gScanRangeStart = 10800000;
+    gScanRangeStop = 15800000;
+    SetScanGeometry(S_STEP_100_0kHz, STEPS_64);
+    assert(scanInfo.measurementsCount == 501);
+    UI_DisplayClear();
+    DrawTicks();
+    const uint32_t span = GetFEnd() - windowStart;
+    const uint32_t tickStep = span / 128u;
+    for (uint8_t i = 1; i < 127; ++i)
+    {
+        const uint32_t f64 = windowStart + (uint32_t)(((uint64_t)span * i) / 128u);
+        uint8_t expected = 0b00000001;
+        if (f64 % 10000u < tickStep) expected |= 0b00000010;
+        if (f64 % 50000u < tickStep) expected |= 0b00000100;
+        if (f64 % 100000u < tickStep) expected |= 0b00011000;
+        if (i <= 3 || i >= 124) expected = 0x80;
+        assert(gFrameBuffer[5][i] == expected);
+    }
+}
+
 int main(void)
 {
     test_geometry();
@@ -1091,6 +1309,7 @@ int main(void)
     test_display();
     test_seek();
     test_main_interface();
-    puts("Spectrum + Main PASS: 15 steps, 8 counts, MR 1..1024, A/B/C/D, 630-840 MHz, keyboard, RX, display, REG_43");
+    test_airband();
+    puts("Spectrum + Main + Airband PASS: 15 steps, 8 counts, MR 1..1024, A/B/C/D, 630-840 MHz, airband 8.33/25 kHz, keyboard, RX, display, REG_43");
     return 0;
 }

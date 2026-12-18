@@ -3,6 +3,22 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- **Spectrum (F+5)** keeps the VFO window center across all step (`1`/`7`)
+  and sample-count (`4`) changes, preventing 8.33 kHz and 25 kHz airband
+  grids from drifting off-channel when switching steps.
+- In `8.33 kHz` mode, VFO panning (`UP`/`DOWN`) and pan-step adjustments
+  (`2`/`8`) use exact 25 kHz (3-interval) multiples so long panning keeps
+  zero accumulated frequency drift.
+- Avoid 32-bit overflow in the frequency ruler (`DrawTicks`) on scan ranges
+  wider than 33.82 MHz with fewer than 512 samples.
+
+Image 120,108 / 120,832 bytes (+16 bytes vs 0.4.3, 724 bytes free); RAM
+15,616 / 16,384 bytes unchanged. Host-tested with ASan and UBSan; radio-tested.
+
 ## KLEANFW 0.4.3 — 2026-12-18
 
 The 630–840 MHz gap is gone from reception, the VFO and Spectrum, and Spectrum

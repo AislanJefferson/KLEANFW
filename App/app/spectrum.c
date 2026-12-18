@@ -646,7 +646,11 @@ static void ConfigureSweep(void)
 #endif
     scanInfo.measurementsCount = count;
     scanInfo.sampleCount = count - skipped;
-    settings.frequencyChangeStep = GetBW() / 2;
+    // Keep 8.33 kHz pan steps on exact 25 kHz (3-interval) multiples so
+    // repeated UP/DOWN panning never drifts off the airband channel grid.
+    settings.frequencyChangeStep = effectiveStep == S_STEP_8_33kHz
+        ? (((8u << settings.stepsCount) + 1u) / 3u) * 2500u
+        : GetBW() / 2;
 }
 
 // Last resolved (ordinal, channel) pair. Sweeps ask for neighbouring ordinals,
@@ -1264,11 +1268,10 @@ static void RearmRuntimeState()
     redrawStatus = true;
 }
 
-// Preserve the center when crossing the 2.5 kHz display boundary.
-// Otherwise the labeled frequency (center or left edge) stays put.
+// Preserve the window center across step and sample-count changes so the
+// tuned frequency stays centered and 8.33 kHz / 25 kHz airband grids stay aligned.
 static void SetScanGeometry(ScanStep step, StepsCount count)
 {
-    const bool wasCenter = IsCenterMode();
     const uint32_t center = windowStart + GetBW() / 2;
     settings.scanStepIndex = step;
     settings.stepsCount = count;
@@ -1279,7 +1282,7 @@ static void SetScanGeometry(ScanStep step, StepsCount count)
     if (gScanRangeStart)
         return;
 #endif
-    CenterVfoScanWindowOn(wasCenter || IsCenterMode() ? center : windowStart + GetBW() / 2);
+    CenterVfoScanWindowOn(center);
 }
 
 // Reset spectrum runtime/config to defaults while keeping current frequency
@@ -1471,7 +1474,7 @@ static void ResumeSweepInDirection(bool forward)
 
 static void UpdateFreqChangeStep(bool inc)
 {
-    uint16_t diff = ScanOffset(4);
+    uint16_t diff = effectiveStep == S_STEP_8_33kHz ? 2500u : ScanOffset(4);
     if (inc && settings.frequencyChangeStep < 200000)
     {
         settings.frequencyChangeStep += diff;
@@ -2159,7 +2162,9 @@ static void DrawTicks()
                                         : (uint8_t)(128u / sampleCount);
         for (uint8_t i = 0; i < 128; i += pixelStride)
         {
-            f = windowStart + span * i / 128;
+            // Avoid 32-bit overflow in span * i for wide ranges (>33.82 MHz)
+            // with <512 samples; bit-exact to (uint64_t)span * i / 128.
+            f = windowStart + step * i + (((span & 127u) * i) >> 7);
             uint8_t barValue = 0b00000001;
             (f % 10000) < step && (barValue |= 0b00000010);
             (f % 50000) < step && (barValue |= 0b00000100);
