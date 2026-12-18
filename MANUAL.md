@@ -195,7 +195,7 @@ Com `SetTmr = ON` (padrão), o cronômetro de RX/TX ocupa o lugar de `MO`/`XB`/`
 
 ### 5.1 Digitando frequência ou canal
 
-- **Em VFO**: digite 6 dígitos em MHz (7 dígitos acima de 1 GHz). Exemplo: `1 4 5 5 0 0` = 145,500 MHz. O formato vem da frequência de antes da digitação e não muda enquanto você digita. Acima de 1 GHz, o 1º dígito escolhe: `0` = abaixo de 1 GHz com 4 dígitos de MHz (`0 1 2 5 3 0 0` = 125,300 MHz), `1` = 1xxx MHz (`1 2 4 0 0 0 0` = 1240,000 MHz), `2` a `9` = 6 dígitos (`4 6 2 3 0 0` = 462,300 MHz, já que o máximo é 1300 MHz). Cada dígito já aplica o valor parcial; a frequência é ajustada à banda válida e ao passo.
+- **Em VFO**: digite 6 dígitos em MHz (7 dígitos acima de 1 GHz). Exemplo: `1 4 5 5 0 0` = 145,500 MHz. O formato vem da frequência de antes da digitação e não muda enquanto você digita. Acima de 1 GHz, o 1º dígito escolhe: `0` = abaixo de 1 GHz com 4 dígitos de MHz (`0 1 2 5 3 0 0` = 125,300 MHz), `1` = 1xxx MHz (`1 2 4 0 0 0 0` = 1240,000 MHz), `2` a `9` = 6 dígitos (`4 6 2 3 0 0` = 462,300 MHz, já que o máximo é 1300 MHz). Cada dígito já aplica o valor parcial; a recepção cobre continuamente de 18 a 1300 MHz (sem bloqueio entre 630 e 840 MHz; 350–400 MHz depende de `350 En`) e a frequência é ajustada aos limites e ao passo.
 - **Em MR**: digite até 4 dígitos do canal. Com 4 dígitos confirma na hora; senão confirma em cerca de 2 s (ou com **MENU**).
 - **EXIT** apaga o último dígito; com todos apagados, restaura o VFO anterior.
 - **Frequência digitada entra em simplex limpo**: ao digitar uma frequência no VFO, CTCSS/DCS (RX e TX), direção e valor do offset e Reverse voltam para OFF. Potência, largura de banda, passo, modulação e scrambler são mantidos. Para usar uma repetidora no VFO, configure `TxODir`, `TxOffs` e os tons **depois** de digitar a frequência, ou copie um canal gravado com **F+1**. Cancelar com EXIT restaura os valores anteriores.
@@ -1402,7 +1402,7 @@ Canais criados pela busca de frequência mantêm a potência que estava em uso, 
 
 ## 17. Spectrum
 
-**F + 5** abre o analisador no modo em que o rádio está (MR ou VFO). No gráfico, **MENU** curto alterna entre os dois modos sem sair (veja abaixo).
+**F + 5** abre o analisador em MR ou VFO. Se o scan comum estiver em andamento, o rádio encerra o scan e volta ao canal ou à frequência de partida antes de abrir o Spectrum. Uma faixa A–B já definida continua ativa.
 
 - **Em MR**: varre a lista de scan do canal que estava na tela (**ChList**) e mostra nome, frequência, modulação e banda de escuta do canal selecionado. Depois da tecla 6, a banda mostrada é a escolhida. A **ScList** do scan de memória não é usada nem alterada.
   - Canal com `ChList` **01–24**: varre os canais dessa lista. Canais excluídos (MENU segurado) ficam de fora, como no scan de memória. Com a prioridade ligada (`+`), os 2 canais prioritários entram na varredura da lista deles (o Spectrum não vigia a prioridade).
@@ -1411,15 +1411,20 @@ Canais criados pela busca de frequência mantêm a potência que estava em uso, 
   - Se a lista não tiver nenhum canal para varrer (por exemplo, o único canal dela está excluído), o Spectrum passa para `ALL` e, se `ALL` também estiver vazia, para todos os canais (`OFF`).
   - No canto superior esquerdo aparecem a lista e o número de canais varridos, por exemplo `RPT 12`, `03 7`, `ALL 42` ou `OFF 60`.
   - Embaixo, `M:1` e `M:<n>` são a primeira e a última posição dentro da lista, não o número do canal. Uma lista com os canais 150–154 mostra `M:1` e `M:5`.
-- **Em VFO**: varre uma faixa contínua.
+- **Em VFO**, o gráfico mostra uma janela de 16 a 2.048 pontos. O deslocamento inicial com **UP/DOWN** corresponde à metade da largura dessa janela, calculada com o passo e a quantidade de pontos salvos.
+  - Com o passo de **8,33 kHz**, três intervalos completam exatamente 25 kHz. A varredura parte da borda esquerda, sem arredondar cada frequência para outro canal.
   - Durante a escuta, a barra de status mostra o nome do canal MR que tem exatamente a frequência do pico. Varrendo, ou sem canal nessa frequência, a barra fica sem nome.
 - **Nos dois modos**: a frequência, a modulação e a banda de escuta do pico ficam na linha de cima do gráfico, com a mesma fonte. Durante a escuta, a modulação e a banda mostradas são as que estão em uso.
   - Em MR, a seta embaixo marca o canal mostrado e fica nele até a varredura achar outro pico.
   - Em VFO, a seta marca o passo do pico atual e volta para a borda esquerda enquanto não há pico. A frequência mostrada continua a do último pico.
 
+**Na faixa A–B**, o Spectrum usa os limites definidos e mostra o passo em uso e o número de pontos de recepção. A contagem inclui o limite superior quando o passo chega exatamente até ele. Se a faixa exigir mais de 65.535 posições, o rádio aumenta o passo temporariamente até a menor opção que caiba. Ao sair, a preferência anterior continua salva, a menos que você mude o passo. As teclas **1 / 7** percorrem os passos compatíveis. A faixa fica fixa e as teclas **4**, **5** e **MENU** curto ficam inativas no gráfico.
+
+A varredura e a sintonia cobrem continuamente de 18 a 1300 MHz (sem bloqueio entre 630 e 840 MHz). Com `350 En` desligado, a varredura pula as frequências de 350 até antes de 400 MHz; na faixa A–B, esse trecho fica vazio no gráfico. Ao digitar dentro dele, o rádio escolhe a borda válida mais próxima, e **UP/DOWN** atravessa o trecho no sentido do ajuste.
+
 Quando uma transmissão acaba, o Spectrum percebe em até ~45 ms, corta o áudio e volta a varrer. Se outro canal ou passo estiver transmitindo, ele é sintonizado logo em seguida: numa lista FRS de ~22 canais, cerca de 0,1 s depois do fim da anterior. Uma transmissão em andamento não é interrompida por outra mais forte.
 
-A linha pontilhada do gráfico (e a marca no medidor da escuta) fica no nível que abre a escuta: um pico que passa da linha é ouvido. O número `M<atual>/<disparo>` da barra de status mostra o nível de disparo, 2 dB abaixo da linha.
+A linha pontilhada do gráfico e a marca no medidor indicam o nível que abre a escuta. Em `M<atual>/<disparo>`, o disparo fica 2 dB abaixo da linha. Cada medição usa a correção de dBm da sua faixa e a escala cobre pelo menos 10 dB. Cada coluna mantém seu pico visual por um tempo próprio. Só uma medição da passagem atual pode abrir o áudio.
 
 O Spectrum escuta sempre **sem scrambler**, mesmo que o canal ou VFO de onde ele foi aberto tenha um. O scrambler do canal volta ao sair.
 
@@ -1456,10 +1461,10 @@ Em MR, as teclas 1, 7, 2, 8, 5 e 0 ficam inativas: o gráfico mostra a lista int
 
 **Pular para o próximo sinal (MR, UP/DOWN escutando):** o áudio do canal atual fecha e a busca anda pela lista a partir dele, no sentido da tecla (**UP** = canais seguintes). O primeiro canal acima da linha pontilhada é sintonizado. Depois do último canal, a busca continua do primeiro (e, com **DOWN**, do último). O canal pulado fica de fora só durante essa busca: se nenhum outro canal tiver sinal, depois de uma volta pela lista ele é ouvido de novo, se ainda estiver transmitindo; e, quando a recepção encontrada termina, ele volta a valer como qualquer outro. Com **SIDE1** na recepção encontrada, o canal é ignorado e a busca continua, ainda sem o canal pulado. **UP/DOWN** durante a busca, antes de ela achar sinal, é ignorado. Por isso, segurar a tecla pula de sinal em sinal. Uma busca que para cedo não muda a escala do gráfico nem o gatilho automático.
 
-**Ignorar um canal (SIDE1):** funciona como excluir no scan, mas só vale enquanto o Spectrum está aberto e não grava nada na flash. O canal ou passo some do gráfico (a coluna fica vazia), deixa de ser medido, e a varredura continua.
+**Ignorar um canal (SIDE1)** interrompe a medição do canal ou passo escolhido e a varredura continua. A coluna fica vazia quando nenhum outro ponto medido ocupa a mesma posição. A exclusão vale apenas na sessão atual e não grava nada na flash.
 - Sem pico ainda, por exemplo logo depois de outra exclusão, o SIDE1 não faz nada. Espere a varredura achar o próximo sinal.
-- Com mais de 128 canais ou passos, a coluna continua desenhada (ela é dividida com canais vizinhos), e só as 15 últimas exclusões ficam valendo.
-- As exclusões são apagadas ao sair, ao segurar MENU, ao digitar uma frequência (tecla 5), ao alternar entre VFO e MR (MENU curto) e, em MR, ao trocar de lista com a tecla 4.
+- Com mais de 128 canais ou passos, os vizinhos que compartilham a coluna continuam visíveis. Só as 15 últimas exclusões ficam valendo.
+- Deslocar a janela ou mudar o passo, a quantidade de pontos, a modulação do gráfico, o modo ou a lista limpa o histórico e as exclusões. Segurar MENU ou sair também apaga as exclusões.
 
 ### 17.2 Teclas na escuta
 
@@ -1474,12 +1479,12 @@ Em MR, as teclas 1, 7, 2, 8, 5 e 0 ficam inativas: o gráfico mostra a lista int
 | **EXIT** | Fecha o menu de ganho / volta ao gráfico |
 | **PTT** de novo | Leva o pico para o modo em uso no Spectrum (canal MR ou VFO ativo) e sai, **sem transmitir** |
 
-Em MR, a escuta usa a modulação e a banda do canal (ou a banda escolhida com a tecla 6), e continua com elas quando o sinal cai e volta.
+Na escuta fixa, o ajuste fino e a troca de modulação preservam a janela do gráfico. As leituras do medidor ficam fora do histórico da varredura. Em MR, a escuta usa a modulação e a banda do canal (ou a banda escolhida com a tecla 6), inclusive quando o sinal cai e volta.
 
-Ao sair com o segundo PTT:
+**Solte o PTT entre os dois toques.** O segundo toque só é aceito depois de soltar o primeiro. A tela principal volta quando você solta o segundo, mesmo que aperte outra tecla junto.
 
 - **Spectrum em MR**: o rádio vai para o canal do pico, com as configurações do canal.
-- **Spectrum em VFO**: o rádio vai para o VFO (ou continua nele), mesmo que a frequência esteja salva num canal MR (nada do canal é aplicado). A frequência entra como se tivesse sido digitada, mas com a largura de banda da escuta do Spectrum: 25k vira **W**, 12,5k vira **N** e 6,25k vira **N+**. Como N+ é a opção global **SetNFM**, ela é ligada ou desligada para bater com o Spectrum, o que vale para todos os canais Narrow. Modulação, passo e potência são os do VFO. Tons, offset e reverse são zerados. A frequência é a do pico, sem arredondar para o passo do VFO.
+- **Spectrum em VFO**: o rádio vai para o VFO (ou continua nele), mesmo que a frequência esteja salva num canal MR (nada do canal é aplicado). A frequência entra como se tivesse sido digitada, mas com a largura de banda da escuta do Spectrum: 25k vira **W**, 12,5k vira **N** e 6,25k vira **N+**. Como N+ é a opção global **SetNFM**, ela é ligada ou desligada para bater com o Spectrum, o que vale para todos os canais Narrow. Modulação, passo e potência são os do VFO. Tons, offset e reverse são zerados. Na transferência, o rádio conserva a frequência exata do pico ou do ajuste fino. Por exemplo, 145,123 MHz continua em 145,123 MHz mesmo com passo de 12,5 kHz. Ao recarregar o VFO depois, o rádio volta a aplicar o arredondamento normal.
 - Em **FULL RX RESPOND** e **MAIN TX FULL RX**, se **C ou D** estiver selecionado, o segundo **PTT** substitui o canal ou a frequência dessa posição na RAM. A, B e os valores de `PriCh1` e `PriCh2` ficam preservados.
 
 A largura de banda de escuta começa igual à do VFO ou canal ativo ao apertar F+5 (W = 25k, N = 12,5k, N com SetNFM = 6,25k), e o filtro é o mesmo que o rádio usa nesses modos.
@@ -1701,7 +1706,7 @@ O acesso dura até o próximo boot normal.
 | **STOCK** | Faixas de TX do UV-K5 original (FCC ID XBPUV-K5 na Lista de Rádios Importados da Anatel): **144–148 MHz**, **220–225 MHz** e **430–440 MHz** (limite superior excluído) |
 | **GMRS/FRS** | Só nos canais GMRS/FRS que são de uso geral na Anatel (Ato 14448, Tabela XII): **462,5625–462,7125 MHz** e **467,5625–467,7125 MHz** |
 | **DISABLE ALL** | Nenhum TX |
-| **UNLOCK ALL** | Todas as bandas suportadas. Exige **três confirmações** (aparece `READ MANUAL`) |
+| **UNLOCK ALL** | Todas as bandas suportadas (18–1300 MHz). Exige **três confirmações** (aparece `READ MANUAL`) |
 
 - STOCK cobre 2 m, 1,25 m e 70 cm, faixas de radioamador: transmitir nelas exige licença (COER).
 - O firmware não limita a potência. A regra da Anatel é escrita para rádios homologados de uso geral: você é responsável por cumprir as normas.

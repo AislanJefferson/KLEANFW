@@ -175,8 +175,8 @@ typedef struct ScanInfo
     // Here it fills the padding before f and shares the scanInfo base.
     uint16_t seekSkip;
     uint32_t f, fPeak;
-    uint16_t scanStep;
-    uint16_t measurementsCount;
+    uint16_t measurementsCount; // grid positions, including gaps along an A-B axis
+    uint16_t sampleCount;       // positions in valid RX bands
 } ScanInfo;
 
 typedef struct PeakInfo

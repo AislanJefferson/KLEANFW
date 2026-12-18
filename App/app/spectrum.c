@@ -24,9 +24,7 @@
 #include "app/uart.h"
 #endif
 
-#ifdef ENABLE_SCAN_RANGES
 #include "chFrScanner.h"
-#endif
 
 #include "driver/backlight.h"
 #include "app/action.h"
@@ -44,13 +42,6 @@
 #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
 #include "driver/py25q16.h"
 #endif
-
-struct FrequencyBandInfo
-{
-    uint32_t lower;
-    uint32_t upper;
-    uint32_t middle;
-};
 
 #define F_MIN frequencyBandTable[0].lower
 #define F_MAX frequencyBandTable[BAND_N_ELEM - 1].upper
@@ -75,26 +66,21 @@ State currentState = SPECTRUM, previousState = SPECTRUM;
 PeakInfo peak;
 ScanInfo scanInfo;
 static KeyboardState kbd = {KEY_INVALID, KEY_INVALID, 0};
-static bool menuKeyPendingShort = false;
-static bool menuKeyLongHandled = false;
 static bool peakPttArmed;
 static bool peakExitPending;
-static uint32_t selectedPeakFrequency;
-static uint16_t selectedPeakIndex;
 
-// MR Spectrum keeps only compact channel/modulation bitmaps in RAM. Channel
+// MR Spectrum keeps only a compact channel bitmap in RAM. Channel
 // frequencies and the selected name are fetched on demand; no large channel
 // table or duplicate Spectrum history is retained.
 #define SPECTRUM_MR_BITMAP_SIZE ((MR_CHANNEL_LAST - MR_CHANNEL_FIRST + 8u) / 8u)
-#define SPECTRUM_MR_MANUAL_TRIGGER_RSSI 100
 /* These arrays are needed only while APP_RunSpectrum() owns the foreground.
  * Keeping them in that function's stack gives overlay apps the same bytes back
- * as free runtime stack instead of permanently charging every app 592 bytes. */
+ * as free runtime stack instead of permanently charging every app 656 bytes. */
 typedef struct {
     uint8_t  validChannels[SPECTRUM_MR_BITMAP_SIZE];
     uint16_t rssi[128];
     uint8_t  peakY[128];
-    uint8_t  peakAge[64];
+    uint8_t  peakAge[128];
     uint8_t  slotSeen[128 / 8]; // >128 steps: history slot already hit this sweep
 } SpectrumScratch_t;
 static SpectrumScratch_t *spectrumScratch;
@@ -119,14 +105,10 @@ static uint8_t spectrumScanListenBw;
 // own until EXIT or the long-MENU reset, as in VFO. Nothing is saved.
 static bool spectrumMrBwFixed;
 
-#ifdef ENABLE_SCAN_RANGES
 static uint16_t blacklistFreqs[15];
 static uint8_t blacklistFreqsIdx;
-#endif
 
 const char *const bwOptions[] = {"25", "12.5", "6.25"};
-const uint8_t modulationTypeTuneSteps[] = {100, 50, 10};
-const uint8_t modTypeReg47Values[] = {1, 7, 5};
 
 SpectrumSettings settings = {.stepsCount = STEPS_64,
                              .scanStepIndex = S_STEP_25_0kHz,
@@ -140,9 +122,11 @@ SpectrumSettings settings = {.stepsCount = STEPS_64,
                              .dbMax = -50};
 
 uint32_t fMeasure = 0;
-uint32_t currentFreq;
+// Left edge even when the UI labels the center. A range never moves.
+static uint32_t windowStart;
+static ScanStep effectiveStep;
 // Peak hold: tracks the highest Y per column with timed decay
-#define PEAK_HOLD_DELAY  15           // Sweeps before decay starts
+#define PEAK_HOLD_DELAY  15           // Rendered frames before decay starts
 #define PEAK_HOLD_INIT   0xFF         // "no peak" sentinel (same as SPECTRUM_TOPY_SKIP)
 // DrawingEndY is also used by the bottom-axis ticks (frame-buffer page 5,
 // bit 0). Keep the live graph one pixel above that axis; otherwise values at
@@ -188,7 +172,7 @@ static bool initialCalibrationPending = false;
 // Accumulate one sweep's background so AUTO does not mistake a single
 // unusually low bin for the noise floor and keep walking its trigger down.
 static uint32_t sweepRssiSum = 0;
-static uint16_t sweepRssiCount = 0;
+static uint32_t sweepRssiCount = 0;
 
 typedef enum AutoSensitivityProfile
 {
@@ -227,7 +211,7 @@ static uint8_t listenLowCount = 0;
 static uint16_t listenPrevRssi = RSSI_MAX_VALUE;
 static uint16_t autoNoiseFloor = RSSI_MAX_VALUE;
 
-// EMA-smoothed RSSI for STILL display only (peak.rssi stays raw for trigger)
+// EMA-smoothed RSSI for STILL display only.
 static uint16_t rssiSmoothed = 0;
 
 // Sweeps remaining before auto-scaling of dbMax resumes (0 = auto)
@@ -341,9 +325,12 @@ static uint8_t DBm2S(int dbm)
     return i;
 }
 
+// Store calibrated half-dB units. Bias the result so even raw 0 with
+// -64 dB correction fits, leaving zero for an empty history column.
+#define RSSI_BIAS_DBM 240
 static int Rssi2DBm(uint16_t rssi)
 {
-    return (rssi / 2) - 160 + dBmCorrTable[gRxVfo->Band];
+    return rssi / 2 - RSSI_BIAS_DBM;
 }
 
 static uint16_t GetRegMenuValue(uint8_t st)
@@ -503,17 +490,8 @@ static void ToggleAFDAC(bool on)
     BK4819_WriteRegister(BK4819_REG_30, Reg);
 }
 
-static uint32_t NormalizeScanFrequency(uint32_t f)
-{
-    if (spectrumChannelMode)
-        return f;
-    const uint16_t step = scanStepValues[settings.scanStepIndex];
-    return (step == 833) ? FREQUENCY_RoundToStep(f, step) : f;
-}
-
 static void SetF(uint32_t f)
 {
-    f = NormalizeScanFrequency(f);
     fMeasure = f;
 
     BK4819_SetFrequency(fMeasure);
@@ -530,8 +508,6 @@ static void SetF(uint32_t f)
 // cutting the SPI bus activity that causes SPI-induced audio interference.
 static void SetFScan(uint32_t f)
 {
-    f = NormalizeScanFrequency(f);
-
     // Refresh RF path only when crossing the VHF/UHF boundary (280 MHz)
     if ((f < 28000000) != (fMeasure < 28000000))
         BK4819_PickRXFilterPathBasedOnFrequency(f);
@@ -605,7 +581,7 @@ static void ResetPeak()
     }
 #endif
 
-bool IsCenterMode()
+static bool IsCenterMode(void)
 {
 #ifdef ENABLE_SCAN_RANGES
     // A scan range always runs from its start: center mode would sweep half
@@ -615,36 +591,61 @@ bool IsCenterMode()
 #endif
     return settings.scanStepIndex < S_STEP_2_5kHz;
 }
-// scan step in 0.01khz
-uint16_t GetScanStep() { return scanStepValues[settings.scanStepIndex]; }
 
-uint16_t GetStepsCount()
+// Frequencies are in 10 Hz units. Three airband intervals are exactly
+// 25 kHz. Always derive the offset from the index, in either direction.
+static uint16_t GetScanStep(void) { return scanStepValues[effectiveStep]; }
+
+static uint32_t ScanOffset(uint32_t i)
 {
-    if (spectrumChannelMode)
-        return spectrumChannelCount;
+    return effectiveStep == S_STEP_8_33kHz ? i * 2500 / 3 : i * GetScanStep();
+}
+
+static uint32_t GetBW(void) { return ScanOffset(16u << settings.stepsCount); }
+
+#ifdef ENABLE_SCAN_RANGES
+static uint32_t rangeStop;
+
+// Number of grid points through the inclusive upper bound. For 8.33 kHz
+// invert floor(i * 2500 / 3), including a sample right on the endpoint.
+static uint32_t RangeCount(uint32_t span, ScanStep step)
+{
+    return 1 + (step == S_STEP_8_33kHz ? (span * 3 + 2) / 2500
+                                      : span / scanStepValues[step]);
+}
+
+static uint32_t SamplesBefore(uint32_t f)
+{
+    if (f <= windowStart)
+        return 0;
+    return RangeCount(MIN(f - 1, rangeStop) - windowStart, effectiveStep);
+}
+#endif
+
+static void ConfigureSweep(void)
+{
+    effectiveStep = settings.scanStepIndex;
+    uint32_t count = spectrumChannelMode ? spectrumChannelCount : 16u << settings.stepsCount;
+    uint32_t skipped = 0;
 #ifdef ENABLE_SCAN_RANGES
     if (gScanRangeStart)
     {
-        uint32_t range = gScanRangeStop - gScanRangeStart;
-        uint16_t step = GetScanStep();
-        return (range / step) + 1;  // +1 to include up limit
+        // Bound the local copy even if a stored endpoint is invalid.
+        windowStart = MIN(MAX(gScanRangeStart, F_MIN), F_MAX);
+        rangeStop = MIN(MAX(gScanRangeStop, windowStart), F_MAX);
+        // At 100 kHz even the entire RX span fits. Keep the user's step
+        // separate so a temporary increase never reaches the EEPROM.
+        while ((count = RangeCount(rangeStop - windowStart, effectiveStep)) > UINT16_MAX)
+            ++effectiveStep;
+        // Keep the 350 MHz gap in its original position on the frequency axis.
+        if (!gSetting_350EN)
+            skipped = SamplesBefore(40000000) - SamplesBefore(35000000);
     }
 #endif
-    return (uint16_t)(16u << settings.stepsCount);
+    scanInfo.measurementsCount = count;
+    scanInfo.sampleCount = count - skipped;
+    settings.frequencyChangeStep = GetBW() / 2;
 }
-
-#ifdef ENABLE_SCAN_RANGES
-static uint16_t GetStepsCountDisplay()
-{
-    if (gScanRangeStart)
-    {
-        return (gScanRangeStop - gScanRangeStart) / GetScanStep();
-    }
-    return GetStepsCount();
-}
-#endif
-
-uint32_t GetBW() { return GetStepsCount() * GetScanStep(); }
 
 // Last resolved (ordinal, channel) pair. Sweeps ask for neighbouring ordinals,
 // so walking from the previous answer keeps a full sweep linear instead of
@@ -658,50 +659,34 @@ static bool SpectrumChannelIsValid(uint16_t channel)
     return (spectrumValidChannels[index >> 3] & (1u << (index & 7))) != 0;
 }
 
-static void ClampVfoScanWindow()
+// Keep a window (or one frequency for STILL) inside one RX interval.
+// Signed arithmetic avoids wrapping DOWN near the lower limit. Arrow keys
+// cross a gap in their direction; direct entry picks the closer edge.
+static uint32_t RxWindowStart(int center, int span, int direction)
 {
-    if (spectrumChannelMode)
-        return;
-#ifdef ENABLE_SCAN_RANGES
-    if (gScanRangeStart)
-        return;
-#endif
-
-    const uint32_t bw = GetBW();
-    const uint32_t fullRange = F_MAX - F_MIN;
-    if (bw >= fullRange)
+    const int start = center - span / 2;
+    int lower = F_MIN, upper = F_MAX;
+    if (!gSetting_350EN)
     {
-        currentFreq = IsCenterMode() ? F_MIN + (fullRange >> 1) : F_MIN;
-        return;
+        const int lo = 35000000;
+        const int hi = 40000000;
+        if (start >= hi || (start + span >= lo &&
+            (direction > 0 || (!direction && center >= (lo + hi) / 2))))
+            lower = hi;
+        else
+            upper = lo - 1;
     }
-
-    if (IsCenterMode())
-    {
-        const uint32_t half = bw >> 1;
-        const uint32_t minCenter = F_MIN + half;
-        const uint32_t maxCenter = F_MAX - half;
-        if (currentFreq < minCenter)
-            currentFreq = minCenter;
-        else if (currentFreq > maxCenter)
-            currentFreq = maxCenter;
-    }
-    else
-    {
-        const uint32_t maxStart = F_MAX - bw;
-        if (currentFreq < F_MIN)
-            currentFreq = F_MIN;
-        else if (currentFreq > maxStart)
-            currentFreq = maxStart;
-    }
+    return clamp(start, lower, upper - span);
 }
 
-// Put f at the center of the VFO sweep window (currentFreq is the center
-// below 2.5 kHz and the start from 2.5 kHz), then keep it inside the band.
 static void CenterVfoScanWindowOn(uint32_t f)
 {
-    const uint32_t half = GetBW() >> 1;
-    currentFreq = IsCenterMode() ? f : (f > half ? f - half : F_MIN);
-    ClampVfoScanWindow();
+    windowStart = RxWindowStart(f, GetBW(), 0);
+}
+
+static bool ValidRx(uint32_t f)
+{
+    return !RX_freq_check(f) && (gSetting_350EN || f < 35000000 || f >= 40000000);
 }
 
 static uint16_t SpectrumChannelAt(uint16_t ordinal)
@@ -789,7 +774,8 @@ static uint16_t FillSpectrumChannels(void)
     memset(spectrumValidChannels, 0, sizeof(spectrumValidChannels));
     for (uint16_t channel = MR_CHANNEL_FIRST; IS_MR_CHANNEL(channel); channel++)
     {
-        if (!RADIO_CheckValidChannel(channel, checkList, spectrumList))
+        if (!RADIO_CheckValidChannel(channel, checkList, spectrumList) ||
+            !ValidRx(SETTINGS_FetchChannelFrequency(channel)))
             continue;
 
         const uint16_t index = channel - MR_CHANNEL_FIRST;
@@ -841,6 +827,7 @@ static void CacheSpectrumChannel(uint16_t ordinal)
     VFO_Info_t vfo;
     if (RADIO_LoadChannelRecord(&vfo, channel * 16u, 0))
     {
+        spectrumDisplayFreq = vfo.freq_config_RX.Frequency;
         spectrumDisplayModulation = vfo.Modulation;
         spectrumDisplayListenBw = ListenBwFor(vfo.CHANNEL_BANDWIDTH);
     }
@@ -854,36 +841,26 @@ static bool ShowPeakChannelRf(void)
     return spectrumChannelMode && currentState == SPECTRUM && !isListening;
 }
 
-uint32_t GetFStart()
+static uint32_t GetFEnd(void)
 {
-    if (spectrumChannelMode)
-        return SpectrumChannelFrequencyAt(0);
-    return IsCenterMode() ? currentFreq - (GetBW() >> 1) : currentFreq;
-}
-
-uint32_t GetFEnd()
-{
-    if (spectrumChannelMode)
-        return SpectrumChannelFrequencyAt(spectrumChannelCount - 1);
 #ifdef ENABLE_SCAN_RANGES
     if (gScanRangeStart)
-    {
-        return gScanRangeStop;
-    }
+        return rangeStop;
 #endif
-    return IsCenterMode() ? currentFreq + (GetBW() >> 1)
-                          : currentFreq + GetBW();
+    return windowStart + GetBW();
 }
 
-// Frequency of sweep index i. GetFEnd() is the window's upper edge, one step
-// past the last sample (index N-1), so a sweep must not start from it.
 static uint32_t ScanFrequencyAt(uint16_t i)
 {
     return spectrumChannelMode ? SpectrumChannelFrequencyAt(i)
-                               : GetFStart() + (uint32_t)i * GetScanStep();
+                               : windowStart + ScanOffset(i);
 }
 
-uint8_t GetBWRegValueForScan(void);
+static uint8_t GetBWRegValueForScan(void)
+{
+    // Preserve the low byte actually written to REG_43 by v0.4.2.
+    return (uint8_t)scanStepBWRegValues[effectiveStep];
+}
 
 static void TuneToPeak()
 {
@@ -902,7 +879,7 @@ static void TuneToPeak()
     SetF(scanInfo.f);
 }
 
-static void RestoreSpectrumScanRf(bool applyRadio)
+static void RestoreSpectrumScanRf(void)
 {
     // The fixed listen (STILL) keeps the channel's modulation/bandwidth when
     // the squelch closes; leaving STILL restores them. A key-6 bandwidth stays.
@@ -912,26 +889,11 @@ static void RestoreSpectrumScanRf(bool applyRadio)
     settings.modulationType = spectrumScanModulation;
     if (!spectrumMrBwFixed)
         settings.listenBw = spectrumScanListenBw;
-    if (applyRadio)
-    {
-        RADIO_SetModulation(settings.modulationType);
-        BK4819_WriteRegister(BK4819_REG_43, GetBWRegValueForScan());
-    }
+    RADIO_SetModulation(settings.modulationType);
+    BK4819_WriteRegister(BK4819_REG_43, GetBWRegValueForScan());
 }
 
-static void DeInitSpectrum()
-{
-    SetF(initialFreq);
-    RestoreRegisters();
-    isInitialized = false;
-}
-
-uint8_t GetBWRegValueForScan()
-{
-    return scanStepBWRegValues[settings.scanStepIndex];
-}
-
-uint16_t GetRssi()
+static uint16_t GetRssi(void)
 {
     // Wait for glitch to settle below threshold (not just < 255)
     uint8_t guard = 50;
@@ -941,12 +903,12 @@ uint16_t GetRssi()
     }
     // Discard first read (AGC may still be transitioning), keep second
     BK4819_GetRSSI();
-    uint16_t rssi = BK4819_GetRSSI();
+    int rssi = BK4819_GetRSSI();
 #ifdef ENABLE_AM_FIX
     if (settings.modulationType == MODULATION_AM && gSetting_AM_fix)
-        rssi += AM_fix_get_gain_diff() * 2;
+        rssi = MAX(0, rssi + AM_fix_get_gain_diff() * 2);
 #endif
-    return rssi;
+    return rssi + 2 * (RSSI_BIAS_DBM - 160 + dBmCorrTable[FREQUENCY_GetBand(fMeasure)]);
 }
 
 static void ToggleAudio(bool on)
@@ -1020,19 +982,13 @@ static void ToggleRX(bool on)
 // channel.
 static void ExitToSpectrumPeak()
 {
-    if (selectedPeakFrequency == 0)
-        return;
-
-    const uint32_t f = NormalizeScanFrequency(selectedPeakFrequency);
+    const uint32_t f = fMeasure;
     ToggleRX(false);
     RestoreRegisters();
 
     if (spectrumChannelMode)
     {
-        const uint16_t channel = SpectrumChannelAt(selectedPeakIndex);
-        if (!IS_MR_CHANNEL(channel))
-            return;
-        MAIN_SelectMemory(channel);
+        MAIN_SelectMemory(spectrumDisplayChannel);
     }
     else
     {
@@ -1055,20 +1011,8 @@ static void ExitToSpectrumPeak()
         RADIO_RefreshFrequencies(gTxVfo);
 
         gRequestSaveChannel = 1;
-        gVfoConfigureMode = VFO_CONFIGURE;
+        gVfoConfigureMode = VFO_CONFIGURE_SPECTRUM;
     }
-
-#ifdef ENABLE_FEAT_F4HWN_SPECTRUM
-    if (!spectrumChannelMode)
-        SaveSettings();
-#endif
-#ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
-    // Peak selection exits Spectrum and returns to the normal radio screen.
-    // Do not leave the persisted Spectrum resume state active, otherwise the
-    // next power-on opens Spectrum again instead of the main screen.
-    gEeprom.CURRENT_STATE = 0;
-    SETTINGS_WriteCurrentState();
-#endif
     isInitialized = false;
 }
 
@@ -1094,8 +1038,6 @@ static void InitScanPosition()
     memset(sweepSlotSeen, 0, sizeof(sweepSlotSeen));
     // Every sweep restart ends a seek: the skipped channel counts again.
     scanInfo.seekSkip = 0;
-    scanInfo.scanStep = GetScanStep();
-    scanInfo.measurementsCount = GetStepsCount();
     bool startFromLeft = scanStartFromLeft;
 #if SPECTRUM_INTERLACE_LARGE_SWEEPS
     interlacePhase = 0;
@@ -1124,21 +1066,9 @@ static void InitScan()
     // Mask bit 9 (AF DAC enable) so the cached value is always correct for
     // scanning regardless of whether audio was on when InitScan() was called
     // (RelaunchScan calls InitScan before ToggleRX(false)).
-    BK4819_PickRXFilterPathBasedOnFrequency(scanInfo.f);
+    fMeasure = scanInfo.f;
+    BK4819_PickRXFilterPathBasedOnFrequency(fMeasure);
     scanReg30 = BK4819_ReadRegister(BK4819_REG_30) & ~(1u << 9);
-}
-
-static void ResetBlacklist()
-{
-    for (int i = 0; i < 128; ++i)
-    {
-        if (rssiHistory[i] == RSSI_MAX_VALUE)
-            rssiHistory[i] = 0;
-    }
-#ifdef ENABLE_SCAN_RANGES
-    memset(blacklistFreqs, 0, sizeof(blacklistFreqs));
-    blacklistFreqsIdx = 0;
-#endif
 }
 
 static void RelaunchScan()
@@ -1159,7 +1089,6 @@ static void RelaunchScan()
     preventKeypress = true;
     memset(peakHoldY,   PEAK_HOLD_INIT, sizeof(peakHoldY));
     memset(peakHoldAge, 0,              sizeof(peakHoldAge));
-
 }
 
 static void UpdateScanInfo()
@@ -1167,7 +1096,7 @@ static void UpdateScanInfo()
     if (scanInfo.rssi > scanInfo.rssiMax)
     {
         scanInfo.rssiMax = scanInfo.rssi;
-        scanInfo.fPeak = NormalizeScanFrequency(scanInfo.f);
+        scanInfo.fPeak = scanInfo.f;
         scanInfo.iPeak = scanInfo.i;
     }
 
@@ -1249,8 +1178,7 @@ static void UpdatePeakInfoForce()
     peak.rssi = scanInfo.rssiMax;
     peak.f = scanInfo.fPeak;
     peak.i = scanInfo.iPeak;
-    if (peak.f != 0)
-        spectrumDisplayFreq = peak.f;
+    spectrumDisplayFreq = peak.f;
     if (spectrumChannelMode)
         CacheSpectrumChannel(peak.i);
     AutoTriggerLevel();
@@ -1258,7 +1186,7 @@ static void UpdatePeakInfoForce()
 
 static void UpdatePeakInfo()
 {
-    if (peak.f == 0 || peak.t >= 1024 || peak.rssi < scanInfo.rssiMax)
+    if (scanInfo.rssiMax && (peak.t >= 1024 || peak.rssi < scanInfo.rssiMax))
         UpdatePeakInfoForce();
 }
 
@@ -1278,46 +1206,24 @@ static void SetRssiHistory(uint16_t idx, uint16_t rssi)
 {
     uint8_t slot = GetHistorySlot(idx);
 
-    if (rssi == RSSI_MAX_VALUE)
-    {
-        rssiHistory[slot] = RSSI_MAX_VALUE;
-        return;
-    }
-
-    uint16_t prev = rssiHistory[slot];
-
+    const uint16_t prev = rssiHistory[slot];
     if (scanInfo.measurementsCount > ARRAY_SIZE(rssiHistory))
     {
-        if (prev == RSSI_MAX_VALUE)
-            return;
-        // Several steps share one slot. The first hit of a sweep decays like
-        // the <=128 path; later hits in the same sweep only raise it, so
-        // narrow peaks are kept. (The old per-sample "gap >> 4" decay was 0
-        // for drops under 16 units = 8 dB, freezing the graph.)
+        // Only the first sample of a shared column may lower its value.
+        // Subsequent hits in this sweep keep the strongest narrow peak.
         const uint8_t bit = 1u << (slot & 7);
-        if (!(sweepSlotSeen[slot >> 3] & bit))
-        {
-            sweepSlotSeen[slot >> 3] |= bit;
-            rssiHistory[slot] = (rssi >= prev) ? rssi : (uint16_t)((prev + rssi) >> 1);
-        }
-        else if (rssi > prev)
-        {
-            rssiHistory[slot] = rssi;
-        }
-        return;
+        if ((sweepSlotSeen[slot >> 3] & bit) && rssi <= prev)
+            return;
+        sweepSlotSeen[slot >> 3] |= bit;
     }
-    // Attack/decay: instant rise, fast fall for stable display
-    if (rssi >= prev) {
-        rssiHistory[slot] = rssi;              // Attack: instant
-    } else {
-        rssiHistory[slot] = (prev + rssi) >> 1; // Decay: halve the gap each sweep
-    }
+    rssiHistory[slot] = rssi >= prev ? rssi : (prev + rssi) / 2;
 }
 
 static void Measure()
 {
-    uint16_t rssi = scanInfo.rssi = GetRssi();
-    SetRssiHistory(scanInfo.i, rssi);
+    scanInfo.rssi = GetRssi();
+    if (currentState == SPECTRUM)
+        SetRssiHistory(scanInfo.i, scanInfo.rssi);
 }
 
 static void RequestAutoTriggerRecalibration()
@@ -1340,32 +1246,33 @@ static void RearmRuntimeState()
         settings.dbMax = -97;
     }
     memset(rssiHistory, 0, sizeof(rssiHistory));
-    memset(peakHoldY,   PEAK_HOLD_INIT, sizeof(peakHoldY));
-    memset(peakHoldAge, 0,              sizeof(peakHoldAge));
+    // Exclusions are indexed by position and belong to this geometry.
+    blacklistFreqsIdx = 0;
     rssiSmoothed = 0;
     manualDbMaxTimer = 0;
-    
+
     RelaunchScan();
 
     redrawScreen = true;
     redrawStatus = true;
 }
 
-// New scan step/count. currentFreq is the center below 2.5 kHz and the start
-// from 2.5 kHz: when that mode changes, keep the view's center instead of
-// jumping half a span. Then keep the window inside the band.
+// Preserve the center when crossing the 2.5 kHz display boundary.
+// Otherwise the labeled frequency (center or left edge) stays put.
 static void SetScanGeometry(ScanStep step, StepsCount count)
 {
     const bool wasCenter = IsCenterMode();
-    const uint32_t oldHalf = GetBW() >> 1;
+    const uint32_t center = windowStart + GetBW() / 2;
     settings.scanStepIndex = step;
     settings.stepsCount = count;
-    const uint32_t half = GetBW() >> 1;
-    settings.frequencyChangeStep = half;
-    if (wasCenter != IsCenterMode())
-        currentFreq = wasCenter ? (currentFreq > half ? currentFreq - half : F_MIN)
-                                : currentFreq + oldHalf;
-    ClampVfoScanWindow();
+    ConfigureSweep();
+    if (spectrumChannelMode)
+        return;
+#ifdef ENABLE_SCAN_RANGES
+    if (gScanRangeStart)
+        return;
+#endif
+    CenterVfoScanWindowOn(wasCenter || IsCenterMode() ? center : windowStart + GetBW() / 2);
 }
 
 // Reset spectrum runtime/config to defaults while keeping current frequency
@@ -1381,8 +1288,6 @@ static void ResetSpectrumToDefaults()
     spectrumMrBwFixed = false;
     settings.modulationType = gTxVfo->Modulation;
     settings.rssiTriggerLevel = RSSI_MAX_VALUE;
-    if (spectrumChannelMode)
-        settings.rssiTriggerLevel = SPECTRUM_MR_MANUAL_TRIGGER_RSSI;
 
     // Keep frequency/range unchanged; recompute move step from fresh scan params.
     SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
@@ -1395,7 +1300,6 @@ static void ResetSpectrumToDefaults()
     scanStartFromLeft = true;
 
     RearmRuntimeState();
-    ResetBlacklist();
 
 #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
     if (!spectrumChannelMode)
@@ -1407,7 +1311,7 @@ static void ResetSpectrumToDefaults()
 
 static uint16_t dbm2rssi(int dBm)
 {
-    return (dBm + 160 - dBmCorrTable[gRxVfo->Band]) * 2;
+    return (dBm + RSSI_BIAS_DBM) * 2;
 }
 
 static void ClampRssiTriggerLevel()
@@ -1448,10 +1352,10 @@ static void UpdateAutoSensitivity(bool inc)
 
 static void UpdateRssiTriggerLevel(bool inc)
 {
-    if (inc)
-        settings.rssiTriggerLevel += 2;
-    else
-        settings.rssiTriggerLevel -= 2;
+    if (settings.rssiTriggerLevel == RSSI_MAX_VALUE)
+        return;
+    const int next = settings.rssiTriggerLevel + (inc ? 2 : -2);
+    settings.rssiTriggerLevel = clamp(next, 0, dbm2rssi(10));
 
     if (settings.rssiTriggerLevel > dbm2rssi(settings.dbMax))
         UpdateDbMax(true);
@@ -1465,12 +1369,20 @@ static void UpdateRssiTriggerLevel(bool inc)
 
 static void UpdateScanStep(bool inc)
 {
-    ScanStep step = settings.scanStepIndex;
+    ScanStep step = effectiveStep;
     if (inc)
         step = step != S_STEP_100_0kHz ? step + 1 : 0;
     else
         step = step != 0 ? step - 1 : S_STEP_100_0kHz;
+#ifdef ENABLE_SCAN_RANGES
+    // At the smallest usable step, 7 wraps to the largest one. Otherwise
+    // automatic promotion would leave the key stuck on the same step.
+    if (!inc && gScanRangeStart && RangeCount(rangeStop - windowStart, step) > UINT16_MAX)
+        step = S_STEP_100_0kHz;
+#endif
     SetScanGeometry(step, settings.stepsCount);
+    // An explicit key choice persists the displayed value, including wrap.
+    settings.scanStepIndex = effectiveStep;
     /* Scan steps below 15 kHz use a much narrower BK4819 filter than the
      * 15/20/25/50/100 kHz steps.  Crossing that boundary moves the measured
      * noise floor, so retaining the previous dbMin/dbMax makes most of the
@@ -1480,45 +1392,25 @@ static void UpdateScanStep(bool inc)
     initialCalibrationPending = true;
     settings.rssiTriggerLevel = RSSI_MAX_VALUE;
     RearmRuntimeState();
-    ResetBlacklist();
     redrawScreen = true;
 }
 
 static void UpdateCurrentFreq(bool inc)
 {
-    if (inc && currentFreq < F_MAX)
-    {
-        currentFreq += settings.frequencyChangeStep;
-    }
-    else if (!inc && currentFreq > F_MIN)
-    {
-        currentFreq -= settings.frequencyChangeStep;
-    }
-    else
-    {
+    const int delta = settings.frequencyChangeStep;
+    const int center = windowStart + GetBW() / 2;
+    const uint32_t start = RxWindowStart(center + (inc ? delta : -delta), GetBW(), inc ? 1 : -1);
+    if (start == windowStart)
         return;
-    }
-    ClampVfoScanWindow();
-    RelaunchScan();
-    ResetBlacklist();
-    redrawScreen = true;
+    windowStart = start;
+    RearmRuntimeState();
 }
 
 static void UpdateCurrentFreqStill(bool inc)
 {
-    uint8_t offset = modulationTypeTuneSteps[settings.modulationType];
-    uint32_t f = fMeasure;
-    if (inc && f < F_MAX)
-    {
-        f += offset;
-    }
-    else if (!inc && f > F_MIN)
-    {
-        f -= offset;
-    }
-    SetF(f);
-    if (!spectrumChannelMode)
-        selectedPeakFrequency = f;
+    const int offset = settings.modulationType == MODULATION_AM ? 50 :
+                       settings.modulationType == MODULATION_USB ? 10 : 100;
+    SetF(RxWindowStart((int)fMeasure + (inc ? offset : -offset), 0, inc ? 1 : -1));
     redrawScreen = true;
 }
 
@@ -1530,7 +1422,7 @@ static void ResumeSweepInDirection(bool forward)
     const uint16_t heard = (spectrumChannelMode && isListening) ? peak.i + 1 : 0;
 
     ToggleRX(false);
-    RestoreSpectrumScanRf(true);
+    RestoreSpectrumScanRf();
     ResetPeak();
     InitScanPosition();
 
@@ -1562,7 +1454,7 @@ static void ResumeSweepInDirection(bool forward)
 
 static void UpdateFreqChangeStep(bool inc)
 {
-    uint16_t diff = GetScanStep() * 4;
+    uint16_t diff = ScanOffset(4);
     if (inc && settings.frequencyChangeStep < 200000)
     {
         settings.frequencyChangeStep += diff;
@@ -1599,11 +1491,18 @@ static void ToggleModulation()
     initialCalibrationPending = true;
     // The fixed listen (STILL) reopens on this level; RSSI_MAX_VALUE would
     // keep it silent until EXIT. The next sweep recalibrates it anyway.
-    if (currentState != STILL)
-        settings.rssiTriggerLevel = RSSI_MAX_VALUE;
+    if (currentState == STILL)
+    {
+        // Reinitializing the sweep would switch the LNA to the first bin.
+        BK4819_WriteRegister(BK4819_REG_43, GetBWRegValueForScan());
+        SetF(fMeasure);
+        rssiSmoothed = 0;
+        redrawScreen = true;
+        return;
+    }
+    settings.rssiTriggerLevel = RSSI_MAX_VALUE;
 
     RearmRuntimeState();
-    ResetBlacklist();
 }
 
 static void ToggleListeningBW()
@@ -1631,9 +1530,7 @@ static void ToggleStepsCount()
                     (settings.stepsCount == STEPS_2048)
                         ? STEPS_16
                         : (StepsCount)(settings.stepsCount + 1));
-    RelaunchScan();
-    ResetBlacklist();
-    redrawScreen = true;
+    RearmRuntimeState();
 }
 
 static void FreqInput()
@@ -1641,7 +1538,7 @@ static void FreqInput()
     // Tick() does not watch the carrier while typing: close the audio, and
     // restart the sweep as a normal release does, so EXIT does not reopen RX
     // on the old peak if the carrier ended meanwhile. (STILL measures its
-    // peak again every tick; the second PTT uses selectedPeakFrequency.)
+    // frequency again every tick; the second PTT uses fMeasure.)
     ToggleRX(false);
     ResetPeak();
     newScanStart = true;
@@ -1665,43 +1562,49 @@ static uint8_t FreqInputDigits(void)
     return INPUTBOX_FreqDigits(previousState == STILL ? fMeasure : spectrumDisplayFreq);
 }
 
-static void Blacklist()
-{
-    // No peak yet (right after an exclusion or a sweep restart): peak.i is 0
-    // and would silently exclude the first step/channel.
-    if (peak.f == 0)
-        return;
-#ifdef ENABLE_SCAN_RANGES
-    // Ring buffer: blacklistFreqsIdx counts the entries written, kept in
-    // [N, 2N) once the buffer is full so it never wraps back to "empty".
-    blacklistFreqs[blacklistFreqsIdx % ARRAY_SIZE(blacklistFreqs)] = peak.i;
-    if (++blacklistFreqsIdx >= 2 * ARRAY_SIZE(blacklistFreqs))
-        blacklistFreqsIdx -= ARRAY_SIZE(blacklistFreqs);
-#endif
-
-#ifdef ENABLE_SCAN_RANGES
-    // Above 128 steps a history slot is shared with neighbouring steps; the
-    // per-index list already skips this one, so keep the slot drawable.
-    if (scanInfo.measurementsCount <= ARRAY_SIZE(rssiHistory))
-#endif
-        SetRssiHistory(peak.i, RSSI_MAX_VALUE);
-    ResetPeak();
-    ToggleRX(false);
-    RestoreSpectrumScanRf(true);
-    ResetScanStats();
-}
-
-#ifdef ENABLE_SCAN_RANGES
 static bool IsBlacklisted(uint16_t idx)
 {
-    // Only the filled entries: unused slots are 0 and must not exclude index 0.
+    if (scanInfo.measurementsCount <= ARRAY_SIZE(rssiHistory))
+        return rssiHistory[idx] == RSSI_MAX_VALUE;
+
     const uint8_t count = MIN(blacklistFreqsIdx, ARRAY_SIZE(blacklistFreqs));
     for (uint8_t i = 0; i < count; i++)
         if (blacklistFreqs[i] == idx)
             return true;
     return false;
 }
-#endif
+
+static void Blacklist(void)
+{
+    if (!peak.f)
+        return;
+    const uint32_t n = scanInfo.measurementsCount;
+    if (n <= ARRAY_SIZE(rssiHistory))
+        rssiHistory[peak.i] = RSSI_MAX_VALUE;
+    else
+    {
+        // Keep the last 15 individual exclusions for grouped columns.
+        const unsigned capacity = ARRAY_SIZE(blacklistFreqs);
+        blacklistFreqs[blacklistFreqsIdx % capacity] = peak.i;
+        if (++blacklistFreqsIdx >= 2 * capacity)
+            blacklistFreqsIdx -= capacity;
+
+        // Invert floor(128*i/n). A column may have just one sample even
+        // with n > 128. Clear it only when no neighbour can refresh it.
+        const unsigned x = GetHistorySlot(peak.i);
+        unsigned i = (x * n + 127) / 128;
+        const unsigned end = ((x + 1) * n + 127) / 128;
+        while (i < end && (IsBlacklisted(i) || !ValidRx(ScanFrequencyAt(i))))
+            ++i;
+        if (i == end)
+            rssiHistory[x] = 0;
+    }
+    ResetPeak();
+    ToggleRX(false);
+    RestoreSpectrumScanRf();
+    ResetScanStats();
+    redrawScreen = true;
+}
 
 // Draw things
 
@@ -1722,18 +1625,17 @@ static bool IsRssiHistoryInvalid(uint16_t rssi)
     return rssi == 0 || rssi == RSSI_MAX_VALUE;
 }
 
-// Double the scale without left-shifting negative dBm values.
 // A mild square-root compression (sugar map) is applied so that weak signals
 // occupy more of the display height while strong peaks are not clipped.
 uint8_t Rssi2PX(uint16_t rssi, uint8_t pxMin, uint8_t pxMax)
 {
-    const int DB_MIN = settings.dbMin * 2u;
-    const int DB_MAX = settings.dbMax * 2u;
+    const int DB_MIN = settings.dbMin;
+    const int DB_MAX = settings.dbMax;
     const int DB_RANGE = DB_MAX - DB_MIN;
 
     const uint8_t PX_RANGE = pxMax - pxMin;
 
-    int dbm = clamp(Rssi2DBm(rssi) * 2u, DB_MIN, DB_MAX);
+    int dbm = clamp(Rssi2DBm(rssi), DB_MIN, DB_MAX);
 
     // Linear 0..PX_RANGE position
     uint8_t linear = (uint8_t)(((dbm - DB_MIN) * PX_RANGE + DB_RANGE / 2) / DB_RANGE);
@@ -1755,32 +1657,19 @@ uint8_t Rssi2Y(uint16_t rssi)
            Rssi2PX(rssi, 0, SPECTRUM_GRAPH_BOTTOM_Y - DrawingTopY);
 }
 
-// Resolve the RSSI value at fractional sample index (Q8 fixed-point) using
-// linear interpolation. Blacklisted samples (RSSI_MAX_VALUE) are skipped by
-// falling back to the other neighbour; if both are blacklisted, returns
-// RSSI_MAX_VALUE so the caller can skip the column.
+// Nearest excluded sample owns its part of the curve, even if the
+// adjacent sample is valid. Never interpolate across a missing column.
 static uint16_t InterpolateRssi(uint8_t bars, uint16_t pos256)
 {
-    uint8_t i = pos256 >> 8;
-    uint8_t frac = pos256 & 0xFF;
-
-    if (i >= bars - 1)
-    {
-        i = bars - 1;
-        frac = 0;
-    }
-
-    uint16_t rssiA = rssiHistory[i];
-    uint16_t rssiB = rssiHistory[(i + 1 < bars) ? (i + 1) : i];
-
-    if (IsRssiHistoryInvalid(rssiA) && IsRssiHistoryInvalid(rssiB))
-        return RSSI_MAX_VALUE;
-    if (IsRssiHistoryInvalid(rssiA))
-        return rssiB;
-    if (IsRssiHistoryInvalid(rssiB))
-        return rssiA;
-
-    return ((uint32_t)rssiA * (256 - frac) + (uint32_t)rssiB * frac) >> 8;
+    const uint8_t i = pos256 >> 8;
+    const uint8_t frac = pos256;
+    const uint16_t a = rssiHistory[i];
+    if (!frac || i + 1 >= bars)
+        return a;
+    const uint16_t b = rssiHistory[i + 1];
+    if (IsRssiHistoryInvalid(a) || IsRssiHistoryInvalid(b))
+        return frac < 128 ? a : b;
+    return (a * (256 - frac) + b * frac) >> 8;
 }
 
 // Sentinel value in topY[] to mark a column that should not be drawn
@@ -1843,18 +1732,13 @@ static void DrawSpectrumCurve(const uint8_t *topY)
         uint8_t ph = peakHoldY[x];
         if (ph == PEAK_HOLD_INIT || y0 <= ph)
         {
-            peakHoldY[x]        = y0;
-            peakHoldAge[x >> 1] = 0;
+            peakHoldY[x] = y0;
+            peakHoldAge[x] = 0;
         }
+        else if (peakHoldAge[x] < PEAK_HOLD_DELAY)
+            peakHoldAge[x]++;
         else
-        {
-            if (peakHoldAge[x >> 1] < PEAK_HOLD_DELAY) {
-                if (!(x & 1)) peakHoldAge[x >> 1]++;
-            } else {
-                ph += 2;
-                peakHoldY[x] = (ph <= SPECTRUM_GRAPH_BOTTOM_Y) ? ph : PEAK_HOLD_INIT;
-            }
-        }
+            peakHoldY[x] = MIN(ph + 2, y0);
     }
 
     // Pass 2: draw live curve (solid) then peak hold (dotted).
@@ -1918,19 +1802,9 @@ static void SmoothTopY(uint8_t *topY)
 // 128 display columns. Invalid (blacklisted) samples become SPECTRUM_TOPY_SKIP.
 static void BuildSpectrumTopY(uint8_t *topY, uint8_t bars)
 {
-    if (bars == 0)
+    if (!bars)
     {
-        for (uint8_t x = 0; x < 128; x++)
-            topY[x] = SPECTRUM_TOPY_SKIP;
-        return;
-    }
-
-    if (bars == 1)
-    {
-        uint16_t rssi = rssiHistory[0];
-        uint8_t y = IsRssiHistoryInvalid(rssi) ? SPECTRUM_TOPY_SKIP : Rssi2Y(rssi);
-        for (uint8_t x = 0; x < 128; x++)
-            topY[x] = y;
+        memset(topY, SPECTRUM_TOPY_SKIP, 128);
         return;
     }
 
@@ -1943,25 +1817,15 @@ static void BuildSpectrumTopY(uint8_t *topY, uint8_t bars)
 
     for (uint8_t x = 0; x < 128; x++)
     {
-        uint16_t rssi = InterpolateRssi(bars, (uint16_t)(((x * 129u + 1u) * span256) >> 14));
-        topY[x] = (rssi == RSSI_MAX_VALUE) ? SPECTRUM_TOPY_SKIP : Rssi2Y(rssi);
+        uint16_t rssi = bars == 128 ? rssiHistory[x] :
+            InterpolateRssi(bars, (uint16_t)(((x * 129u + 1u) * span256) >> 14));
+        topY[x] = IsRssiHistoryInvalid(rssi) ? SPECTRUM_TOPY_SKIP : Rssi2Y(rssi);
     }
 }
 
 static void BuildCurrentSpectrumTopY(uint8_t *topY)
 {
-#ifdef ENABLE_FEAT_F4HWN
-    uint16_t steps = GetStepsCount();
-    // max bars at 128 to correctly draw larger numbers of samples
-    uint8_t bars = (steps > 128) ? 128 : steps;
-#else
-    uint16_t stepCount = GetStepsCount();
-    uint8_t bars = (stepCount > 128u) ? 128u : (uint8_t)stepCount;
-    if (bars == 0)
-        bars = 1;
-#endif
-
-    BuildSpectrumTopY(topY, bars);
+    BuildSpectrumTopY(topY, MIN(scanInfo.measurementsCount, 128u));
     // Skip cosmetic smoothing in manual mode so the rendered curve matches
     // the raw RSSI used by the squelch detector — narrow peaks must visibly
     // cross the trigger line when the radio opens the squelch.
@@ -2043,7 +1907,6 @@ static void ShowChannelName(uint32_t f)
 {
     static uint32_t channelF = 0;
     static char channelName[12]; 
-    f = NormalizeScanFrequency(f);
 
     // Channel name starts at x=43 (fixed), leaving room for the dBm
     // string on the left (max ~40 px) and battery indicator at x=116.
@@ -2091,7 +1954,6 @@ static State ShownState(void)
 
 static void DrawF(uint32_t f)
 {
-    f = NormalizeScanFrequency(f);
     if (currentState == FREQ_INPUT)
     {
         // Same MHz.kHz entry as the main VFO screen: ---.--- / ----.---
@@ -2126,19 +1988,15 @@ static void DrawNums()
         if (spectrumChannelMode)
         {
             char *p = UI_MAIN_FormatScanListName(String, spectrumList);
-            sprintf(p, " %u", GetStepsCount());
+            sprintf(p, " %u", scanInfo.measurementsCount);
             GUI_DisplaySmallest(String, 0, 1, false, true);
         }
         else
         {
-#ifdef ENABLE_SCAN_RANGES
-        sprintf(String, "%ux", gScanRangeStart ? GetStepsCountDisplay() : GetStepsCount());
-#else
-        sprintf(String, "%ux", GetStepsCount());
-#endif
-        GUI_DisplaySmallest(String, 0, 1, false, true);
-        sprintf(String, "%u.%02uk", GetScanStep() / 100, GetScanStep() % 100);
-        GUI_DisplaySmallest(String, 0, 7, false, true);
+            sprintf(String, "%ux", scanInfo.sampleCount);
+            GUI_DisplaySmallest(String, 0, 1, false, true);
+            sprintf(String, "%u.%02uk", GetScanStep() / 100, GetScanStep() % 100);
+            GUI_DisplaySmallest(String, 0, 7, false, true);
         }
 
     }
@@ -2154,6 +2012,7 @@ static void DrawNums()
 
     if (IsCenterMode())
     {
+        const uint32_t currentFreq = windowStart + GetBW() / 2;
         sprintf(String, "%u.%05u \x7F%u.%02uk", currentFreq / 100000,
                 currentFreq % 100000, settings.frequencyChangeStep / 100,
                 settings.frequencyChangeStep % 100);
@@ -2161,7 +2020,7 @@ static void DrawNums()
     }
     else
     {
-        FormatFrequency(GetFStart(), String);
+        FormatFrequency(windowStart, String);
         GUI_DisplaySmallest(String, 0, 49, false, true);
 
 #ifdef ENABLE_SCAN_RANGES
@@ -2169,7 +2028,7 @@ static void DrawNums()
         {
             // Scan-range mode: UP/DOWN are blocked, frequencyChangeStep is unused.
             // Show the visible bandwidth instead, which is meaningful here.
-            uint32_t bw = gScanRangeStop - gScanRangeStart;
+            uint32_t bw = rangeStop - windowStart;
             sprintf(String, "%u.%02uk", bw / 100, bw % 100);
         }
         else
@@ -2178,7 +2037,8 @@ static void DrawNums()
             sprintf(String, "\x7F%u.%02uk", settings.frequencyChangeStep / 100,
                     settings.frequencyChangeStep % 100);
         }
-        GUI_DisplaySmallest(String, 48, 49, false, true);
+        // Leave room for both an 11-character span and a 1 GHz endpoint.
+        GUI_DisplaySmallest(String, 64 - 2 * strlen(String), 49, false, true);
 
         // Right-aligned (x 93 for 9 chars): 1000 MHz and up no longer lose
         // the last digit past the screen edge.
@@ -2251,10 +2111,10 @@ static void DrawTicks()
         gFrameBuffer[5][127] = 0xff;
         return;
     }
-    uint32_t f = GetFStart();
-    uint32_t span = GetFEnd() - GetFStart();
+    uint32_t f = windowStart;
+    uint32_t span = GetFEnd() - windowStart;
     uint32_t step = span / 128;
-    const uint16_t sampleCount = GetStepsCount();
+    const uint16_t sampleCount = scanInfo.measurementsCount;
 
     // At 512+ samples the frequency-per-pixel interval is large enough that
     // the old modulo tests turn almost every LCD column into a tall tick. Use
@@ -2282,7 +2142,7 @@ static void DrawTicks()
                                         : (uint8_t)(128u / sampleCount);
         for (uint8_t i = 0; i < 128; i += pixelStride)
         {
-            f = GetFStart() + span * i / 128;
+            f = windowStart + span * i / 128;
             uint8_t barValue = 0b00000001;
             (f % 10000) < step && (barValue |= 0b00000010);
             (f % 50000) < step && (barValue |= 0b00000100);
@@ -2310,23 +2170,12 @@ static void DrawTicks()
 
 static void DrawArrow(uint8_t x)
 {
-    // Dense wide-span rulers can otherwise join the marker to neighbouring
-    // ticks. Clear only the marker's lower five-column field; the y=40 axis
-    // and the spectrum graph above it remain untouched.
-    if (!spectrumChannelMode && GetStepsCount() >= 512u)
-    {
-        for (signed i = -2; i <= 2; ++i)
-        {
-            signed v = x + i;
-            if (!(v & 128))
-                gFrameBuffer[5][v] &= (uint8_t)~0b01111000;
-        }
-    }
-
+    // Sparse ticks use bits 0..2. OR the arrow into bits 3..6 so the
+    // full-height end and center markers remain intact.
     for (signed i = -2; i <= 2; ++i)
     {
         signed v = x + i;
-        if (!(v & 128))
+        if ((unsigned)v < LCD_WIDTH)
         {
             gFrameBuffer[5][v] |= (0b01111000 << my_abs(i)) & 0b01111000;
         }
@@ -2356,13 +2205,14 @@ static void ToggleSpectrumMode(void)
 
     ToggleRX(false);
     spectrumChannelMode = !spectrumChannelMode;
+    ConfigureSweep();
     if (spectrumChannelMode)
     {
         // Each channel starts with its own bandwidth, as on entry (F+5).
         spectrumMrBwFixed = false;
         spectrumDisplayChannel = 0xFFFF;
         CacheSpectrumChannel(SpectrumChannelOrdinal(gTxVfo->CHANNEL_SAVE));
-        RestoreSpectrumScanRf(true);
+        RestoreSpectrumScanRf();
     }
     else
     {
@@ -2377,7 +2227,6 @@ static void ToggleSpectrumMode(void)
     // on entry. Exclusions are stored by position: drop them with the mode.
     initialCalibrationPending = true;
     RearmRuntimeState();
-    ResetBlacklist();
 }
 
 // Returns true if the key was handled (stop state-specific processing).
@@ -2477,15 +2326,13 @@ static void OnKeyDown(uint8_t key) {
             LoadSpectrumChannels();
             spectrumDisplayChannel = 0xFFFF;
             CacheSpectrumChannel(0);
-            currentFreq = SpectrumChannelFrequencyAt(0);
+            ConfigureSweep();
             // Leaving a reception: back to the sweep modulation/bandwidth.
-            RestoreSpectrumScanRf(true);
+            RestoreSpectrumScanRf();
             // New list, maybe another band: calibrate scale and trigger
             // from its first sweep, as on entry (F+5).
             initialCalibrationPending = true;
             RearmRuntimeState();
-            // Exclusions are stored by list position: drop them with the list.
-            ResetBlacklist();
             break;
         }
 #ifdef ENABLE_SCAN_RANGES
@@ -2500,8 +2347,6 @@ static void OnKeyDown(uint8_t key) {
             break;
         SetState(STILL);
         peakPttArmed = false;
-        selectedPeakFrequency = peak.f;
-        selectedPeakIndex = peak.i;
         TuneToPeak();
         break;
     case KEY_MENU:
@@ -2509,20 +2354,13 @@ static void OnKeyDown(uint8_t key) {
         ToggleSpectrumMode();
         break;
     case KEY_EXIT:
-        if (menuState)
-        {
-            menuState = 0;
+        // The switch can change during the 20 ms keypad debounce.
+        if (GPIO_IsPttPressed())
             break;
-        }
-#ifdef ENABLE_FEAT_F4HWN_SPECTRUM
-        if (!spectrumChannelMode)
-            SaveSettings();
-#endif
-#ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
-        gEeprom.CURRENT_STATE = 0;
-        SETTINGS_WriteCurrentState();
-#endif
-        DeInitSpectrum();
+        ToggleRX(false);
+        SetF(RxWindowStart(initialFreq, 0, 0));
+        RestoreRegisters();
+        isInitialized = false;
         break;
     default:
         break;
@@ -2537,11 +2375,6 @@ static void ApplyFreqInput(void)
         f = f * 10 + (i < gInputBoxIndex ? (uint8_t)gInputBox[i] : 0);
     f *= 100;
     gInputBoxIndex = 0;
-    if (f < F_MIN)
-        f = F_MIN;
-    else if (f > F_MAX)
-        f = F_MAX;
-
     SetState(previousState);
     if (currentState == SPECTRUM)
     {
@@ -2550,14 +2383,12 @@ static void ApplyFreqInput(void)
         // from its first sweep, as on entry (F+5) and on key 4 in MR.
         initialCalibrationPending = true;
         RearmRuntimeState();
-        ResetBlacklist();
     }
     else
     {
         // Listen only: the sweep window stays (a scan range too), and the
         // second PTT takes this frequency, as after UP/DOWN.
-        SetF(f);
-        selectedPeakFrequency = fMeasure;
+        SetF(RxWindowStart(f, 0, 0));
     }
 }
 
@@ -2620,11 +2451,12 @@ static void OnKeyDownStill(KEY_Code_t key) {
             SetState(SPECTRUM);
             lockAGC = false;
             monitorMode = false;
-            RestoreSpectrumScanRf(true);
+            RestoreSpectrumScanRf();
             RelaunchScan();
             break;
         }
         menuState = 0;
+        redrawScreen = true;
         break;
     default:
         break;
@@ -2640,17 +2472,17 @@ static void RenderStatus()
 
 static void RenderSpectrum()
 {
-    uint16_t steps = GetStepsCount();
+    uint16_t steps = scanInfo.measurementsCount;
     const uint16_t displayIndex = spectrumChannelMode ? spectrumDisplayOrdinal : peak.i;
-    uint8_t arrowX = (steps > 1) ? (uint8_t)(127u * displayIndex / (steps - 1)) : 0;
+    uint8_t arrowX = steps > 128 ? GetHistorySlot(displayIndex) :
+                     steps > 1 ? (127u * displayIndex + (steps - 1) / 2) / (steps - 1) : 0;
     uint8_t topY[128];
 
     BuildCurrentSpectrumTopY(topY);
     DrawTicks();
     DrawArrow(arrowX);
     DrawSpectrumCurve(topY);
-    DrawF(spectrumChannelMode ? SpectrumChannelFrequencyAt(displayIndex)
-                              : spectrumDisplayFreq);
+    DrawF(spectrumDisplayFreq);
     DrawNums();
     DrawRssiTriggerLevel(topY);
 }
@@ -2763,26 +2595,35 @@ static void Render()
     // Display blit is done incrementally (one page per tick) — see Tick().
 }
 
-static bool HandleUserInput()
+static void HandleUserInput(void)
 {
     kbd.prev = kbd.current;
-    kbd.current = KEYBOARD_GetKey();
-
-    if (peakExitPending && kbd.current != KEY_PTT && kbd.prev == KEY_PTT)
+    // PTT has its own pin. A matrix key must never hide a held PTT, even
+    // EXIT. Confirm both releases after the usual debounce interval.
+    kbd.current = KEYBOARD_Poll();
+    if (GPIO_IsPttPressed())
+        kbd.current = KEY_PTT;
+    else if (currentState == STILL && kbd.prev == KEY_PTT)
     {
-        peakExitPending = false;
-        ExitToSpectrumPeak();
-        return true;
-    }
-
-    // The release of the first PTT only arms peak selection. A later PTT is
-    // therefore unambiguously the user's second-PTT action.
-    if (currentState == STILL && !peakPttArmed &&
-        kbd.current != KEY_PTT && kbd.prev == KEY_PTT)
-    {
+        SYSTEM_DelayMs(20);
+        if (GPIO_IsPttPressed())
+        {
+            kbd.current = KEY_PTT;
+            return;
+        }
+        if (peakExitPending)
+        {
+            ExitToSpectrumPeak();
+            return;
+        }
         peakPttArmed = true;
-        return true;
     }
+
+    // Short MENU on release. Long MENU sets the same repeat inhibit (17)
+    // as a screen change, so it cannot fire again or also count as short.
+    if (currentState == SPECTRUM && kbd.prev == KEY_MENU &&
+        kbd.current == KEY_INVALID && kbd.counter >= 3 && kbd.counter < 16)
+        OnKeyDown(KEY_MENU);
 
     if (kbd.current != KEY_INVALID && kbd.current == kbd.prev)
     {
@@ -2797,51 +2638,29 @@ static bool HandleUserInput()
         kbd.counter = 0;
     }
 
-    // Spectrum MENU key handling:
-    // - short press => action on release
-    // - long press  => one-shot at counter==16
-    if (currentState == SPECTRUM)
-    {
-        if (kbd.current == KEY_INVALID && kbd.prev == KEY_MENU)
-        {
-            if (menuKeyPendingShort && !menuKeyLongHandled)
-                OnKeyDown(KEY_MENU);
-            menuKeyPendingShort = false;
-            menuKeyLongHandled = false;
-        }
-        else if (kbd.current != KEY_MENU && kbd.prev != KEY_MENU)
-        {
-            menuKeyPendingShort = false;
-            menuKeyLongHandled = false;
-        }
-    }
-
     if (kbd.counter == 3 || kbd.counter == 16)
     {
         // Keys restart BLTime; EXIT on a dark screen only lights it, as on
         // the main screen. A fixed SIDE2 light (BLTime 0/61) is respected.
-        if (kbd.current == KEY_EXIT && !BACKLIGHT_IsOn() &&
-            gEeprom.BACKLIGHT_TIME > 0)
+        if (kbd.current == KEY_EXIT)
         {
-            BACKLIGHT_TurnOn();
-            return true;
+            kbd.counter = 17;
+            if (!BACKLIGHT_IsOn() && gEeprom.BACKLIGHT_TIME > 0)
+            {
+                BACKLIGHT_TurnOn();
+                return;
+            }
         }
         BACKLIGHT_TurnOn();
 
         if (currentState == SPECTRUM && kbd.current == KEY_MENU)
         {
-            if (kbd.counter == 3)
+            if (kbd.counter == 16)
             {
-                menuKeyPendingShort = true;
-                menuKeyLongHandled = false;
-            }
-            else if (kbd.counter == 16 && !menuKeyLongHandled)
-            {
-                menuKeyPendingShort = false;
-                menuKeyLongHandled = true;
+                kbd.counter = 17;
                 ResetSpectrumToDefaults();
             }
-            return true;
+            return;
         }
 
         if (currentState == FREQ_INPUT)
@@ -2858,25 +2677,11 @@ static bool HandleUserInput()
                 OnKeyDownStill(kbd.current);
         }
     }
-
-    return true;
 }
 
 static void Scan()
 {
-#ifdef ENABLE_SCAN_RANGES
-    // With more steps than history slots, one slot covers several indices:
-    // a blacklisted slot must not stop its neighbours from being measured, so
-    // only the per-index blacklist decides there.
-    const bool skip = scanInfo.i + 1 == scanInfo.seekSkip || IsBlacklisted(scanInfo.i) ||
-        (scanInfo.measurementsCount <= ARRAY_SIZE(rssiHistory) &&
-         rssiHistory[GetHistorySlot(scanInfo.i)] == RSSI_MAX_VALUE);
-#else
-    const bool skip = scanInfo.i + 1 == scanInfo.seekSkip ||
-        rssiHistory[GetHistorySlot(scanInfo.i)] == RSSI_MAX_VALUE;
-#endif
-
-    if (!skip)
+    if (scanInfo.i + 1 != scanInfo.seekSkip && !IsBlacklisted(scanInfo.i) && ValidRx(scanInfo.f))
     {
         SetFScan(scanInfo.f);
         // Stored memories may jump hundreds of MHz between adjacent entries.
@@ -2891,15 +2696,8 @@ static void Scan()
 static void NextScanStep()
 {
     ++peak.t;
-    if (scanForward) {
-        ++scanInfo.i;
-        scanInfo.f = spectrumChannelMode ? SpectrumChannelFrequencyAt(scanInfo.i)
-                                         : scanInfo.f + scanInfo.scanStep;
-    } else {
-        --scanInfo.i;
-        scanInfo.f = spectrumChannelMode ? SpectrumChannelFrequencyAt(scanInfo.i)
-                                         : scanInfo.f - scanInfo.scanStep;
-    }
+    scanInfo.i += scanForward ? 1 : -1;
+    scanInfo.f = ScanFrequencyAt(scanInfo.i);
 }
 
 #if SPECTRUM_INTERLACE_LARGE_SWEEPS
@@ -2911,39 +2709,22 @@ static bool UseInterlacedSweep()
 
 static bool NextScanStepInterlaced()
 {
-    uint16_t next = scanInfo.i + interlaceStride;
-
-    if (next < scanInfo.measurementsCount)
+    uint32_t next = scanInfo.i + interlaceStride;
+    if (next >= scanInfo.measurementsCount)
     {
-        scanInfo.i = next;
-        scanInfo.f = spectrumChannelMode ? SpectrumChannelFrequencyAt(scanInfo.i)
-                                         : scanInfo.f + (uint32_t)interlaceStride * scanInfo.scanStep;
-        return false;
+        if (++interlacePhase == interlaceStride)
+            return true;
+        next = interlacePhase;
     }
-
-    for (uint16_t phase = interlacePhase + 1; phase < interlaceStride; ++phase)
-    {
-        if (phase < scanInfo.measurementsCount)
-        {
-            interlacePhase = phase;
-            scanInfo.i = phase;
-            scanInfo.f = ScanFrequencyAt(phase);
-            return false;
-        }
-    }
-
-    interlacePhase = 0;
-    return true;
+    scanInfo.i = next;
+    scanInfo.f = ScanFrequencyAt(scanInfo.i);
+    return false;
 }
 #endif
 
 static void FinalizeCompletedSweep()
 {
     const bool wasInitialCalibration = initialCalibrationPending;
-
-    if (! (scanInfo.measurementsCount >> 7)) // if (scanInfo.measurementsCount < 128)
-        memset(&rssiHistory[scanInfo.measurementsCount], 0,
-               sizeof(rssiHistory) - scanInfo.measurementsCount * sizeof(rssiHistory[0]));
 
     if (initialCalibrationPending)
     {
@@ -2956,19 +2737,9 @@ static void FinalizeCompletedSweep()
             // Anchor the bottom below the weakest value actually seen in the
             // reference sweep. Average noise alone can put quieter bins below
             // dbMin, especially for MR channels spanning different bands.
-            int floorDbm = noiseDbm - 5;
-            if (scanInfo.rssiMin != RSSI_MAX_VALUE)
-            {
-                const int measuredFloorDbm = Rssi2DBm(scanInfo.rssiMin) - 3;
-                if (measuredFloorDbm < floorDbm)
-                    floorDbm = measuredFloorDbm;
-            }
-            settings.dbMin = floorDbm;
-            settings.dbMax = noiseDbm + 45;
-            if (settings.dbMax < settings.dbMin + 10)
-                settings.dbMax = settings.dbMin + 10;
-            if (settings.dbMax > 10)
-                settings.dbMax = 10;
+            const int floorDbm = MIN(noiseDbm - 5, Rssi2DBm(scanInfo.rssiMin) - 3);
+            settings.dbMin = MIN(floorDbm, 0);
+            settings.dbMax = MIN(noiseDbm + 45, 10);
 
             // NORMAL is +20 dB over the measured background. The existing
             // +2 dB open hysteresis means RX actually opens about 22 dB above
@@ -2976,6 +2747,7 @@ static void FinalizeCompletedSweep()
             // threshold line is clearly separated from the top of the graph.
             settings.rssiTriggerLevel =
                 noise + autoTriggerMarginRssi[AUTO_SENS_NORMAL];
+            ClampRssiTriggerLevel();
         }
         initialCalibrationPending = false;
         preventKeypress = false;
@@ -3033,13 +2805,18 @@ static void UpdateScan()
         preventKeypress = initialCalibrationPending;
 
         UpdateCompletedSweepScale();
-        UpdatePeakInfo();
-        if (!initialCalibrationPending && IsPeakOverOpenLevel())
+        // A retained display peak may belong to an earlier pass. Only a
+        // measurement from this half-sweep/phase can open the receiver.
+        if (!initialCalibrationPending && scanInfo.rssiMax >= GetOpenLevel())
         {
+            UpdatePeakInfoForce();
             ToggleRX(true);
             TuneToPeak();
             return;
         }
+        UpdatePeakInfo();
+        if (!initialCalibrationPending)
+            scanInfo.rssiMax = 0;
     }
 
 #if SPECTRUM_INTERLACE_LARGE_SWEEPS
@@ -3130,7 +2907,7 @@ static void UpdateListening()
     if (tailFound)
     {
         ToggleRX(false);
-        RestoreSpectrumScanRf(true);
+        RestoreSpectrumScanRf();
         ResetScanStats();
         ResetPeak();
         RequestAutoTriggerRecalibration();
@@ -3228,7 +3005,7 @@ static void UpdateListening()
     }
 
     ToggleRX(false);
-    RestoreSpectrumScanRf(true);
+    RestoreSpectrumScanRf();
     ResetScanStats();
     ResetPeak();
     RequestAutoTriggerRecalibration();
@@ -3268,7 +3045,7 @@ static void Tick()
         // For large scans (>128 steps), refresh display periodically but
         // wait for the full sweep to complete before triggering listen mode.
         // This avoids showing stale rssiHistory data from a previous sweep.
-        if (GetStepsCount() > 128 && !isListening)
+        if (scanInfo.measurementsCount > 128 && !isListening)
         {
             redrawScreen = true;
             preventKeypress = false;
@@ -3282,7 +3059,7 @@ static void Tick()
         if (!isInitialized)
             return;
     }
-    if (newScanStart)
+    if (newScanStart && currentState == SPECTRUM)
     {
         InitScanPosition();
         newScanStart = false;
@@ -3334,7 +3111,11 @@ void APP_RunSpectrum()
     SpectrumScratch_t scratch;
     spectrumScratch = &scratch;
 
-    // TX here coz it always? set to active VFO
+    if (gScanStateDir != SCAN_OFF)
+    {
+        gScanKeepResult = false;
+        CHFRSCANNER_Stop();
+    }
     vfo = gEeprom.TX_VFO;
 #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
     LoadSettings();
@@ -3349,13 +3130,11 @@ void APP_RunSpectrum()
     menuState = 0;
     peakPttArmed = false;
     peakExitPending = false;
-    selectedPeakFrequency = 0;
-    selectedPeakIndex = 0;
     kbd.current = kbd.prev = KEY_INVALID;
     kbd.counter = 0;
     spectrumDisplayChannel = 0xFFFF;
     spectrumDisplayName[0] = '\0';
-    spectrumDisplayFreq = gTxVfo->pRX->Frequency;
+    spectrumDisplayFreq = initialFreq = gTxVfo->pRX->Frequency;
 
     spectrumChannelMode = IS_MR_CHANNEL(gTxVfo->CHANNEL_SAVE);
 #ifdef ENABLE_SCAN_RANGES
@@ -3365,7 +3144,7 @@ void APP_RunSpectrum()
 
     // Scan list of the channel on screen (ChList); ALL for a VFO. Also the
     // first list when MENU switches a VFO sweep to MR.
-    spectrumList = gTxVfo->SCANLIST_PARTICIPATION;
+    spectrumList = spectrumChannelMode ? gTxVfo->SCANLIST_PARTICIPATION : MR_CHANNELS_LIST + 1;
     if (spectrumChannelMode)
     {
         LoadSpectrumChannels();
@@ -3373,43 +3152,24 @@ void APP_RunSpectrum()
             spectrumChannelMode = false;
     }
 
+    ConfigureSweep();
     if (spectrumChannelMode)
-    {
-        if (settings.rssiTriggerLevel == RSSI_MAX_VALUE)
-            settings.rssiTriggerLevel = SPECTRUM_MR_MANUAL_TRIGGER_RSSI;
-        initialFreq = gTxVfo->pRX->Frequency;
-        currentFreq = SpectrumChannelFrequencyAt(0);
-        spectrumDisplayOrdinal = SpectrumChannelOrdinal(gTxVfo->CHANNEL_SAVE);
-        CacheSpectrumChannel(spectrumDisplayOrdinal);
-        #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
-            gEeprom.CURRENT_STATE = 4;
-        #endif
-    }
+        CacheSpectrumChannel(SpectrumChannelOrdinal(gTxVfo->CHANNEL_SAVE));
 #ifdef ENABLE_SCAN_RANGES
-    else if (gScanRangeStart)
-    {
-        currentFreq = initialFreq = gScanRangeStart;
-        // Keep saved spectrum step/count in scan-range mode.
-        // Previously this branch forced scanStepIndex from VFO step and
-        // stepsCount to STEPS_128 on every entry, which made the user think
-        // spectrum settings were not persisted.
-        #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
-            gEeprom.CURRENT_STATE = 5;
-        #endif
-    }
-#endif
+    else if (!gScanRangeStart)
+#else
     else
-    {
-        initialFreq = gTxVfo->pRX->Frequency;
+#endif
         CenterVfoScanWindowOn(initialFreq);
-        #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
-            gEeprom.CURRENT_STATE = 4;
-        #endif
-    }
 
-    #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
-        SETTINGS_WriteCurrentState();
-    #endif
+#ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
+    gEeprom.CURRENT_STATE = 4;
+#ifdef ENABLE_SCAN_RANGES
+    if (gScanRangeStart)
+        gEeprom.CURRENT_STATE = 5;
+#endif
+    SETTINGS_WriteCurrentState();
+#endif
     // The Spectrum loop bypasses the 10 ms tick: commit pending writes now.
     PY25Q16_Flush();
 
@@ -3429,10 +3189,6 @@ void APP_RunSpectrum()
 
     // Keep F4HWN runtime scaling; MR mode has already been forced to manual.
     initialCalibrationPending = true;
-#ifdef ENABLE_SCAN_RANGES
-    // Exclusions (SIDE1) last only while Spectrum is open.
-    blacklistFreqsIdx = 0;
-#endif
     RearmRuntimeState();
 
     isInitialized = true;
@@ -3445,6 +3201,14 @@ void APP_RunSpectrum()
         Tick();
     }
 
+#ifdef ENABLE_FEAT_F4HWN_SPECTRUM
+    if (!spectrumChannelMode)
+        SaveSettings();
+#endif
+#ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
+    gEeprom.CURRENT_STATE = 0;
+    SETTINGS_WriteCurrentState();
+#endif
     // Leave any fixed SIDE2 light behind: restore BLTime and light up.
     ACTION_BackLight();
     spectrumScratch = NULL;

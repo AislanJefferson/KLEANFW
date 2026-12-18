@@ -3,6 +3,39 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Changed
+
+- Removed the 630–840 MHz frequency restriction in both the main interface
+  (`RX_freq_check`, keypad frequency entry and VFO `UP/DOWN` stepping) and
+  **Spectrum (F+5)**. Restricted `F Lock` TX plans (`STOCK`, `GMRS/FRS` and
+  `DISABLE ALL`) and the optional `350 En` setting remain unchanged.
+
+### Fixed
+
+- **Spectrum (F+5)** stops a running scan at its starting channel or frequency
+  and retains the A–B limits. Both PTT releases are checked at the physical
+  switch. The selected A/B/C/D VFO receives the exact peak or fine-tuned
+  frequency on return. Later VFO loads keep normal rounding. MR transfers
+  retain the saved channel settings.
+- Large ranges temporarily use the smallest step that fits 65,535 positions.
+  The display reports the effective step and sample count. Interlaced sweeps
+  finish at the limit and three 8.33 kHz intervals span exactly 25 kHz.
+  Tuning respects RX limits (18–1300 MHz) and `350 En`.
+- The audio trigger uses current measurements with per-band dBm correction.
+  Calibration keeps at least 10 dB of scale. Fixed listening preserves the
+  sweep history and changing modulation keeps the tuned RF path. BYP/RAW
+  builds use 1 kHz fine tuning for those modes.
+- The marker follows grouped samples and preserves ruler delimiters. Peak
+  hold decays independently per column. SIDE1 leaves shared neighbours
+  visible and changing the window clears old samples. VFO to MR starts on
+  ALL. Holding EXIT to wake the display or close the gain menu acts once.
+
+Spectrum scan filter values, EEPROM layout, apps and Spectrum 3D are unchanged.
+Image 119,972 / 120,832 bytes (-200 bytes vs 0.4.2, 860 bytes free); RAM
+15,616 / 16,384 bytes unchanged. Host-tested with ASan and UBSan; radio-tested.
+
 ## KLEANFW 0.4.2 — 2026-12-18
 
 Wide is the default bandwidth on every band (F4HWN standard), and the fast

@@ -1,0 +1,1000 @@
+// Exercise the actual Spectrum state machine with synthetic keyboard, RF and flash.
+#include <assert.h>
+#include <stdio.h>
+#include <stdbool.h>
+#define DRIVER_GPIO_H
+static bool audio;
+static void GPIO_EnableAudioPath(void) { audio = true; }
+static void GPIO_DisableAudioPath(void) { audio = false; }
+static bool ptt, bounce, light, vhf;
+static bool GPIO_IsPttPressed(void) { return ptt; }
+#include "app/spectrum.c"
+#include "app/app.h"
+#include "app/dtmf.h"
+#include "audio.h"
+#include "ui/ui.h"
+GUI_DisplayType_t gScreenToDisplay, gRequestDisplayScreen;
+BEEP_Type_t gBeepToPlay;
+bool gDTMF_InputMode, gWasFKeyPressed;
+char gDTMF_String[15], gDTMF_InputBox[15];
+uint8_t gDTMF_InputBox_Index;
+FUNCTION_Type_t gCurrentFunction;
+void HideFKeyIcon(void) { gWasFKeyPressed = false; }
+void ACTION_Monitor(void) { assert(0); }
+void ACTION_Power(void) { assert(0); }
+void ACTION_Scan(bool bRestart) { assert(0); }
+void ACTION_Handle(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld) { assert(0); }
+void COMMON_SwitchVFOs(void) { assert(0); }
+void COMMON_SwitchVFOMode(void) { assert(0); }
+void GENERIC_Key_F(bool bKeyPressed, bool bKeyHeld) { assert(0); }
+void GENERIC_Key_PTT(bool bKeyPressed) { assert(0); }
+void SCANNER_Start(bool singleFreq) { assert(0); }
+char DTMF_GetCharacter(const unsigned int code) { assert(0); return 0xFF; }
+void DTMF_Append(char Code) { assert(0); }
+void BK4819_RX_TurnOn(void) {}
+void FUNCTION_Init(void) {}
+void FUNCTION_Select(FUNCTION_Type_t Function) {}
+bool FUNCTION_IsRx(void) { return false; }
+
+void finish_key(void);
+static KEY_Code_t matrix = KEY_INVALID;
+static uint16_t regs[128], raw = 100;
+static uint32_t tuned, carrier, measurements;
+static uint8_t flash[0x11000];
+uint8_t gFrameBuffer[FRAME_LINES][LCD_WIDTH], gStatusLine[LCD_WIDTH];
+uint16_t gBatteryVoltages[4], gBatteryCheckCounter, gBatteryCurrent;
+uint16_t gBatteryCalibration[6] = {0, 0, 0, 760};
+uint16_t gBacklightCountdown_500ms;
+
+void PY25Q16_ReadBuffer(uint32_t addr, void *p, uint32_t len)
+{
+    assert(addr + len <= sizeof(flash));
+    memcpy(p, flash + addr, len);
+}
+void PY25Q16_WriteBuffer(uint32_t addr, const void *p, uint32_t len, bool append)
+{
+    assert(addr + len <= sizeof(flash));
+    memcpy(flash + addr, p, len);
+}
+void PY25Q16_Flush(void) {}
+void __wrap_RADIO_SetupRegisters(bool foreground) {}
+void BK4819_SetFrequency(uint32_t f) { assert(ValidRx(f)); tuned = f; measurements++; }
+void BK4819_PickRXFilterPathBasedOnFrequency(uint32_t f) { vhf = f < 28000000; }
+uint16_t BK4819_GetRSSI(void)
+{
+    assert(vhf == (tuned < 28000000));
+    return tuned == carrier ? 250 : raw;
+}
+uint16_t BK4819_ReadRegister(BK4819_REGISTER_t reg) { return regs[reg]; }
+void BK4819_WriteRegister(BK4819_REGISTER_t reg, uint16_t data) { regs[reg] = data; }
+void BK4819_DisableScramble(void) {}
+void BK4819_ToggleGpioOut(BK4819_GPIO_PIN_t pin, bool on) {}
+void BK4819_SetFilterBandwidth(BK4819_FilterBandwidth_t bw, bool weak) { regs[0x43] = 0x100 + bw; }
+void BK4819_SetAF(BK4819_AF_Type_t af) {}
+void BK4819_InitAGC(bool am) {}
+void BK4819_SetAGC(bool on) {}
+void BK4819_EnterBypass(void) {}
+void BK4819_EnterRaw(void) {}
+void BK4819_ExitBypass(void) {}
+void BK4819_SetRegValue(RegisterSpec spec, uint16_t value) {}
+bool SCANNER_IsScanning(void) { return false; }
+void APP_StartListening(FUNCTION_Type_t function) { assert(0); }
+
+void BACKLIGHT_TurnOn(void) { light = gEeprom.BACKLIGHT_TIME != 0; }
+void BACKLIGHT_TurnOff(void) { light = false; }
+bool BACKLIGHT_IsOn(void) { return light; }
+void BACKLIGHT_Update(void) {}
+void BOARD_ADC_GetBatteryInfo(uint16_t *v, uint16_t *i) { *v = 760; *i = 0; }
+unsigned BATTERY_VoltsToPercent(unsigned v) { return 80; }
+void ST7565_BlitLine(unsigned line) { assert(line < FRAME_LINES); }
+void ST7565_BlitStatusLine(void) {}
+void SYSTEM_DelayMs(uint32_t ms) { if (bounce) ptt = true; }
+void SYSTICK_DelayUs(uint32_t us) {}
+KEY_Code_t KEYBOARD_Poll(void) { return matrix; }
+
+// Feed a key only when the foreground loop is ready to process it.
+static const KEY_Code_t *keys;
+static unsigned ticks, position, held;
+void UART_ServiceCommands(void)
+{
+    assert(++ticks < 5000);
+    matrix = KEY_INVALID;
+    ptt = false;
+    if (preventKeypress)
+        return;
+    assert(position < 16);
+    KEY_Code_t key = keys[position];
+    if (held++ < 5)
+    {
+        ptt = key == KEY_PTT;
+        if (!ptt)
+            matrix = key;
+    }
+    else
+    {
+        held = 0;
+        position++;
+    }
+}
+
+static void run(const KEY_Code_t *script)
+{
+    ticks = position = held = 0;
+    keys = script;
+    APP_RunSpectrum();
+    assert(!ptt && !audio && !isInitialized);
+    matrix = KEY_INVALID;
+    finish_key();
+    assert(gVfoConfigureMode == VFO_CONFIGURE_NONE && !gFlagPrepareTX);
+}
+
+static SpectrumScratch_t scratch;
+static void reset(void)
+{
+    memset(flash, 0xff, sizeof(flash));
+    memset(&gEeprom, 0, sizeof(gEeprom));
+    memset(regs, 0, sizeof(regs));
+    MR_InitChannelAttributesCache();
+    APP_FullWatchReset();
+    gEeprom.BACKLIGHT_TIME = 5;
+    gEeprom.SET_NAV = true;
+    gSetting_350EN = true;
+    gSetting_set_nfm = false;
+    gScanRangeStart = gScanRangeStop = gScanStateDir = 0;
+    gEeprom.SCANLIST_PRIORITY_CH[0] = 2;
+    gEeprom.SCANLIST_PRIORITY_CH[1] = 3;
+    for (unsigned i = 0; i < 2; ++i)
+    {
+        VFO_Info_t *v = &gEeprom.VfoInfo[i];
+        unsigned ch = FREQ_CHANNEL_FIRST + BAND3_137MHz;
+        RADIO_InitInfo(v, ch, 14512500);
+        SETTINGS_SaveChannel(ch, i, v, 1);
+        gEeprom.ScreenChannel[i] = gEeprom.FreqChannel[i] = ch;
+    }
+    RADIO_SelectVfos();
+    gRequestSaveChannel = gRequestSaveVFO = gRequestSaveSettings = 0;
+    gVfoConfigureMode = VFO_CONFIGURE_NONE;
+    carrier = 0;
+    raw = 100;
+    settings.stepsCount = STEPS_16;
+    settings.scanStepIndex = S_STEP_1_0kHz;
+    settings.listenBw = BK4819_FILTER_BW_WIDE;
+    settings.modulationType = MODULATION_FM;
+    settings.dbMin = -130;
+    settings.dbMax = -50;
+    settings.rssiTriggerLevel = dbm2rssi(-95);
+    SaveSettings();
+    spectrumScratch = &scratch;
+    isInitialized = scanStartFromLeft = light = true;
+    monitorMode = spectrumChannelMode = isListening = peakExitPending = false;
+    currentState = SPECTRUM;
+    menuState = 0;
+    kbd.current = KEY_INVALID;
+    matrix = KEY_INVALID;
+    ptt = false;
+    initialFreq = spectrumDisplayFreq = 14512500;
+    spectrumDisplayChannel = UINT16_MAX;
+    spectrumList = MR_CHANNELS_LIST + 1;
+    ConfigureSweep();
+    CenterVfoScanWindowOn(initialFreq);
+    initialCalibrationPending = true;
+    RearmRuntimeState();
+}
+
+// Check every index of a complete round trip or every phase of an
+// interlaced pass, including the transition across UINT16_MAX.
+static void sweep(void)
+{
+    static uint8_t visits[UINT16_MAX];
+    uint32_t n = scanInfo.measurementsCount;
+    assert(n);
+    memset(visits, 0, n);
+    newScanStart = false;
+    const unsigned before = measurements;
+    const unsigned turn = scanForward ? n - 1 : 0;
+    const unsigned samples = n > 128 ? n : 2 * n - 1;
+    for (unsigned j = 0; j < samples; ++j)
+    {
+        unsigned i = scanInfo.i;
+        assert(!newScanStart && !isListening && i < n);
+        visits[i]++;
+        if (!spectrumChannelMode)
+        {
+            uint32_t delta = effectiveStep == S_STEP_8_33kHz
+                ? (i / 3) * 2500 + (i % 3) * 833 : i * GetScanStep();
+            assert(scanInfo.f == windowStart + delta);
+            assert(scanInfo.f <= GetFEnd());
+        }
+        UpdateScan();
+    }
+    assert(newScanStart && !initialCalibrationPending);
+    if (n > 128)
+        assert(measurements - before == scanInfo.sampleCount);
+    for (unsigned i = 0; i < n; ++i)
+        assert(visits[i] == (n <= 128 && i != turn ? 2 : 1));
+    assert(settings.dbMax - settings.dbMin >= 10);
+    Render();
+}
+
+static void test_geometry(void)
+{
+    reset();
+    // Actual REG_43 writes on v0.4.2, including the historical uint8_t cast.
+    const uint8_t filters[] = {0x58, 0x58, 0x58, 0x58, 0x58, 0x58, 0x58, 0x48,
+                               0x48, 0x08, 0x28, 0x28, 0x28, 0x28, 0x28};
+    for (unsigned step = 0; step < ARRAY_SIZE(scanStepValues); ++step)
+        for (unsigned count = STEPS_16; count <= STEPS_2048; ++count)
+        {
+            scanStartFromLeft = initialCalibrationPending = true;
+            SetScanGeometry(step, count);
+            CenterVfoScanWindowOn(14512500);
+            RearmRuntimeState();
+            assert(scanInfo.measurementsCount == 16u << count);
+            assert(settings.frequencyChangeStep == ScanOffset(8u << count));
+            assert(regs[0x43] == filters[step]);
+            sweep();
+        }
+
+    const uint32_t sizes[] = {1, 2, 127, 128, 129, 257, 32768, 65025, 65533, 65534, 65535, 65536};
+    gScanRangeStart = 11800000;
+    for (unsigned i = 0; i < ARRAY_SIZE(sizes); i++)
+    {
+        gScanRangeStop = gScanRangeStart + sizes[i] - 1;
+        scanStartFromLeft = initialCalibrationPending = true;
+        SetScanGeometry(S_STEP_0_01kHz, STEPS_32);
+        RearmRuntimeState();
+        assert(scanInfo.measurementsCount == (sizes[i] == 65536 ? 6554 : sizes[i]));
+        assert(GetScanStep() == (sizes[i] == 65536 ? 10 : 1));
+        assert(!IsCenterMode());
+        sweep();
+    }
+    for (unsigned i = 0; i < ARRAY_SIZE(scanStepValues); i++)
+    {
+        gScanRangeStart = F_MIN;
+        gScanRangeStop = F_MAX;
+        scanStartFromLeft = initialCalibrationPending = true;
+        SetScanGeometry(i, STEPS_32);
+        RearmRuntimeState();
+        assert(effectiveStep == MAX(i, S_STEP_20_0kHz));
+        assert(regs[0x43] == filters[effectiveStep]);
+        sweep();
+        SaveSettings();
+        assert((flash[0xa148] >> 4) == i);
+    }
+
+    gSetting_350EN = true;
+    SetScanGeometry(S_STEP_100_0kHz, STEPS_64);
+    assert(scanInfo.sampleCount == (F_MAX - F_MIN) / 10000 + 1);
+    assert(scanInfo.sampleCount == scanInfo.measurementsCount);
+    gSetting_350EN = false;
+    SetScanGeometry(S_STEP_100_0kHz, STEPS_64);
+    assert(scanInfo.sampleCount == (F_MAX - F_MIN) / 10000 + 1 - 500);
+    initialCalibrationPending = true;
+    RearmRuntimeState();
+    sweep();
+    // A-B scan range entirely inside 630-840 MHz must measure every point.
+    gScanRangeStart = 65000000;
+    gScanRangeStop = 80000000;
+    SetScanGeometry(S_STEP_100_0kHz, STEPS_64);
+    assert(scanInfo.measurementsCount == 1501 && scanInfo.sampleCount == 1501);
+    initialCalibrationPending = true;
+    RearmRuntimeState();
+    sweep();
+    gScanRangeStart = F_MIN;
+    gScanRangeStop = F_MAX;
+    SetScanGeometry(S_STEP_100_0kHz, STEPS_64);
+    UpdateScanStep(true);
+    assert(effectiveStep == S_STEP_20_0kHz && settings.scanStepIndex == effectiveStep);
+    UpdateScanStep(false);
+    assert(effectiveStep == S_STEP_100_0kHz);
+    gScanRangeStart = 1;
+    gScanRangeStop = UINT32_MAX;
+    SetScanGeometry(S_STEP_0_01kHz, STEPS_16);
+    assert(windowStart == F_MIN && GetFEnd() == F_MAX && effectiveStep == S_STEP_20_0kHz);
+    assert(gScanRangeStop == UINT32_MAX && gScanRangeStart == 1);
+    gScanRangeStart = 11800031;
+    for (unsigned i = 0; i < 6; i++)
+    {
+        gScanRangeStop = gScanRangeStart + (i / 3) * 2500 + (i % 3) * 833;
+        SetScanGeometry(S_STEP_8_33kHz, STEPS_32);
+        assert(scanInfo.measurementsCount == i + 1);
+        assert(ScanFrequencyAt(i) == gScanRangeStop);
+        if (i)
+        {
+            --gScanRangeStop;
+            ConfigureSweep();
+            assert(scanInfo.measurementsCount == i);
+        }
+    }
+}
+
+static void memory(unsigned ch, uint32_t f, unsigned list)
+{
+    VFO_Info_t v;
+    RADIO_InitInfo(&v, ch, f);
+    v.SCANLIST_PARTICIPATION = list;
+    if (ch == MR_CHANNEL_LAST)
+    {
+        v.Modulation = MODULATION_AM;
+        v.CHANNEL_BANDWIDTH = BANDWIDTH_NARROW;
+        v.TX_OFFSET_FREQUENCY_DIRECTION = TX_OFFSET_FREQUENCY_DIRECTION_ADD;
+        v.TX_OFFSET_FREQUENCY = 60000;
+        v.freq_config_TX.CodeType = CODE_TYPE_CONTINUOUS_TONE;
+        v.freq_config_TX.Code = 5;
+        v.OUTPUT_POWER = OUTPUT_POWER_HIGH;
+        v.TX_LOCK = true;
+        SETTINGS_SaveChannelName(ch, "END");
+    }
+    SETTINGS_SaveChannel(ch, 0, &v, 2);
+}
+
+static void test_lists(void)
+{
+    reset();
+    spectrumChannelMode = true;
+    gEeprom.SCAN_LIST_ENABLED = true;
+    for (unsigned n = 1; n <= MR_CHANNELS_MAX; n++)
+    {
+        memory(n - 1, 14500000 + n, 1);
+        assert(FillSpectrumChannels() == n && gEeprom.SCAN_LIST_ENABLED);
+        scanStartFromLeft = initialCalibrationPending = true;
+        ConfigureSweep();
+        RearmRuntimeState();
+        assert(SpectrumChannelAt(n - 1) == n - 1);
+        assert(SpectrumChannelAt(0) == 0);
+        sweep();
+    }
+    reset();
+    memory(9, 14500000, 0);
+    memory(37, 36000000, 1);
+    memory(69, 70000000, 2);
+    memory(900, 43300000, 3);
+    gSetting_350EN = false;
+    ToggleSpectrumMode();
+    assert(spectrumChannelMode && spectrumChannelCount == 2 &&
+           SpectrumChannelAt(0) == 69 && SpectrumChannelAt(1) == 900);
+    // List 1 (only 360 MHz, disabled by 350 En = OFF) is skipped; list 2 (700 MHz) stays.
+    OnKeyDown(KEY_4);
+    assert(spectrumList == 2 && spectrumChannelCount == 1 && SpectrumChannelAt(0) == 69);
+    OnKeyDown(KEY_4);
+    assert(spectrumList == 3 && spectrumChannelCount == 1 && SpectrumChannelAt(0) == 900);
+    OnKeyDown(KEY_4);
+    assert(!spectrumList && spectrumChannelCount == 3 &&
+           SpectrumChannelAt(0) == 9 && SpectrumChannelAt(1) == 69 && SpectrumChannelAt(2) == 900);
+    OnKeyDown(KEY_4);
+    assert(spectrumList == MR_CHANNELS_LIST + 1);
+    ToggleSpectrumMode();
+    assert(!spectrumChannelMode);
+}
+
+static void test_handoff(void)
+{
+    // A fresh priority pair for each case also exercises Full Watch's
+    // persistent (until PriCh changes) virtual channel objects.
+    unsigned ch = 20;
+    for (unsigned mode = 0; mode < 2; mode++)
+    for (unsigned slot = 0; slot < 4; slot++)
+    for (unsigned mr = 0; mr < 2; mr++)
+    for (unsigned cancel = 0; cancel < 2; cancel++)
+    {
+        reset();
+        gEeprom.DUAL_WATCH = DUAL_WATCH_FULL;
+        gEeprom.CROSS_BAND_RX_TX = mode ? CROSS_BAND_CHAN_A : CROSS_BAND_OFF;
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            memory(ch, 14512500, 1);
+            gEeprom.SCANLIST_PRIORITY_CH[i] = ch++;
+        }
+        carrier = mr ? 43312300 : 14512300;
+        memory(MR_CHANNEL_LAST, carrier, 1);
+        for (unsigned i = 0; i < slot; i++)
+            assert(APP_FullWatchSelectNextTx());
+        assert(APP_FullWatchManualTxSelected() == (slot >= 2));
+        VFO_Info_t *dest = gTxVfo;
+        VFO_Info_t before[2];
+        memcpy(before, gEeprom.VfoInfo, sizeof(before));
+        uint16_t oldChannel = dest->CHANNEL_SAVE;
+        uint16_t oldMr[2], oldScreen[2];
+        memcpy(oldMr, gEeprom.MrChannel, sizeof(oldMr));
+        memcpy(oldScreen, gEeprom.ScreenChannel, sizeof(oldScreen));
+        KEY_Code_t script[16] = {0};
+        unsigned k = 0;
+        if (IS_MR_CHANNEL(oldChannel) != mr)
+            script[k++] = KEY_MENU;
+        if (!mr)
+        {
+            // MR -> VFO inherits the peak channel's Narrow setting.
+            if (slot < 2)
+                script[k++] = KEY_6;
+            script[k++] = KEY_6;
+        }
+        script[k++] = KEY_PTT;
+        script[k++] = cancel ? KEY_EXIT : KEY_PTT;
+        if (cancel)
+            script[k++] = KEY_EXIT;
+        run(script);
+        assert(position + cancel == k && gTxVfo == dest);
+        assert(gEeprom.SCANLIST_PRIORITY_CH[0] == ch - 2 && gEeprom.SCANLIST_PRIORITY_CH[1] == ch - 1);
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            if (i == slot)
+                continue;
+            assert(!memcmp(&gEeprom.VfoInfo[i], &before[i], sizeof(before[i])));
+            assert(gEeprom.MrChannel[i] == oldMr[i] && gEeprom.ScreenChannel[i] == oldScreen[i]);
+        }
+        if (cancel)
+        {
+            assert(dest->CHANNEL_SAVE == oldChannel && dest->pRX->Frequency == 14512500);
+            assert(!gSetting_set_nfm);
+        }
+        else if (mr)
+        {
+            assert(dest->pRX->Frequency == carrier && dest->CHANNEL_SAVE == MR_CHANNEL_LAST);
+            assert(*APP_SelectedMrChannel() == MR_CHANNEL_LAST);
+            assert(dest->Modulation == MODULATION_AM && dest->CHANNEL_BANDWIDTH == BANDWIDTH_NARROW);
+            assert(dest->OUTPUT_POWER == OUTPUT_POWER_HIGH && dest->TX_LOCK);
+            assert(dest->pTX->Frequency == carrier + 60000 && dest->pTX->Code == 5);
+            assert(!strcmp(dest->Name, "END"));
+        }
+        else
+        {
+            assert(IS_FREQ_CHANNEL(dest->CHANNEL_SAVE) && dest->pRX->Frequency == 14512300);
+            assert(dest->pTX->Frequency == 14512300 && !dest->FrequencyReverse);
+            assert(dest->pTX->CodeType == CODE_TYPE_OFF && !dest->TX_OFFSET_FREQUENCY);
+            assert(dest->CHANNEL_BANDWIDTH == BANDWIDTH_NARROW && gSetting_set_nfm);
+            assert(dest->STEP_SETTING == STEP_12_5kHz && dest->Modulation == MODULATION_FM);
+            if (slot < 2)
+            {
+                RADIO_ConfigureChannel(slot, VFO_CONFIGURE_RELOAD);
+                assert(dest->pRX->Frequency == 14512500);
+            }
+        }
+    }
+}
+
+static void test_entry(void)
+{
+    extern uint32_t initialFrqOrChan;
+    reset();
+    gScanStateDir = SCAN_FWD;
+    gScanKeepResult = true;
+    gNextMrChannel = gTxVfo->CHANNEL_SAVE;
+    initialFrqOrChan = 14512500;
+    gTxVfo->freq_config_RX.Frequency = lastFoundFrqOrChan = 14515000;
+    gScanRangeStart = 14500000;
+    gScanRangeStop = 14550000;
+    run((KEY_Code_t[16]){KEY_MENU, KEY_EXIT});
+    assert(!gScanStateDir && !gScanKeepResult && initialFreq == initialFrqOrChan);
+    assert(gScanRangeStart == 14500000 && gScanRangeStop == 14550000);
+    assert(!spectrumChannelMode && tuned == initialFrqOrChan);
+    reset();
+    memory(8, 14500000, 1);
+    memory(9, 43300000, 2);
+    initialFrqOrChan = 8;
+    gEeprom.ScreenChannel[0] = gNextMrChannel = lastFoundFrqOrChan = 9;
+    RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);
+    gScanStateDir = SCAN_FWD;
+    gScanKeepResult = true;
+    run((KEY_Code_t[16]){KEY_EXIT});
+    assert(gTxVfo->CHANNEL_SAVE == 8 && initialFreq == 14500000 && spectrumList == 1);
+    reset();
+    memory(10, 14500000, 0);
+    memory(200, 43300000, 2);
+    assert(gTxVfo->SCANLIST_PARTICIPATION == 0);
+    run((KEY_Code_t[16]){KEY_MENU, KEY_EXIT});
+    assert(spectrumChannelMode && spectrumList == MR_CHANNELS_LIST + 1 && spectrumChannelCount == 1);
+    reset();
+    flash[0xa148] = (S_STEP_6_25kHz << 4) | 3;
+    flash[0xa14c] = STEPS_512;
+    run((KEY_Code_t[16]){KEY_EXIT});
+    assert(settings.frequencyChangeStep == 256 * 625 && (flash[0xa148] & 3) == 3);
+    assert(flash[0xa14a] == 0xff && flash[0xa14b] == 0xff && flash[0xa14f] == 0xff);
+    flash[0xa149] = 1;
+    flash[0xa148] = (S_STEP_5_0kHz << 4) | (2 << 2);
+    LoadSettings();
+    assert(settings.stepsCount == STEPS_32 && settings.scanStepIndex == S_STEP_5_0kHz);
+}
+
+static void poll_key(KEY_Code_t key, bool pressed, unsigned duration)
+{
+    matrix = key;
+    ptt = pressed;
+    for (unsigned i = 0; i < duration; ++i)
+        HandleUserInput();
+}
+
+static void press(KEY_Code_t key, unsigned duration)
+{
+    poll_key(key == KEY_PTT ? KEY_INVALID : key, key == KEY_PTT, duration);
+    poll_key(KEY_INVALID, false, 1);
+}
+
+static void test_keys(void)
+{
+    // Repeat every physical key on both screens. EXIT and PTT are
+    // deliberately held across transitions between screens.
+    for (unsigned key = KEY_0; key < KEY_INVALID; key++)
+    for (int fixed = 0; fixed <= 1; fixed++)
+    {
+        reset();
+        sweep();
+        if (fixed)
+            press(KEY_PTT, 4);
+        press(key, 36);
+        assert(!ptt);
+        if (isInitialized)
+            Render();
+        ACTION_BackLight();
+    }
+    reset();
+    light = false;
+    press(KEY_EXIT, 38);
+    assert(light && isInitialized);
+    poll_key(KEY_EXIT, false, 3);
+    bounce = true;  // PTT closes between the matrix read and EXIT dispatch
+    poll_key(KEY_EXIT, false, 1);
+    bounce = false;
+    assert(ptt && isInitialized);
+    poll_key(KEY_INVALID, false, 1);
+    press(KEY_SIDE2, 4);
+    assert(gBackLight && gEeprom.BACKLIGHT_TIME == 61 && light);
+    press(KEY_SIDE2, 4);
+    assert(gBackLight && !gEeprom.BACKLIGHT_TIME && !light);
+    press(KEY_SIDE2, 4);
+    assert(!gBackLight && gEeprom.BACKLIGHT_TIME == 5);
+    press(KEY_MENU, 48);
+    assert(settings.stepsCount == STEPS_64 && effectiveStep == S_STEP_25_0kHz);
+    press(KEY_1, 4);
+    assert(effectiveStep == S_STEP_50_0kHz);
+    press(KEY_7, 4);
+    press(KEY_2, 4);
+    assert(settings.frequencyChangeStep == 90000);
+    press(KEY_8, 4);
+    assert(settings.frequencyChangeStep == 80000);
+    press(KEY_4, 4);
+    assert(scanInfo.measurementsCount == 128);
+    press(KEY_6, 4);
+    assert(settings.listenBw == BK4819_FILTER_BW_NARROW);
+    press(KEY_0, 4);
+    assert(settings.modulationType == MODULATION_AM);
+    press(KEY_PTT, 4);
+    assert(currentState == SPECTRUM); // no measurements yet
+    sweep();
+    int max = settings.dbMax;
+    int level = settings.rssiTriggerLevel;
+    press(KEY_STAR, 4);
+    assert(settings.rssiTriggerLevel == level + 2);
+    press(KEY_F, 4);
+    press(KEY_3, 4);
+    assert(settings.dbMax == max + 5 && settings.rssiTriggerLevel == level);
+    press(KEY_9, 4);
+    assert(settings.dbMax == max);
+
+    // A matrix key, including EXIT, cannot turn a held PTT into a release.
+    for (unsigned pressNo = 0; pressNo < 2; pressNo++)
+    {
+        poll_key(KEY_INVALID, true, 30);
+        assert(currentState == STILL && peakExitPending == pressNo);
+        for (unsigned key = 0; key < KEY_INVALID; key++)
+            if (key != KEY_PTT)
+                poll_key(key, true, 4);
+        assert(isInitialized && peakPttArmed == pressNo);
+        bounce = true;
+        poll_key(KEY_INVALID, false, 1);
+        bounce = false;
+        assert(isInitialized && peakPttArmed == pressNo);
+        poll_key(KEY_INVALID, false, 1);
+        if (!pressNo)
+            assert(peakPttArmed && isInitialized);
+    }
+    assert(!isInitialized && !ptt);
+
+    reset();
+    sweep();
+    press(KEY_PTT, 40);
+    assert(currentState == STILL);
+    for (unsigned i = 1; i <= 3; ++i)
+    {
+        press(KEY_MENU, 4);
+        assert(menuState == i);
+        press(KEY_UP, 4);
+        assert(GetRegMenuValue(i) == 1);
+        press(KEY_DOWN, 4);
+        assert(GetRegMenuValue(i) == 0);
+        Render();
+    }
+    press(KEY_EXIT, 40);
+    assert(!menuState && currentState == STILL);
+    press(KEY_SIDE1, 4);
+    UpdateStill();
+    assert(monitorMode && isListening && audio);
+    press(KEY_SIDE1, 4);
+    assert(!monitorMode);
+    press(KEY_EXIT, 40);
+    assert(isInitialized && currentState == SPECTRUM && !audio);
+    press(KEY_SIDE2, 4);
+    press(KEY_SIDE2, 4);
+    press(KEY_EXIT, 4);
+    assert(!isInitialized);
+    ACTION_BackLight();
+}
+
+static void type_frequency(const char *digits)
+{
+    press(KEY_5, 32);
+    assert(currentState == FREQ_INPUT);
+    Render();
+    for (; *digits; ++digits)
+        press(KEY_0 + *digits - '0', 32);
+    if (currentState == FREQ_INPUT)
+        press(KEY_MENU, 4);
+    assert(currentState != FREQ_INPUT);
+}
+
+static void test_tuning(void)
+{
+    reset();
+    gSetting_350EN = false;
+    SetScanGeometry(S_STEP_100_0kHz, STEPS_2048);
+    CenterVfoScanWindowOn(14500000);
+    press(KEY_DOWN, 4);
+    assert(windowStart == F_MIN);
+    press(KEY_UP, 4);
+    assert(windowStart == F_MIN + settings.frequencyChangeStep);
+    // Extremes and gaps, with the widest available window.
+    for (int enabled = 0; enabled <= 1; ++enabled)
+    {
+        gSetting_350EN = enabled;
+        for (uint32_t f = 0; f < F_MAX + 1000000; f += 500000)
+        {
+            CenterVfoScanWindowOn(f);
+            assert(ValidRx(windowStart) && ValidRx(GetFEnd()));
+            for (unsigned i = 0; i < scanInfo.measurementsCount; ++i)
+                assert(ValidRx(ScanFrequencyAt(i)));
+        }
+    }
+    gSetting_350EN = false;
+    SetScanGeometry(S_STEP_1_0kHz, STEPS_16);
+    type_frequency("145123");
+    assert(ScanFrequencyAt(8) == 14512300);
+    type_frequency("360");
+    assert(GetFEnd() < 35000000);
+    type_frequency("650000");
+    assert(ScanFrequencyAt(8) == 65000000);
+    type_frequency("800000");
+    assert(ScanFrequencyAt(8) == 80000000);
+    // Window crosses 630 MHz and 840 MHz smoothly without jumping.
+    SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
+    CenterVfoScanWindowOn(62990000);
+    const uint32_t before630 = windowStart;
+    press(KEY_UP, 4);
+    assert(windowStart == before630 + settings.frequencyChangeStep);
+    assert(windowStart < 63000000 && GetFEnd() > 63000000);
+    CenterVfoScanWindowOn(84010000);
+    const uint32_t before840 = windowStart;
+    press(KEY_DOWN, 4);
+    assert(windowStart == before840 - settings.frequencyChangeStep);
+    assert(windowStart < 84000000 && GetFEnd() > 84000000);
+    SetScanGeometry(S_STEP_1_0kHz, STEPS_16);
+    type_frequency("000");
+    assert(windowStart == F_MIN);
+    press(KEY_5, 4);
+    press(KEY_8, 36);
+    assert(gInputBoxIndex == 1);
+    press(KEY_EXIT, 36);
+    assert(currentState == FREQ_INPUT && !gInputBoxIndex);
+    press(KEY_EXIT, 36);
+    assert(currentState == SPECTRUM);
+
+    sweep();
+    press(KEY_PTT, 4);
+    uint16_t saved[128];
+    memcpy(saved, rssiHistory, sizeof(saved));
+    type_frequency("433123");
+    assert(tuned == 43312300 && !vhf);
+    for (unsigned i = 0; i < MODULATION_UKNOWN; ++i)
+    {
+        settings.modulationType = i;
+        press(KEY_UP, 4);
+        assert(tuned == 43312300 + (i == MODULATION_AM ? 50 : i == MODULATION_USB ? 10 : 100));
+        press(KEY_DOWN, 4);
+        press(KEY_0, 4);
+        assert(tuned == 43312300 && fMeasure == tuned && !vhf);
+        raw = 240;
+        UpdateStill();
+        listenT = 0;
+        UpdateListening();
+        assert(!memcmp(saved, rssiHistory, sizeof(saved)));
+    }
+    type_frequency("360000");
+    assert(tuned == 34999999);
+    press(KEY_UP, 4);
+    assert(tuned == 40000000);
+    press(KEY_DOWN, 4);
+    assert(tuned == 34999999);
+    type_frequency("650000");
+    assert(tuned == 65000000);
+    SetF(62999900);
+    press(KEY_UP, 4);
+    assert(tuned == 63000000);
+    SetF(84000000);
+    press(KEY_DOWN, 4);
+    assert(tuned == 83999900);
+    SetF(F_MAX - 1);
+    press(KEY_UP, 4);
+    assert(tuned == F_MAX);
+    type_frequency("0125300");
+    assert(tuned == 12530000 && vhf);
+    SetF(F_MIN + 1);
+    press(KEY_DOWN, 4);
+    assert(tuned == F_MIN);
+    type_frequency("725123");
+    assert(tuned == 72512300);
+    press(KEY_PTT, 4);
+    finish_key();
+    assert(gTxVfo->pRX->Frequency == 72512300 && gTxVfo->Band == BAND7_470MHz);
+    RADIO_ConfigureChannel(gEeprom.TX_VFO, VFO_CONFIGURE_RELOAD);
+    assert(gTxVfo->pRX->Frequency == 72512500 && gTxVfo->Band == BAND7_470MHz);
+}
+
+static void test_reception(void)
+{
+    reset();
+    carrier = ScanFrequencyAt(3);
+    sweep();
+    assert(peak.f == carrier);
+    carrier = 0; // vanished during calibration, retained on screen
+    InitScanPosition();
+    sweep();
+    assert(!isListening);
+    // The other half must not open on a previous high bin after a trigger change.
+    settings.rssiTriggerLevel = dbm2rssi(-30);
+    carrier = ScanFrequencyAt(7);
+    raw = 90;
+    InitScanPosition();
+    for (unsigned i = 0; i < 16; i++)
+        UpdateScan();
+    carrier = 0;
+    settings.rssiTriggerLevel = dbm2rssi(-90);
+    for (unsigned i = 0; i < 15; i++)
+        UpdateScan();
+    assert(!isListening);
+    carrier = ScanFrequencyAt(5);
+    InitScanPosition();
+    for (unsigned i = 0; i < 16; i++)
+        UpdateScan();
+    assert(isListening && tuned == carrier && audio);
+    carrier = 0;
+    listenT = 0;
+    UpdateListening();
+    assert(!audio && !isListening);
+
+    // RSSI correction belongs to the measured band, including mixed MR lists.
+    int8_t original[7];
+    memcpy(original, dBmCorrTable, sizeof(original));
+    for (unsigned band = 0; band < BAND_N_ELEM; ++band)
+    {
+        dBmCorrTable[band] = band - 20;
+        SetF(frequencyBandTable[band].lower);
+        assert(Rssi2DBm(GetRssi()) == (int)band - 135);
+    }
+    for (int corr = -64; corr <= 64; corr += 64)
+    for (raw = 0; raw <= 511; ++raw)
+    {
+        dBmCorrTable[BAND3_137MHz] = corr;
+        initialCalibrationPending = true;
+        scanStartFromLeft = true;
+        InitScanPosition();
+        sweep();
+        assert(settings.dbMax <= 10);
+        for (unsigned i = 0; i < 90; ++i)
+            UpdateRssiTriggerLevel(false);
+        assert(settings.rssiTriggerLevel == dbm2rssi(settings.dbMin));
+        for (unsigned i = 0; i < 300; ++i)
+            UpdateRssiTriggerLevel(true);
+        assert(settings.rssiTriggerLevel == dbm2rssi(settings.dbMax));
+        assert(settings.dbMax - settings.dbMin >= 10);
+    }
+    settings.rssiTriggerLevel = RSSI_MAX_VALUE;
+    UpdateRssiTriggerLevel(true);
+    assert(GetOpenLevel() == RSSI_MAX_VALUE);
+    memcpy(dBmCorrTable, original, sizeof(original));
+}
+
+static void test_display(void)
+{
+    reset();
+    uint8_t top[128];
+    for (unsigned n = 1; n <= 128; ++n)
+    {
+        scanInfo.measurementsCount = n;
+        for (unsigned i = 0; i < n; ++i)
+            rssiHistory[i] = dbm2rssi(-90);
+        for (unsigned i = 0; i < n; ++i)
+        {
+            unsigned x = n > 1 ? (127 * i + (n - 1) / 2) / (n - 1) : 0;
+            peak.i = i;
+            peak.f = ScanFrequencyAt(i);
+            press(KEY_SIDE1, 4);
+            assert(IsBlacklisted(i) && !peak.f);
+            BuildCurrentSpectrumTopY(top);
+            assert(top[x] == SPECTRUM_TOPY_SKIP);
+            Render();
+            assert(peakHoldY[x] == PEAK_HOLD_INIT);
+            rssiHistory[i] = dbm2rssi(-90);
+        }
+    }
+    for (unsigned count = STEPS_256; count <= STEPS_2048; count++)
+    {
+        SetScanGeometry(S_STEP_25_0kHz, count);
+        RearmRuntimeState();
+        const unsigned n = scanInfo.measurementsCount;
+        for (unsigned i = 0; i < n; ++i)
+        {
+            unsigned x = 128 * i / n;
+            peak.i = i;
+            SetRssiHistory(i, dbm2rssi(-75));
+            Render();
+            assert(peakHoldY[x] == Rssi2Y(dbm2rssi(-75)));
+            assert((gFrameBuffer[5][x] & 0x78) == 0x78);
+            assert(gFrameBuffer[5][0] == 0xff && gFrameBuffer[5][127] == 0xff);
+        }
+    }
+    SetScanGeometry(S_STEP_1_0kHz, STEPS_2048);
+    for (unsigned x = 0; x < 128; x++)
+    {
+        UI_DisplayClear();
+        DrawTicks();
+        DrawArrow(x);
+        assert(gFrameBuffer[5][64] == 0xff);
+    }
+
+    // A stable neighbour must not keep the other column's old maximum alive.
+    for (unsigned i = 0; i < 2; i++)
+    {
+        memset(top, 10, sizeof(top));
+        DrawSpectrumCurve(top);
+        top[i] = 35;
+        for (unsigned frame = 0; frame < PEAK_HOLD_DELAY; ++frame)
+            DrawSpectrumCurve(top);
+        assert(peakHoldY[i] == 10);
+        DrawSpectrumCurve(top);
+        assert(peakHoldY[i] == 12 && peakHoldY[!i] == 10);
+    }
+
+    // For 129 points only the first column is shared. For 256 all are.
+    for (unsigned n = 129; n <= 256; n += 127)
+    {
+        scanInfo.measurementsCount = n;
+        RearmRuntimeState();
+        for (unsigned i = 0; i < n; i++)
+            SetRssiHistory(i, dbm2rssi(-80));
+        for (unsigned i = 0; i < 40; ++i)
+        {
+            peak.i = i;
+            peak.f = ScanFrequencyAt(i);
+            Blacklist();
+            assert(IsBlacklisted(i));
+            if (i >= 15)
+                assert(!IsBlacklisted(i - 15));
+            BuildCurrentSpectrumTopY(top);
+            const bool shared = i == 0 || (n == 256 && i % 2 == 0);
+            assert((top[GetHistorySlot(i)] != SPECTRUM_TOPY_SKIP) == shared);
+        }
+    }
+    ToggleStepsCount();
+    for (unsigned i = 0; i < 128; ++i)
+        assert(!rssiHistory[i] && peakHoldY[i] == PEAK_HOLD_INIT);
+    SetRssiHistory(0, dbm2rssi(-55));
+    UpdateCurrentFreq(true);
+    assert(!rssiHistory[0] && !peak.f && !blacklistFreqsIdx);
+}
+
+static void test_seek(void)
+{
+    reset();
+    for (int i = 0; i < 130; ++i)
+        memory(i, 14500000 + 100 * i, 1);
+    ToggleSpectrumMode();
+    carrier = 14500000;
+    sweep();
+    initialCalibrationPending = false;
+    for (int dir = 0; dir < 2; dir++)
+    {
+        carrier = 14500000;
+        InitScanPosition();
+        for (unsigned i = 0; !isListening && i < 130; ++i)
+            UpdateScan();
+        assert(isListening && peak.i == 0);
+        press(dir ? KEY_UP : KEY_DOWN, 4);
+        assert(!isListening && scanInfo.seekSkip == 1);
+        const unsigned target = dir ? 1 : 129;
+        carrier = 14500000 + 100 * target;
+        for (unsigned i = 0; !isListening && i < 4; ++i)
+            UpdateScan();
+        assert(isListening && tuned == carrier && peak.i == target);
+        press(KEY_SIDE1, 4);
+        assert(!isListening && IsBlacklisted(target));
+    }
+}
+
+static void main_type_digits(const char *digits)
+{
+    gInputBoxIndex = 0;
+    gWasFKeyPressed = false;
+    for (; *digits; ++digits)
+    {
+        KEY_Code_t key = (KEY_Code_t)(KEY_0 + *digits - '0');
+        MAIN_ProcessKeys(key, true, false);
+        MAIN_ProcessKeys(key, false, false);
+    }
+    gInputBoxIndex = 0;
+}
+
+static void test_main_interface(void)
+{
+    reset();
+    // RX_freq_check allows 630-840 MHz while keeping global bounds F_MIN..F_MAX.
+    assert(RX_freq_check(F_MIN - 1) < 0);
+    assert(RX_freq_check(F_MAX + 1) < 0);
+    assert(RX_freq_check(63000000) == 0);
+    assert(RX_freq_check(73500000) == 0);
+    assert(RX_freq_check(83999999) == 0);
+
+    // Restricted F_LOCK plans still block TX in 630-840 MHz; UNLOCK ALL allows it.
+    gSetting_F_LOCK = F_LOCK_STOCK;
+    assert(TX_freq_check(70000000) != 0);
+    gSetting_F_LOCK = F_LOCK_FRS;
+    assert(TX_freq_check(70000000) != 0);
+    gSetting_F_LOCK = F_LOCK_ALL;
+    assert(TX_freq_check(70000000) != 0);
+    gSetting_F_LOCK = F_LOCK_NONE;
+    assert(TX_freq_check(70000000) == 0);
+
+    // Direct keypad entry on main VFO screen accepts 630-840 MHz without clamping.
+    main_type_digits("700000");
+    assert(gTxVfo->pRX->Frequency == 70000000 && gTxVfo->Band == BAND7_470MHz);
+    main_type_digits("630000");
+    assert(gTxVfo->pRX->Frequency == 63000000 && gTxVfo->Band == BAND7_470MHz);
+    main_type_digits("839975");
+    assert(gTxVfo->pRX->Frequency == 83997500 && gTxVfo->Band == BAND7_470MHz);
+
+    // UP/DOWN on main VFO screen crosses 630 MHz upward and 840 MHz downward cleanly.
+    gTxVfo->STEP_SETTING = STEP_12_5kHz;
+    gTxVfo->StepFrequency = 1250;
+    RADIO_SetSimplexFrequency(gTxVfo, 62998750);
+    gBeepToPlay = BEEP_NONE;
+    MAIN_ProcessKeys(KEY_UP, true, false);
+    assert(gBeepToPlay == BEEP_1KHZ_60MS_OPTIONAL);
+    assert(gTxVfo->pRX->Frequency == 63000000 && tuned == 63000000);
+    MAIN_ProcessKeys(KEY_UP, false, false);
+
+    RADIO_SetSimplexFrequency(gTxVfo, 84000000);
+    gBeepToPlay = BEEP_NONE;
+    MAIN_ProcessKeys(KEY_DOWN, true, false);
+    assert(gBeepToPlay == BEEP_1KHZ_60MS_OPTIONAL);
+    assert(gTxVfo->pRX->Frequency == 83998750 && tuned == 83998750);
+    MAIN_ProcessKeys(KEY_DOWN, false, false);
+
+    // MR channel stored inside 630-840 MHz reloads cleanly.
+    memory(50, 72512500, 1);
+    gEeprom.ScreenChannel[0] = gEeprom.MrChannel[0] = 50;
+    RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);
+    assert(gEeprom.VfoInfo[0].pRX->Frequency == 72512500 && gEeprom.VfoInfo[0].Band == BAND7_470MHz);
+}
+
+int main(void)
+{
+    test_geometry();
+    test_lists();
+    test_entry();
+    test_handoff();
+    test_keys();
+    test_tuning();
+    test_reception();
+    test_display();
+    test_seek();
+    test_main_interface();
+    puts("Spectrum + Main PASS: 15 steps, 8 counts, MR 1..1024, A/B/C/D, 630-840 MHz, keyboard, RX, display, REG_43");
+    return 0;
+}

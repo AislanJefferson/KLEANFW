@@ -495,7 +495,7 @@ void RADIO_LoadChannel(VFO_Info_t *pVfo, uint16_t channel, unsigned int VFO, uns
         frequency = frequencyBandTable[band].lower;
     else if (frequency > frequencyBandTable[band].upper)
         frequency = frequencyBandTable[band].upper;
-    else if (channel >= FREQ_CHANNEL_FIRST)
+    else if (channel >= FREQ_CHANNEL_FIRST && configure != VFO_CONFIGURE_SPECTRUM)
         frequency = FREQUENCY_RoundToStep(frequency, pVfo->StepFrequency);
 
     pVfo->freq_config_RX.Frequency = frequency;

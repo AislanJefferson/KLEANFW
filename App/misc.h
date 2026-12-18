@@ -64,7 +64,8 @@ enum {
 enum {
     VFO_CONFIGURE_NONE = 0,
     VFO_CONFIGURE,
-    VFO_CONFIGURE_RELOAD
+    VFO_CONFIGURE_RELOAD,
+    VFO_CONFIGURE_SPECTRUM  // keep the exact peak on the immediate VFO reload
 };
 
 enum AlarmState_t {

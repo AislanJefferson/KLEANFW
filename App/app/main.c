@@ -753,10 +753,6 @@ static void ApplyFrequencyInput(void)
     if (Frequency < frequencyBandTable[0].lower) {
         Frequency = frequencyBandTable[0].lower;
     }
-    else if (Frequency >= BX4819_band1.upper && Frequency < BX4819_band2.lower) {
-        const uint32_t center = (BX4819_band1.upper + BX4819_band2.lower) / 2;
-        Frequency = (Frequency < center) ? BX4819_band1.upper : BX4819_band2.lower;
-    }
     else if (Frequency > frequencyBandTable[BAND_N_ELEM - 1].upper) {
         Frequency = frequencyBandTable[BAND_N_ELEM - 1].upper;
     }
@@ -767,12 +763,6 @@ static void ApplyFrequencyInput(void)
         MAIN_SelectVfoBand(band);
 
     Frequency = FREQUENCY_RoundToStep(Frequency, gTxVfo->StepFrequency);
-
-    if (Frequency >= BX4819_band1.upper && Frequency < BX4819_band2.lower)
-    {   // clamp the frequency to the limit
-        const uint32_t center = (BX4819_band1.upper + BX4819_band2.lower) / 2;
-        Frequency = (Frequency < center) ? BX4819_band1.upper - gTxVfo->StepFrequency : BX4819_band2.lower;
-    }
 
     /* A typed frequency starts as plain simplex (e.g. after a
      * repeater copied with F+1). EXIT restores the old values. */

@@ -12,6 +12,8 @@
  *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
+ *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 #ifndef FREQUENCIES_H
@@ -26,9 +28,6 @@ typedef struct {
     const uint32_t lower;
     const uint32_t upper;
 } freq_band_table_t;
-
-extern const freq_band_table_t BX4819_band1;
-extern const freq_band_table_t BX4819_band2;
 
 typedef enum  {
     BAND_NONE = -1,
