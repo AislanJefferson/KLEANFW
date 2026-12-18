@@ -82,6 +82,7 @@ typedef struct {
     uint8_t  peakY[128];
     uint8_t  peakAge[128];
     uint8_t  slotSeen[128 / 8]; // >128 steps: history slot already hit this sweep
+    bool     historyReplace;    // first pass after UP/DOWN overwrites without decay
 } SpectrumScratch_t;
 static SpectrumScratch_t *spectrumScratch;
 #define spectrumValidChannels (spectrumScratch->validChannels)
@@ -89,6 +90,7 @@ static SpectrumScratch_t *spectrumScratch;
 #define peakHoldY             (spectrumScratch->peakY)
 #define peakHoldAge           (spectrumScratch->peakAge)
 #define sweepSlotSeen         (spectrumScratch->slotSeen)
+#define historyReplace        (spectrumScratch->historyReplace)
 
 static bool spectrumChannelMode = false;
 static uint16_t spectrumChannelCount = 0;
@@ -1205,18 +1207,22 @@ static uint8_t GetHistorySlot(uint16_t idx)
 static void SetRssiHistory(uint16_t idx, uint16_t rssi)
 {
     uint8_t slot = GetHistorySlot(idx);
-
+    const uint8_t bit = 1u << (slot & 7);
+    const bool seen = (sweepSlotSeen[slot >> 3] & bit) != 0;
     const uint16_t prev = rssiHistory[slot];
+
     if (scanInfo.measurementsCount > ARRAY_SIZE(rssiHistory))
     {
         // Only the first sample of a shared column may lower its value.
         // Subsequent hits in this sweep keep the strongest narrow peak.
-        const uint8_t bit = 1u << (slot & 7);
-        if ((sweepSlotSeen[slot >> 3] & bit) && rssi <= prev)
+        if (seen && rssi <= prev)
             return;
-        sweepSlotSeen[slot >> 3] |= bit;
     }
-    rssiHistory[slot] = rssi >= prev ? rssi : (prev + rssi) / 2;
+    sweepSlotSeen[slot >> 3] |= bit;
+    if (!seen && historyReplace)
+        rssiHistory[slot] = rssi;
+    else
+        rssiHistory[slot] = rssi >= prev ? rssi : (prev + rssi) / 2;
 }
 
 static void Measure()
@@ -1246,6 +1252,7 @@ static void RearmRuntimeState()
         settings.dbMax = -97;
     }
     memset(rssiHistory, 0, sizeof(rssiHistory));
+    historyReplace = false;
     // Exclusions are indexed by position and belong to this geometry.
     blacklistFreqsIdx = 0;
     rssiSmoothed = 0;
@@ -1403,7 +1410,17 @@ static void UpdateCurrentFreq(bool inc)
     if (start == windowStart)
         return;
     windowStart = start;
-    RearmRuntimeState();
+    // Exclusions belong to the previous window's indices; clear only those so
+    // held UP/DOWN never blanks unswept columns. The next pass overwrites each
+    // column directly without decay from the previous window.
+    for (uint8_t i = 0; i < ARRAY_SIZE(rssiHistory); ++i)
+        if (rssiHistory[i] == RSSI_MAX_VALUE)
+            rssiHistory[i] = 0;
+    blacklistFreqsIdx = 0;
+    historyReplace = true;
+    RelaunchScan();
+    redrawScreen = true;
+    redrawStatus = true;
 }
 
 static void UpdateCurrentFreqStill(bool inc)
@@ -1724,7 +1741,7 @@ static void DrawSpectrumCurve(const uint8_t *topY)
     for (uint8_t x = 0; x < 128; x++)
     {
         uint8_t y0 = topY[x];
-        if (y0 == SPECTRUM_TOPY_SKIP || y0 > SPECTRUM_GRAPH_BOTTOM_Y) {
+        if (historyReplace || y0 == SPECTRUM_TOPY_SKIP || y0 > SPECTRUM_GRAPH_BOTTOM_Y) {
             peakHoldY[x] = PEAK_HOLD_INIT;
             continue;
         }
@@ -2803,6 +2820,7 @@ static void UpdateScan()
     {
         // End of half-sweep: unlock keypad; Render() fires on its own timer.
         preventKeypress = initialCalibrationPending;
+        historyReplace = false;
 
         UpdateCompletedSweepScale();
         // A retained display peak may belong to an earlier pass. Only a

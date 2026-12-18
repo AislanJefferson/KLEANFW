@@ -29,11 +29,12 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   builds use 1 kHz fine tuning for those modes.
 - The marker follows grouped samples and preserves ruler delimiters. Peak
   hold decays independently per column. SIDE1 leaves shared neighbours
-  visible and changing the window clears old samples. VFO to MR starts on
-  ALL. Holding EXIT to wake the display or close the gain menu acts once.
+  visible, changing geometry clears old samples, and panning with UP/DOWN
+  replaces old samples directly without blanking the graph. VFO to MR starts
+  on ALL. Holding EXIT to wake the display or close the gain menu acts once.
 
 Spectrum scan filter values, EEPROM layout, apps and Spectrum 3D are unchanged.
-Image 119,972 / 120,832 bytes (-200 bytes vs 0.4.2, 860 bytes free); RAM
+Image 120,092 / 120,832 bytes (-80 bytes vs 0.4.2, 740 bytes free); RAM
 15,616 / 16,384 bytes unchanged. Host-tested with ASan and UBSan; radio-tested.
 
 ## KLEANFW 0.4.2 — 2026-12-18

@@ -885,9 +885,89 @@ static void test_display(void)
     ToggleStepsCount();
     for (unsigned i = 0; i < 128; ++i)
         assert(!rssiHistory[i] && peakHoldY[i] == PEAK_HOLD_INIT);
-    SetRssiHistory(0, dbm2rssi(-55));
-    UpdateCurrentFreq(true);
-    assert(!rssiHistory[0] && !peak.f && !blacklistFreqsIdx);
+
+    // Panning with UP/DOWN clears exclusions and replaces old peaks directly on
+    // the first pass without blanking unswept columns or latching stale peak-hold.
+    const StepsCount panCounts[] = {STEPS_16, STEPS_32, STEPS_64, STEPS_128, STEPS_256};
+    for (unsigned ci = 0; ci < ARRAY_SIZE(panCounts); ++ci)
+    {
+        reset();
+        SetScanGeometry(S_STEP_25_0kHz, panCounts[ci]);
+        CenterVfoScanWindowOn(14512500);
+        initialCalibrationPending = true;
+        RearmRuntimeState();
+        sweep();
+
+        const unsigned n = scanInfo.measurementsCount;
+        const unsigned passLen = MIN(n, 128u);
+        const uint16_t noise = rssiHistory[0];
+        const uint16_t oldPeak = dbm2rssi(-55);
+        assert(oldPeak > noise + 20);
+
+        // Blacklisted bin (SIDE1) is cleared on pan, while valid columns remain drawable.
+        peak.i = 1;
+        peak.f = ScanFrequencyAt(1);
+        Blacklist();
+        assert(IsBlacklisted(1));
+        UpdateCurrentFreq(true);
+        assert(!IsBlacklisted(1) && !peak.f && !blacklistFreqsIdx && historyReplace);
+        for (unsigned j = 0; j < passLen; ++j)
+            UpdateScan();
+        assert(!historyReplace);
+
+        // Inject a strong peak from the previous window, pan, and verify:
+        // 1) no blank columns during mid-sweep renders,
+        // 2) no stale peak-hold latched during historyReplace,
+        // 3) old peak is overwritten directly (no (old+noise)/2 ghost decay),
+        // 4) normal decay resumes after the first pass.
+        rssiHistory[0] = oldPeak;
+        UpdateCurrentFreq(true);
+        assert(rssiHistory[0] == oldPeak && historyReplace);
+        Render();
+        assert(peakHoldY[0] == PEAK_HOLD_INIT);
+        for (unsigned j = 0; j < passLen; ++j)
+        {
+            UpdateScan();
+            BuildCurrentSpectrumTopY(top);
+            for (unsigned x = 0; x < 128; ++x)
+                assert(top[x] != SPECTRUM_TOPY_SKIP);
+        }
+        assert(!historyReplace && rssiHistory[0] == noise);
+        Render();
+        assert(peakHoldY[0] == Rssi2Y(noise));
+
+        // After the first pass, normal attack/decay resumes (for >128 steps,
+        // subsequent phases of the same sweep keep the column maximum and the
+        // next sweep decays normally).
+        rssiHistory[0] = oldPeak;
+        if (n > 128)
+        {
+            SetRssiHistory(1, noise);
+            assert(rssiHistory[0] == oldPeak);
+            InitScanPosition();
+        }
+        SetRssiHistory(0, noise);
+        assert(rssiHistory[0] == (oldPeak + noise) / 2);
+
+        // Continuous held UP and DOWN through Tick(): multiple key repeats
+        // advance the window and never blank out any column.
+        for (int dir = 0; dir < 2; ++dir)
+        {
+            const uint32_t startBefore = windowStart;
+            matrix = dir ? KEY_UP : KEY_DOWN;
+            for (unsigned t = 0; t < passLen * 3 + 30; ++t)
+            {
+                Tick();
+                BuildCurrentSpectrumTopY(top);
+                for (unsigned x = 0; x < 128; ++x)
+                    assert(top[x] != SPECTRUM_TOPY_SKIP);
+            }
+            const uint32_t moved = dir ? windowStart - startBefore : startBefore - windowStart;
+            assert(moved >= 2 * settings.frequencyChangeStep);
+            matrix = KEY_INVALID;
+            Tick();
+        }
+    }
 }
 
 static void test_seek(void)

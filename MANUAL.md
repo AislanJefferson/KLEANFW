@@ -1464,7 +1464,7 @@ Em MR, as teclas 1, 7, 2, 8, 5 e 0 ficam inativas: o gráfico mostra a lista int
 **Ignorar um canal (SIDE1)** interrompe a medição do canal ou passo escolhido e a varredura continua. A coluna fica vazia quando nenhum outro ponto medido ocupa a mesma posição. A exclusão vale apenas na sessão atual e não grava nada na flash.
 - Sem pico ainda, por exemplo logo depois de outra exclusão, o SIDE1 não faz nada. Espere a varredura achar o próximo sinal.
 - Com mais de 128 canais ou passos, os vizinhos que compartilham a coluna continuam visíveis. Só as 15 últimas exclusões ficam valendo.
-- Deslocar a janela ou mudar o passo, a quantidade de pontos, a modulação do gráfico, o modo ou a lista limpa o histórico e as exclusões. Segurar MENU ou sair também apaga as exclusões.
+- Deslocar a janela apaga as exclusões e substitui o histórico na nova varredura sem deixar o gráfico em branco. Mudar o passo, a quantidade de pontos, a modulação do gráfico, o modo ou a lista limpa o histórico e as exclusões. Segurar MENU ou sair também apaga as exclusões.
 
 ### 17.2 Teclas na escuta
 
