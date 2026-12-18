@@ -1,3 +1,4 @@
+/* Modified by AislanJefferson for KLEANFW, 2026 (see git history). */
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *

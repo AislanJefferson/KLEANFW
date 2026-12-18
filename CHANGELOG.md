@@ -3,7 +3,13 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.4.2 — 2026-12-18
+
+Wide is the default bandwidth on every band (F4HWN standard), and the fast
+channel scan shows the scanned channel's own scrambler. Same EEPROM layout as
+0.4.1; the CHIRP module only changes its version. Apps byte-identical to 0.4.1.
+Image 120,172 / 120,832 bytes (660 bytes free); RAM 15,616 / 16,384 bytes at
+link time. Radio-tested.
 
 ### Changed
 
@@ -13,8 +19,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   saves keep the scanned channel's W/N. Stored channels and VFOs keep their W/N;
   nothing is rewritten. A band VFO or channel whose flags were never saved shows
   W instead of N after the update (CHIRP still reads that unwritten bit as NFM).
-  Flash optimizations reduce the Fusion image to 120,172 bytes (-428 bytes vs.
-  0.4.1, 660 bytes free). Radio-tested.
+  Flash optimizations save 428 bytes against 0.4.1. Radio-tested.
 
 ### Fixed
 

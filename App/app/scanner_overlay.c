@@ -1,3 +1,4 @@
+/* Modified by AislanJefferson for KLEANFW, 2026 (see git history). */
 /* Resident hardware/storage bridge for the Search overlay app. */
 #include "app/scanner.h"
 #include "apps/app_overlay.h"
