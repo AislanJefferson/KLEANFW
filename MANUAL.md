@@ -1422,9 +1422,16 @@ Canais criados pela busca de frequência mantêm a potência que estava em uso, 
 
 Com `350 En` desligado, a varredura pula as frequências de 350 até antes de 400 MHz; na faixa A–B, esse trecho fica vazio no gráfico. Ao digitar dentro dele, o rádio escolhe a borda válida mais próxima, e **UP/DOWN** atravessa o trecho no sentido do ajuste.
 
-Quando uma transmissão acaba, o Spectrum percebe em até ~45 ms, corta o áudio e volta a varrer. Se outro canal ou passo estiver transmitindo, ele é sintonizado logo em seguida: numa lista FRS de ~22 canais, cerca de 0,1 s depois do fim da anterior. Uma transmissão em andamento não é interrompida por outra mais forte.
+Quando uma transmissão cai abaixo da linha pontilhada (ou da marca no medidor, na escuta fixa), o Spectrum aplica uma **tolerância adaptativa automática** antes de cortar o áudio e retomar a varredura:
 
-A linha pontilhada do gráfico e a marca no medidor indicam o nível que abre a escuta. Em `M<atual>/<disparo>`, o disparo fica 2 dB abaixo da linha. Cada medição usa a correção de dBm da sua faixa e a escala cobre pelo menos 10 dB. Cada coluna mantém seu pico visual por um tempo próprio. Só uma medição da passagem atual pode abrir o áudio.
+- **Queda forte (4 dB ou mais abaixo da linha):** fecha após 2 leituras consecutivas (cerca de 32–64 ms nominais).
+- **Queda leve (menos de 4 dB abaixo da linha):** fecha quando 4 das últimas 5 leituras ficam abaixo da linha (cerca de 96–128 ms nominais), exigindo que a leitura mais recente esteja abaixo da linha.
+- **Oscilações breves e recuperação:** mantêm a recepção, e um pico isolado durante o ruído não reinicia toda a tolerância.
+- **Cauda CSS e monitor:** o fim de transmissão por CSS continua fechando o áudio normalmente; na escuta fixa, o **MONITOR** (`SIDE1`) mantém o áudio aberto. Durante recepções estáveis o rádio evita trocas periódicas de filtro e usa leituras leves de RSSI para não introduzir ruído de SPI no áudio.
+
+Quando o áudio fecha, se outro canal ou passo estiver transmitindo, ele é sintonizado logo em seguida. Uma transmissão em andamento não é interrompida por outra mais forte.
+
+A linha pontilhada do gráfico e a marca no medidor indicam o nível que abre a escuta e serve de referência para o fechamento adaptativo. Em `M<atual>/<disparo>`, o disparo fica 2 dB abaixo da linha. Cada medição usa a correção de dBm da sua faixa e a escala cobre pelo menos 10 dB. Cada coluna mantém seu pico visual por um tempo próprio. Só uma medição da passagem atual pode abrir o áudio.
 
 O Spectrum escuta sempre **sem scrambler**, mesmo que o canal ou VFO de onde ele foi aberto tenha um. O scrambler do canal volta ao sair.
 

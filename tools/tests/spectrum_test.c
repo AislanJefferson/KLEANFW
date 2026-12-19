@@ -55,7 +55,10 @@ bool FUNCTION_IsRx(void) { return false; }
 void finish_key(void);
 static KEY_Code_t matrix = KEY_INVALID;
 static uint16_t regs[128], raw = 100;
+static int carrier_raw = 250, listen_rssi_offset = 0;
 static uint32_t tuned, carrier, measurements;
+static uint32_t spi_rssi_reads, spi_glitch_reads, spi_reg43_writes, spi_int_reads;
+static uint32_t status_blits, adc_reads, delay_ms_total;
 static uint8_t flash[0x11000];
 uint8_t gFrameBuffer[FRAME_LINES][LCD_WIDTH], gStatusLine[LCD_WIDTH];
 uint16_t gBatteryVoltages[4], gBatteryCheckCounter, gBatteryCurrent;
@@ -79,13 +82,43 @@ void BK4819_PickRXFilterPathBasedOnFrequency(uint32_t f) { vhf = f < 28000000; }
 uint16_t BK4819_GetRSSI(void)
 {
     assert(vhf == (tuned < 28000000));
-    return tuned == carrier ? 250 : raw;
+    spi_rssi_reads++;
+    int v = tuned == carrier ? carrier_raw : (int)raw;
+    if (regs[0x43] >= 0x100)
+        v += listen_rssi_offset;
+    return (uint16_t)clamp(v, 0, 511);
 }
-uint16_t BK4819_ReadRegister(BK4819_REGISTER_t reg) { return regs[reg]; }
-void BK4819_WriteRegister(BK4819_REGISTER_t reg, uint16_t data) { regs[reg] = data; }
+uint16_t BK4819_ReadRegister(BK4819_REGISTER_t reg)
+{
+    if (reg == BK4819_REG_63)
+        spi_glitch_reads++;
+    else if (reg == BK4819_REG_0C)
+        spi_int_reads++;
+    return regs[reg];
+}
+void BK4819_WriteRegister(BK4819_REGISTER_t reg, uint16_t data)
+{
+    if (reg == BK4819_REG_43)
+        spi_reg43_writes++;
+    if (reg == BK4819_REG_02)
+    {
+        // Per BK4819/BK4829 Application Note: writing REG_02 clears REG_0C<0>
+        // (interrupt pending) so the subsequent REG_02 read returns the vector.
+        if (regs[BK4819_REG_0C] & 1u)
+            regs[BK4819_REG_0C] &= ~1u;
+        else
+            regs[BK4819_REG_02] = data;
+        return;
+    }
+    regs[reg] = data;
+}
 void BK4819_DisableScramble(void) {}
 void BK4819_ToggleGpioOut(BK4819_GPIO_PIN_t pin, bool on) {}
-void BK4819_SetFilterBandwidth(BK4819_FilterBandwidth_t bw, bool weak) { regs[0x43] = 0x100 + bw; }
+void BK4819_SetFilterBandwidth(BK4819_FilterBandwidth_t bw, bool weak)
+{
+    spi_reg43_writes++;
+    regs[0x43] = 0x100 + bw;
+}
 void BK4819_SetAF(BK4819_AF_Type_t af) {}
 void BK4819_InitAGC(bool am) {}
 void BK4819_SetAGC(bool on) {}
@@ -100,11 +133,11 @@ void BACKLIGHT_TurnOn(void) { light = gEeprom.BACKLIGHT_TIME != 0; }
 void BACKLIGHT_TurnOff(void) { light = false; }
 bool BACKLIGHT_IsOn(void) { return light; }
 void BACKLIGHT_Update(void) {}
-void BOARD_ADC_GetBatteryInfo(uint16_t *v, uint16_t *i) { *v = 760; *i = 0; }
+void BOARD_ADC_GetBatteryInfo(uint16_t *v, uint16_t *i) { adc_reads++; *v = 760; *i = 0; }
 unsigned BATTERY_VoltsToPercent(unsigned v) { return 80; }
 void ST7565_BlitLine(unsigned line) { assert(line < FRAME_LINES); }
-void ST7565_BlitStatusLine(void) {}
-void SYSTEM_DelayMs(uint32_t ms) { if (bounce) ptt = true; }
+void ST7565_BlitStatusLine(void) { status_blits++; }
+void SYSTEM_DelayMs(uint32_t ms) { delay_ms_total += ms; if (bounce) ptt = true; }
 void SYSTICK_DelayUs(uint32_t us) {}
 KEY_Code_t KEYBOARD_Poll(void) { return matrix; }
 
@@ -172,6 +205,10 @@ static void reset(void)
     gVfoConfigureMode = VFO_CONFIGURE_NONE;
     carrier = 0;
     raw = 100;
+    carrier_raw = 250;
+    listen_rssi_offset = 0;
+    spi_rssi_reads = spi_glitch_reads = spi_reg43_writes = spi_int_reads = 0;
+    status_blits = adc_reads = delay_ms_total = 0;
     settings.stepsCount = STEPS_16;
     settings.scanStepIndex = S_STEP_1_0kHz;
     settings.listenBw = BK4819_FILTER_BW_WIDE;
@@ -786,7 +823,10 @@ static void test_reception(void)
     carrier = 0;
     listenT = 0;
     UpdateListening();
-    assert(!audio && !isListening);
+    assert(audio && isListening); // 1 deep drop alone keeps RX (brief fade)
+    listenT = 0;
+    UpdateListening();
+    assert(!audio && !isListening); // 2nd consecutive deep drop closes RX
 
     // RSSI correction belongs to the measured band, including mixed MR lists.
     int8_t original[7];
@@ -1297,6 +1337,408 @@ static void test_airband(void)
     }
 }
 
+static uint16_t raw_for_open_delta(int delta_rssi)
+{
+    const int bias = 2 * (RSSI_BIAS_DBM - 160 + dBmCorrTable[FREQUENCY_GetBand(fMeasure)]);
+    return (uint16_t)clamp((int)GetOpenLevel() + delta_rssi - bias, 0, 511);
+}
+
+static void reset_spi_counters(void)
+{
+    spi_rssi_reads = spi_glitch_reads = spi_reg43_writes = spi_int_reads = 0;
+    status_blits = adc_reads = delay_ms_total = 0;
+}
+
+static void sample_listen(int delta_rssi)
+{
+    carrier_raw = raw_for_open_delta(delta_rssi);
+    listenT = 0;
+    UpdateListening();
+}
+
+static void open_vfo_carrier(ScanStep step, BK4819_FilterBandwidth_t lbw, int delta_rssi)
+{
+    reset();
+    SetScanGeometry(step, STEPS_16);
+    CenterVfoScanWindowOn(14512500);
+    settings.listenBw = lbw;
+    initialCalibrationPending = true;
+    RearmRuntimeState();
+    sweep();
+    carrier = ScanFrequencyAt(5);
+    carrier_raw = raw_for_open_delta(delta_rssi);
+    InitScanPosition();
+    for (unsigned i = 0; !isListening && i < 32; ++i)
+        UpdateScan();
+    assert(isListening && audio && tuned == carrier);
+}
+
+static void test_adaptive_listen(void)
+{
+    // 1. 42-channel UHF MR scenario (mixed W/N/N+): signal/noise below the line
+    //    (formerly trapped forever inside the 4 dB close hysteresis) must release
+    //    within 96-128 ms and hand off to the next active channel.
+    reset();
+    for (unsigned i = 0; i < 42; ++i)
+    {
+        VFO_Info_t v;
+        RADIO_InitInfo(&v, i, 43300000 + i * 2500u);
+        v.SCANLIST_PARTICIPATION = 1;
+        v.CHANNEL_BANDWIDTH = (i % 3 == 0) ? BANDWIDTH_WIDE : BANDWIDTH_NARROW;
+        SETTINGS_SaveChannel(i, 0, &v, 2);
+    }
+    gSetting_set_nfm = false;
+    SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
+    ToggleSpectrumMode();
+    assert(spectrumChannelMode && spectrumChannelCount == 42);
+    raw = 100;
+    sweep();
+    // Place line close to the noise floor: noise sits 1.5 dB (3 units) below line.
+    const uint16_t uhfNoise = GetRssi();
+    settings.rssiTriggerLevel = uhfNoise + 3 - LISTEN_OPEN_HYST_RSSI;
+    assert(GetOpenLevel() == uhfNoise + 3);
+    carrier = 43300000 + 5 * 2500u;
+    carrier_raw = raw_for_open_delta(20);
+    InitScanPosition();
+    for (unsigned i = 0; !isListening && i < 84; ++i)
+        UpdateScan();
+    assert(isListening && audio && peak.i == 5 && tuned == carrier);
+    // Stabilize on the opening check (25 ms), then drop to noise (-1.5 dB below line).
+    while (listenT)
+        UpdateListening();
+    UpdateListening();
+    assert(isListening);
+    carrier = 43300000 + 27 * 2500u; // another UHF channel is now active
+    carrier_raw = raw_for_open_delta(24);
+    reset_spi_counters();
+    while (isListening && delay_ms_total < 200)
+        UpdateListening();
+    assert(!isListening && !audio);
+    assert(delay_ms_total >= 96 && delay_ms_total <= 128);
+    // Sweep resumes and finds channel 27.
+    InitScanPosition();
+    for (unsigned i = 0; !isListening && i < 84; ++i)
+        UpdateScan();
+    assert(isListening && audio && peak.i == 27 && tuned == carrier);
+
+    // 2. Nominal timing across every phase (0..31 ms) for deep (>= 4 dB) and
+    //    mild (< 4 dB) continuous drops.
+    const int deepDeltas[] = {-8, -20};
+    for (unsigned d = 0; d < ARRAY_SIZE(deepDeltas); ++d)
+    for (unsigned phase = 0; phase < LISTEN_SAMPLE_TICKS; ++phase)
+    {
+        open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 20);
+        sample_listen(20);
+        assert(isListening && listenT == LISTEN_SAMPLE_TICKS);
+        for (unsigned p = 0; p < phase; ++p)
+            UpdateListening();
+        carrier_raw = raw_for_open_delta(deepDeltas[d]);
+        reset_spi_counters();
+        while (isListening && delay_ms_total < 200)
+            UpdateListening();
+        assert(!isListening && !audio);
+        assert(delay_ms_total >= 32 && delay_ms_total <= 64);
+    }
+
+    const int mildDeltas[] = {-1, -4, -7};
+    for (unsigned d = 0; d < ARRAY_SIZE(mildDeltas); ++d)
+    for (unsigned phase = 0; phase < LISTEN_SAMPLE_TICKS; ++phase)
+    {
+        open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 20);
+        sample_listen(20);
+        for (unsigned p = 0; p < phase; ++p)
+            UpdateListening();
+        carrier_raw = raw_for_open_delta(mildDeltas[d]);
+        reset_spi_counters();
+        while (isListening && delay_ms_total < 200)
+            UpdateListening();
+        assert(!isListening && !audio);
+        assert(delay_ms_total >= 96 && delay_ms_total <= 128);
+    }
+
+    // 3. Oscillations, recovery, isolated spikes, and fading above the line.
+    // 3a. Brief single deep drop + recovery => keeps RX.
+    open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 20);
+    sample_listen(20);
+    sample_listen(-20);
+    assert(isListening);
+    sample_listen(0);
+    assert(isListening);
+
+    // 3b. Three mild drops + recovery (most recent sample at/above line) => keeps RX.
+    open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 20);
+    sample_listen(20);
+    sample_listen(-2);
+    sample_listen(-2);
+    sample_listen(-2);
+    assert(isListening);
+    sample_listen(0);
+    assert(isListening);
+    sample_listen(0);
+    assert(isListening);
+
+    // 3c. Isolated spike during noise does NOT reset the 5-sample tolerance (w,w,w,L,w).
+    open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 20);
+    sample_listen(20);
+    sample_listen(-2);
+    sample_listen(-2);
+    sample_listen(-2);
+    assert(isListening);
+    sample_listen(2);   // isolated spike above line
+    assert(isListening);
+    sample_listen(-2);  // 4 of last 5 below + most recent below => closes!
+    assert(!isListening && !audio);
+
+    // 3d. Isolated spike in middle (w,w,L,w,w) => closes on 5th sample.
+    open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 20);
+    sample_listen(20);
+    sample_listen(-3);
+    sample_listen(-3);
+    sample_listen(4);
+    assert(isListening);
+    sample_listen(-3);
+    assert(isListening);
+    sample_listen(-3);
+    assert(!isListening);
+
+    // 3e. Strong signal fading 12 dB while staying above the line => keeps RX
+    //     (must not be cut by the removed 10 dB relative abrupt-drop rule).
+    open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 40);
+    sample_listen(40);
+    sample_listen(16);
+    sample_listen(16);
+    assert(isListening && audio);
+
+    // 4. SPI overhead audit during 320 ticks of steady audio (VFO 25 kHz & 5 kHz,
+    //    MR, A-B): exactly 10 REG_67 reads, 0 REG_63 reads, 0 REG_43 writes,
+    //    1 REG_0C read, 1 status-line blit.
+    for (unsigned mode = 0; mode < 4; ++mode)
+    {
+        if (mode == 0)
+            open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 24);
+        else if (mode == 1)
+            open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 24);
+        else if (mode == 2)
+        {
+            reset();
+            gScanRangeStart = 43000000;
+            gScanRangeStop = 43040000;
+            SetScanGeometry(S_STEP_25_0kHz, STEPS_16);
+            initialCalibrationPending = true;
+            RearmRuntimeState();
+            sweep();
+            carrier = 43010000;
+            carrier_raw = raw_for_open_delta(24);
+            InitScanPosition();
+            for (unsigned i = 0; !isListening && i < 64; ++i)
+                UpdateScan();
+            assert(isListening);
+        }
+        else
+        {
+            reset();
+            memory(0, 43310000, 1);
+            memory(1, 43320000, 1);
+            ToggleSpectrumMode();
+            sweep();
+            carrier = 43310000;
+            carrier_raw = raw_for_open_delta(24);
+            InitScanPosition();
+            for (unsigned i = 0; !isListening && i < 16; ++i)
+                UpdateScan();
+            assert(isListening);
+        }
+        // Complete initial 25 ms full check so we enter steady-state audio.
+        while (listenT)
+            Tick();
+        Tick();
+        assert(isListening && listenT == LISTEN_SAMPLE_TICKS);
+        statuslineUpdateTimer = 0;
+        redrawStatus = false;
+        reset_spi_counters();
+        for (unsigned s = 0; s < LISTEN_FULL_CHECK_SAMPLES; ++s)
+        {
+            while (listenT)
+                Tick();
+            Tick();
+        }
+        assert(isListening && audio);
+        assert(spi_glitch_reads == 0);
+        assert(spi_rssi_reads == LISTEN_FULL_CHECK_SAMPLES);
+        assert(spi_reg43_writes == 0);
+        assert(spi_int_reads == 1);
+        assert(adc_reads == 1);
+        if (spectrumChannelMode)
+            assert(status_blits == 1);
+        assert(delay_ms_total == LISTEN_FULL_CHECK_SAMPLES * LISTEN_SAMPLE_TICKS);
+    }
+
+    // 5. REG_43 mismatch protection in BOTH directions (without periodic swaps):
+    // 5a. NARROW / NARROWER reading lower than sweep filter (-3 dB and -5 dB):
+    //     must NOT close while sweep RSSI >= line, learns delta once, then 0
+    //     REG_43 writes during steady reception, and closes cleanly on drop.
+    const int negOffsets[] = {-6, -10};
+    const BK4819_FilterBandwidth_t narrowBws[] = {BK4819_FILTER_BW_NARROW,
+                                                  BK4819_FILTER_BW_NARROWER};
+    for (unsigned bi = 0; bi < ARRAY_SIZE(narrowBws); ++bi)
+    {
+        open_vfo_carrier(S_STEP_25_0kHz, narrowBws[bi], 2); // +1 dB above line on scan
+        listen_rssi_offset = negOffsets[bi];
+        for (unsigned s = 0; s < 6; ++s)
+            sample_listen(2);
+        assert(isListening && audio); // confirmed on scan filter, delta learned
+        assert(listen.scanDelta == -negOffsets[bi]);
+        reset_spi_counters();
+        for (unsigned s = 0; s < 20; ++s)
+            sample_listen(2);
+        assert(isListening && audio);
+        assert(spi_reg43_writes == 0 && spi_glitch_reads == 0);
+        // Real drop on sweep filter (-10 = -5 dB below line) closes in 2 samples.
+        sample_listen(-10);
+        assert(isListening);
+        sample_listen(-10);
+        assert(!isListening && !audio);
+        listen_rssi_offset = 0;
+    }
+
+    // 5b. NARROWER makes a mild scan drop (-1.5 dB) look like a deep drop (-4.5 dB):
+    //     confirmation on 2nd sample sees scan is only mild => keeps RX, learns
+    //     delta, preserves the 2 mild samples in the window, closes on 4th sample.
+    open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_NARROWER, 20);
+    sample_listen(20);
+    listen_rssi_offset = -6; // -3 dB listen bias (not learned yet while strong)
+    sample_listen(-3);       // scan = -1.5 dB, listen = -4.5 dB (looks deep!)
+    assert(isListening);
+    sample_listen(-3);       // 2nd deep look -> confirms on scan (-1.5 dB = mild) -> stays open!
+    assert(isListening && listen.scanDelta == 6);
+    sample_listen(-3);       // 3rd mild sample -> stays open
+    assert(isListening);
+    sample_listen(-3);       // 4th mild sample (4 of 5) -> closes!
+    assert(!isListening && !audio);
+    listen_rssi_offset = 0;
+
+    // 5c. WIDE reading higher than narrow scan filter (+4 dB on noise):
+    //     strong carrier drops to WIDE noise (+2 dB above line, scan -2 dB below).
+    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 24);
+    sample_listen(24);
+    assert(isListening && listen.scanDelta == LISTEN_DELTA_UNSET);
+    listen_rssi_offset = 8; // +4 dB wider noise floor in WIDE vs 5 kHz scan
+    sample_listen(-4);      // scan = -2 dB, listen = +2 dB -> resyncs & counts 1st low
+    assert(isListening && listen.scanDelta == -8);
+    sample_listen(-4);      // 2nd low (no REG_43 swap needed)
+    sample_listen(-4);      // 3rd low
+    assert(isListening);
+    sample_listen(-4);      // 4th low -> closes!
+    assert(!isListening && !audio);
+    listen_rssi_offset = 0;
+
+    // 5d. Weak pulse opens on 5 kHz scan and immediately drops to WIDE noise
+    //     (+1 dB above line in WIDE, -5 dB below line in scan) => closes fast!
+    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 2);
+    listen_rssi_offset = 12; // +6 dB wider noise
+    sample_listen(-10);      // scan = -5 dB, listen = +1 dB -> initial resync -> 1st deep
+    assert(isListening && listen.scanDelta == -12);
+    sample_listen(-10);      // 2nd consecutive deep -> closes!
+    assert(!isListening && !audio);
+    listen_rssi_offset = 0;
+
+    // 5e. Steady weak signal in WIDE (+2 dB above line): calibrates once on entry
+    //     and performs 0 REG_43 writes during the next 640 ticks.
+    open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 4);
+    listen_rssi_offset = 4;
+    sample_listen(4); // initial calibration
+    assert(isListening && listen.scanDelta == -4);
+    reset_spi_counters();
+    for (unsigned s = 0; s < 20; ++s)
+        sample_listen(4);
+    assert(isListening && spi_reg43_writes == 0 && spi_glitch_reads == 0);
+    listen_rssi_offset = 0;
+
+    // 6. CSS tail detection and stale-latch cleanup.
+    open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 20);
+    // Simulate a stale tail latch when closing by RSSI, then verify next RX does not false-close.
+    regs[BK4819_REG_0C] = 1u;
+    regs[BK4819_REG_02] = BK4819_REG_02_CxCSS_TAIL;
+    sample_listen(20); // first sample is a full check -> CSS tail closes immediately!
+    assert(!isListening && !audio && regs[BK4819_REG_3F] == 0 && regs[BK4819_REG_02] == 0);
+    // Leave REG_0C<0>/REG_02 dirty before reopening; setTailFoundInterrupt() clears REG_0C<0>.
+    regs[BK4819_REG_0C] = 1u;
+    regs[BK4819_REG_02] = BK4819_REG_02_CxCSS_TAIL;
+    ToggleRX(true);
+    assert((regs[BK4819_REG_0C] & 1u) == 0);
+    sample_listen(20);
+    assert(isListening && audio);
+
+    // 7. STILL (PTT) closes with adaptive tolerance (never touching REG_43 while open),
+    //    and monitorMode (SIDE1) never closes by level and minimizes SPI reads.
+    open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_WIDE, 20);
+    press(KEY_PTT, 4);
+    assert(currentState == STILL && isListening);
+    sample_listen(20);
+    reset_spi_counters();
+    sample_listen(-2);
+    sample_listen(-2);
+    sample_listen(-2);
+    assert(isListening && spi_reg43_writes == 0 && spi_glitch_reads == 0);
+    sample_listen(-2); // 4th mild drop -> closes STILL RX
+    assert(!isListening && !audio);
+
+    // Reopen STILL and toggle monitorMode (SIDE1).
+    carrier_raw = raw_for_open_delta(20);
+    UpdateStill();
+    assert(isListening && audio);
+    sample_listen(20);
+    press(KEY_SIDE1, 4);
+    assert(monitorMode);
+    carrier_raw = raw_for_open_delta(-40);
+    reset_spi_counters();
+    for (unsigned s = 0; s < 20; ++s) // 640 ticks
+    {
+        listenT = 0;
+        UpdateListening();
+    }
+    assert(isListening && audio);
+    assert(spi_rssi_reads == 2 && spi_glitch_reads == 0 && spi_reg43_writes == 0);
+    // Turn monitorMode off => closes in 2 deep samples.
+    press(KEY_SIDE1, 4);
+    assert(!monitorMode);
+    listenT = 0;
+    UpdateListening();
+    assert(isListening);
+    listenT = 0;
+    UpdateListening();
+    assert(!isListening && !audio);
+
+    // 8. Dynamic KEY_6 (listenBw) and KEY_STAR (raise line) during active RX.
+    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 24);
+    sample_listen(24);
+    // Raise trigger line above carrier while WIDE overreads by +4 dB.
+    listen_rssi_offset = 8;
+    carrier_raw = raw_for_open_delta(2); // scan = +1 dB
+    sample_listen(2);
+    assert(isListening);
+    // KEY_STAR raises line by 1 dB per press (2 presses => scan is now -1 dB, listen +3 dB).
+    press(KEY_STAR, 4);
+    press(KEY_STAR, 4);
+    assert(listen.scanDelta == LISTEN_DELTA_UNSET);
+    for (unsigned s = 0; s < 4; ++s)
+    {
+        listenT = 0;
+        UpdateListening();
+    }
+    assert(!isListening && !audio);
+
+    // KEY_6 resets filter delta cleanly while listening.
+    open_vfo_carrier(S_STEP_25_0kHz, BK4819_FILTER_BW_NARROW, 2);
+    listen_rssi_offset = -6;
+    for (unsigned s = 0; s < 5; ++s)
+        sample_listen(2);
+    assert(isListening && listen.scanDelta == 6);
+    press(KEY_6, 4); // NARROW -> NARROWER
+    assert(isListening && listen.scanDelta == LISTEN_DELTA_UNSET);
+    listen_rssi_offset = 0;
+}
+
 int main(void)
 {
     test_geometry();
@@ -1306,10 +1748,11 @@ int main(void)
     test_keys();
     test_tuning();
     test_reception();
+    test_adaptive_listen();
     test_display();
     test_seek();
     test_main_interface();
     test_airband();
-    puts("Spectrum + Main + Airband PASS: 15 steps, 8 counts, MR 1..1024, A/B/C/D, airband 8.33/25 kHz, keyboard, RX, display, REG_43");
+    puts("Spectrum + Main + Airband PASS: 15 steps, 8 counts, MR 1..1024, A/B/C/D, airband 8.33/25 kHz, keyboard, RX, adaptive listen, display, REG_43");
     return 0;
 }

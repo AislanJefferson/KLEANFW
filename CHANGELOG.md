@@ -3,6 +3,34 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Changed
+
+- **Spectrum (F+5)** replaces the fixed 4 dB close hysteresis and relative 10 dB
+  abrupt-drop cut with automatic **adaptive listen-close tolerance** referenced
+  directly to the visible trigger line (`GetOpenLevel()`) across MR, VFO, A–B
+  scan ranges and fixed listening (`STILL`, while preserving `SIDE1` monitor
+  mode and CSS tail release):
+  - Deep drops (`>= 4 dB` below the line) release after 2 consecutive samples
+    (~32–64 ms nominal).
+  - Mild drops (`< 4 dB` below the line) release when at least 4 of the last 5
+    samples are below the line (~96–128 ms nominal), requiring the latest sample
+    to be below the line so recoveries keep RX and isolated noise spikes do not
+    reset the full tolerance window.
+  - Lightweight single-SPI-read RSSI polling (`REG_67` every 32 ticks, 0 `REG_63`
+    glitch reads and 0 `REG_43` swaps during steady audio; CSS tail and status
+    refreshes remain on the 320-tick cadence) reduces BK4829 SPI traffic during
+    audio compared to 0.4.3 while compensating scan-vs-listen `REG_43` offsets
+    in both directions (confirm-before-close for narrower N/N+ filters and
+    transition-only risk-band resync for wider filters).
+  - Pending `CxCSS_TAIL` interrupt latches (`REG_02`/`REG_3F`) are cleared on RX
+    open/close so a residual tail cannot drop the next reception.
+
+Image 120,520 / 120,832 bytes (+412 bytes vs 0.4.3, 312 bytes free); RAM
+15,616 / 16,384 bytes unchanged; `.mb_ramfunc` unchanged (920 bytes).
+Host-tested with ASan and UBSan; radio-tested.
+
 ## KLEANFW 0.4.3 — 2026-12-18
 
 Spectrum (F+5) gets a reworked sweep, tuning and handoff. Same EEPROM layout as

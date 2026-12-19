@@ -194,23 +194,30 @@ static const uint8_t autoTriggerMarginRssi[AUTO_SENS_N_ELEM] = {
 static const char *autoSensitivityLabel[AUTO_SENS_N_ELEM] = {"WEAK", "NORM", "STRG"};
 static AutoSensitivityProfile autoSensitivity = AUTO_SENS_NORMAL;
 
-// Hysteresis and debounce for listen state.
+// Adaptive listen-close tolerance around the visible trigger line (GetOpenLevel()).
 // 1 RSSI unit ~= 0.5 dB.
-#define LISTEN_OPEN_HYST_RSSI    4   // +2 dB above trigger to open
-#define LISTEN_CLOSE_HYST_RSSI   4   // -2 dB below trigger to keep listening
-#define LISTEN_RELEASE_LOW_COUNT 4   // consecutive low reads before release
-#define LISTEN_DROP_EXIT_RSSI   20   // 10 dB abrupt drop => leave RX
-// Carrier-end watch between the full checks (every 320 ticks): one RSSI read
-// (listen filter, never a REG_43 switch) every N ticks. A 10 dB drop below this
-// reception's best read runs the full check at once, so the next channel is
-// swept for ~45 ms after a carrier ends instead of up to ~0.5 s. The release
-// decision stays with the full check. Power of 2; 0 = off.
-#ifndef LISTEN_FAST_CHECK_TICKS
-#define LISTEN_FAST_CHECK_TICKS 32
-#endif
-static uint16_t listenFastMax;
-static uint8_t listenLowCount = 0;
-static uint16_t listenPrevRssi = RSSI_MAX_VALUE;
+#define LISTEN_OPEN_HYST_RSSI        4      // +2 dB above trigger (visible line)
+#define LISTEN_DEEP_DROP_RSSI        8      // >= 4 dB below line => fast close
+#define LISTEN_DEEP_DROP_COUNT       2      // consecutive deep drops (32-64 ms)
+#define LISTEN_WINDOW_SIZE           5      // sliding window for mild drops
+#define LISTEN_WINDOW_MASK           ((1u << LISTEN_WINDOW_SIZE) - 1u)
+#define LISTEN_WINDOW_LOW_COUNT      4      // 4 of last 5 below line (96-128 ms)
+#define LISTEN_SAMPLE_TICKS          32     // ~32 ms nominal between 1-SPI reads
+#define LISTEN_FULL_CHECK_SAMPLES    10     // CSS tail + UI refresh every 320 ticks
+#define LISTEN_FILTER_MARGIN_RSSI    16     // +8 dB risk band for wider REG_43
+#define LISTEN_POS_DELTA_RESYNC_RSSI 4      // 2 dB drop re-checks positive delta
+#define LISTEN_DELTA_MAX             64     // +/-32 dB clamp for REG_43 offset
+#define LISTEN_DELTA_UNSET           (-128) // sentinel: delta not calibrated yet
+
+typedef struct {
+    uint8_t  belowMask;
+    uint8_t  deepCount;
+    uint8_t  checkCount;
+    int8_t   scanDelta;
+    uint16_t peakRssi;
+} ListenState_t;
+
+static ListenState_t listen;
 static uint16_t autoNoiseFloor = RSSI_MAX_VALUE;
 
 // EMA-smoothed RSSI for STILL display only.
@@ -538,11 +545,12 @@ static bool IsPeakOverOpenLevel()
     return peak.rssi >= GetOpenLevel();
 }
 
-// rssi >= trigger - LISTEN_CLOSE_HYST_RSSI (0 for a lower trigger), in int
-// arithmetic so no clamp is needed.
-static bool IsListeningSignalPresent(uint16_t rssi)
+static void ResetListenTolerance(void)
 {
-    return rssi + LISTEN_CLOSE_HYST_RSSI >= settings.rssiTriggerLevel;
+    listen.belowMask = 0;
+    listen.deepCount = 0;
+    listen.scanDelta = LISTEN_DELTA_UNSET;
+    listen.peakRssi = 0;
 }
 
 static void ResetPeak()
@@ -556,6 +564,7 @@ static void ResetPeak()
 #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
     static void setTailFoundInterrupt()
     {
+        BK4819_WriteRegister(BK4819_REG_02, 0);
         BK4819_WriteRegister(BK4819_REG_3F, BK4819_REG_3F_CxCSS_TAIL);
     }
 
@@ -899,6 +908,15 @@ static void RestoreSpectrumScanRf(void)
     BK4819_WriteRegister(BK4819_REG_43, GetBWRegValueForScan());
 }
 
+static uint16_t CalibrateRssi(int rawRssi)
+{
+#ifdef ENABLE_AM_FIX
+    if (settings.modulationType == MODULATION_AM && gSetting_AM_fix)
+        rawRssi = MAX(0, rawRssi + AM_fix_get_gain_diff() * 2);
+#endif
+    return (uint16_t)(rawRssi + 2 * (RSSI_BIAS_DBM - 160 + dBmCorrTable[FREQUENCY_GetBand(fMeasure)]));
+}
+
 static uint16_t GetRssi(void)
 {
     // Wait for glitch to settle below threshold (not just < 255)
@@ -909,12 +927,27 @@ static uint16_t GetRssi(void)
     }
     // Discard first read (AGC may still be transitioning), keep second
     BK4819_GetRSSI();
-    int rssi = BK4819_GetRSSI();
-#ifdef ENABLE_AM_FIX
-    if (settings.modulationType == MODULATION_AM && gSetting_AM_fix)
-        rssi = MAX(0, rssi + AM_fix_get_gain_diff() * 2);
-#endif
-    return rssi + 2 * (RSSI_BIAS_DBM - 160 + dBmCorrTable[FREQUENCY_GetBand(fMeasure)]);
+    return CalibrateRssi(BK4819_GetRSSI());
+}
+
+// Single-SPI-read calibrated RSSI used while audio is open on a settled
+// frequency and REG_43 filter (avoids REG_63 polling and duplicate REG_67 reads).
+static uint16_t GetListeningRssi(void)
+{
+    return CalibrateRssi(BK4819_GetRSSI());
+}
+
+static uint16_t ReadScanFilterRssi(void)
+{
+    BK4819_WriteRegister(BK4819_REG_43, GetBWRegValueForScan());
+    return GetRssi();
+}
+
+static void SyncListenScanDelta(uint16_t scanRssi, uint16_t listenRssi)
+{
+    listen.scanDelta = (int8_t)clamp((int)scanRssi - (int)listenRssi,
+                                     -LISTEN_DELTA_MAX, LISTEN_DELTA_MAX);
+    listen.peakRssi = listenRssi;
 }
 
 static void ToggleAudio(bool on)
@@ -956,13 +989,8 @@ static void ToggleRX(bool on)
     {
         // A transmission found lights the screen and restarts BLTime.
         BACKLIGHT_TurnOn();
-        listenLowCount = 0;
-        listenFastMax = 0;
-        // Seed with the RSSI that opened the squelch so the very first measure
-        // can already detect an abrupt drop (quick-PTT case where the operator
-        // released before listen was actually engaged).
-        // listenPrevRssi = RSSI_MAX_VALUE; // previous behavior
-        listenPrevRssi = peak.rssi;
+        ResetListenTolerance();
+        listen.checkCount = 1;
     #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
         listenT = 25;
         BK4819_SetFilterBandwidth(settings.listenBw, false);
@@ -974,8 +1002,10 @@ static void ToggleRX(bool on)
     }
     else
     {
-        listenLowCount = 0;
-        listenPrevRssi = RSSI_MAX_VALUE;
+        ResetListenTolerance();
+    #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
+        BK4819_WriteRegister(BK4819_REG_3F, 0);
+    #endif
         BK4819_WriteRegister(0x43, GetBWRegValueForScan());
     }
 }
@@ -1261,6 +1291,7 @@ static void RearmRuntimeState()
     blacklistFreqsIdx = 0;
     rssiSmoothed = 0;
     manualDbMaxTimer = 0;
+    ResetListenTolerance();
 
     RelaunchScan();
 
@@ -1305,8 +1336,7 @@ static void ResetSpectrumToDefaults()
     RADIO_SetModulation(settings.modulationType);
     BK4819_SetFilterBandwidth(settings.listenBw, false);
 
-    listenLowCount = 0;
-    listenPrevRssi = RSSI_MAX_VALUE;
+    ResetListenTolerance();
     scanStartFromLeft = true;
 
     RearmRuntimeState();
@@ -1371,6 +1401,12 @@ static void UpdateRssiTriggerLevel(bool inc)
         UpdateDbMax(true);
     else
         ClampRssiTriggerLevel();
+
+    if (isListening)
+    {
+        listen.scanDelta = LISTEN_DELTA_UNSET;
+        listen.peakRssi = 0;
+    }
 
     redrawScreen = true;
     redrawStatus = true;
@@ -1540,7 +1576,10 @@ static void ToggleListeningBW()
         settings.listenBw++;
     }
     if (isListening)
+    {
         BK4819_SetFilterBandwidth(settings.listenBw, false);
+        ResetListenTolerance();
+    }
     redrawScreen = true;
 }
 
@@ -2458,6 +2497,12 @@ static void OnKeyDownStill(KEY_Code_t key) {
         break;
     case KEY_SIDE1:
         monitorMode = !monitorMode;
+        if (!monitorMode)
+        {
+            ResetListenTolerance();
+            if (listenT > LISTEN_SAMPLE_TICKS)
+                listenT = LISTEN_SAMPLE_TICKS;
+        }
         break;
     case KEY_PTT:
         if (peakPttArmed)
@@ -2894,139 +2939,8 @@ static void UpdateStill()
     }
 }
 
-static void UpdateListening()
+static void CloseListening(void)
 {
-    preventKeypress = false;
-
-    // listenT counts down with a 1 ms delay per tick; the carrier-end watch
-    // is the only SPI access in this phase.
-    if (listenT)
-    {
-        listenT--;
-#if LISTEN_FAST_CHECK_TICKS
-        if (!(listenT & (LISTEN_FAST_CHECK_TICKS - 1)) &&
-            currentState == SPECTRUM)
-        {
-            const uint16_t rssi = BK4819_GetRSSI();
-            if (rssi > listenFastMax)
-                listenFastMax = rssi;
-            else if (rssi + LISTEN_DROP_EXIT_RSSI <= listenFastMax)
-            {
-                // Rebase so a fade the full check keeps does not repeat it.
-                listenFastMax = rssi;
-                listenT = 0;
-            }
-        }
-#endif
-        SYSTEM_DelayMs(1);
-        return;
-    }
-
-    // --- Full check, once per listenT expiry (320 ticks, or at once after a
-    // carrier-end drop): CSS tail, then the RSSI read and the release rules.
-
-#ifdef ENABLE_FEAT_F4HWN_SPECTRUM
-    bool tailFound = checkIfTailFound();
-    if (tailFound)
-    {
-        ToggleRX(false);
-        RestoreSpectrumScanRf();
-        ResetScanStats();
-        ResetPeak();
-        RequestAutoTriggerRecalibration();
-        newScanStart = true;
-        redrawStatus = true;
-        return;
-    }
-#endif
-
-#ifndef ENABLE_FEAT_F4HWN_SPECTRUM
-    if (currentState == STILL)
-    {
-        ToggleRX(false);
-        ResetScanStats();
-        ResetPeak();
-        RequestAutoTriggerRecalibration();
-        newScanStart = true;
-        redrawStatus = true;
-        return;
-    }
-#endif
-
-    // Read on the listen filter first. Switching the sweep filter in on
-    // every check, with the audio open, clipped the demodulated audio into a
-    // tic each time (MR/VFO RX never touches REG_43). The release levels come
-    // from the sweep filter, and the listen filter can read more (W) or less
-    // (N/N+ on a 15 kHz+ step), so this read decides alone only when it shows
-    // the carrier: at or over the close level and less than 10 dB under the
-    // read that opened the reception. Then REG_43 stays put. Otherwise the
-    // sweep filter is switched in for one read, as before, and the rules
-    // below decide on it: a reception never closes earlier than with the swap
-    // on every check. STILL never switches: its rules run on this read.
-    //
-    // Drop reference: compared with it rather than with the preceding read,
-    // a gradual AGC fall after carrier loss also releases. STILL raises it to
-    // its strongest read. SPECTRUM keeps the sweep read that opened the
-    // reception (ToggleRX), never above the strongest sweep read, so a drop
-    // seen here is one the sweep filter shows too. A listen read must not
-    // raise it: W reads at least as much as the sweep filter.
-    Measure();
-    if (currentState == SPECTRUM)
-    {
-        if (!IsListeningSignalPresent(scanInfo.rssi) ||
-            scanInfo.rssi + LISTEN_DROP_EXIT_RSSI <= listenPrevRssi)
-        {
-            BK4819_WriteRegister(0x43, GetBWRegValueForScan());
-            Measure();
-            BK4819_SetFilterBandwidth(settings.listenBw, false);
-        }
-    }
-    else if (scanInfo.rssi > listenPrevRssi)
-    {
-        // Raised before the drop test below: a new strongest read is no drop
-        // either way.
-        listenPrevRssi = scanInfo.rssi;
-    }
-
-    peak.rssi = scanInfo.rssi;
-    rssiSmoothed = rssiSmoothed ? (rssiSmoothed * 3 + scanInfo.rssi) >> 2
-                                : scanInfo.rssi;
-    redrawScreen = true;
-    redrawStatus = true;
-
-    bool abruptDrop = !monitorMode && listenPrevRssi != RSSI_MAX_VALUE &&
-        scanInfo.rssi + LISTEN_DROP_EXIT_RSSI <= listenPrevRssi;
-
-    bool keepListening = monitorMode;
-    if (!keepListening)
-    {
-        if (abruptDrop)
-        {
-            listenLowCount = 0;
-            keepListening = false;
-        }
-        else if (IsListeningSignalPresent(scanInfo.rssi))
-        {
-            listenLowCount = 0;
-            keepListening = true;
-        }
-        else if (++listenLowCount < LISTEN_RELEASE_LOW_COUNT)
-        {
-            keepListening = true;
-        }
-        else
-        {
-            listenLowCount = 0;
-            keepListening = false;
-        }
-    }
-
-    if (keepListening)
-    {
-        listenT = 320;
-        return;
-    }
-
     ToggleRX(false);
     RestoreSpectrumScanRf();
     ResetScanStats();
@@ -3034,6 +2948,188 @@ static void UpdateListening()
     RequestAutoTriggerRecalibration();
     newScanStart = true;
     redrawStatus = true;
+}
+
+static void UpdateListening()
+{
+    preventKeypress = false;
+
+    // listenT counts down with 1 ms per tick — zero SPI during this phase.
+    if (listenT)
+    {
+        listenT--;
+        SYSTEM_DelayMs(1);
+        return;
+    }
+
+    // Full check runs on the first sample after RX open (25 ms) and then every
+    // LISTEN_FULL_CHECK_SAMPLES * LISTEN_SAMPLE_TICKS (320 ticks): CSS tail
+    // check and UI/status refresh stay at ~3 Hz to avoid LCD/SPI burst noise.
+    const bool isFullCheck = (listen.checkCount <= 1u);
+    listen.checkCount = isFullCheck ? LISTEN_FULL_CHECK_SAMPLES
+                                    : (uint8_t)(listen.checkCount - 1u);
+
+    if (isFullCheck)
+    {
+#ifdef ENABLE_FEAT_F4HWN_SPECTRUM
+        if (checkIfTailFound())
+        {
+            CloseListening();
+            return;
+        }
+#else
+        if (currentState == STILL)
+        {
+            CloseListening();
+            return;
+        }
+#endif
+    }
+
+    uint16_t evalRssi;
+    if (monitorMode)
+    {
+        // In monitor mode (STILL + SIDE1), RX never closes by level: skip
+        // intermediate 32 ms SPI reads and sample only on full checks.
+        if (!isFullCheck)
+        {
+            listenT = LISTEN_SAMPLE_TICKS;
+            return;
+        }
+        evalRssi = GetListeningRssi();
+    }
+    else
+    {
+        // Lightweight single-SPI-read RSSI sample on the active listen filter.
+        const uint16_t listenRssi = GetListeningRssi();
+        const uint16_t openLevel = GetOpenLevel();
+        evalRssi = listenRssi;
+        bool haveScanRssi = false;
+        uint16_t scanRssi = 0;
+
+        if (currentState == SPECTRUM)
+        {
+            const bool deltaUnset = (listen.scanDelta == LISTEN_DELTA_UNSET);
+            int adjusted = (int)listenRssi + (deltaUnset ? 0 : listen.scanDelta);
+            evalRssi = adjusted < 0 ? 0 : (uint16_t)adjusted;
+
+            // Avoid REG_43 mismatch when the listen filter can read higher than
+            // the sweep filter (BK4829: scan >= 15 kHz is 4 kHz vs WIDE 7 kHz;
+            // scan <= 12.5 kHz is 2 kHz vs W/N/N+; or positive N/N+ delta):
+            // re-sync once on transition into the risk band above the line,
+            // never periodically on steady signals.
+            const bool mayOverread =
+                effectiveStep < S_STEP_15_0kHz ||
+                settings.listenBw == BK4819_FILTER_BW_WIDE ||
+                (!deltaUnset && listen.scanDelta > 0);
+            const bool needResync =
+                deltaUnset ||
+                (listen.peakRssi != 0 &&
+                 listenRssi + LISTEN_DEEP_DROP_RSSI <= listen.peakRssi) ||
+                (isFullCheck && !deltaUnset && listen.scanDelta > 0 &&
+                 listen.peakRssi != 0 &&
+                 listenRssi + LISTEN_POS_DELTA_RESYNC_RSSI <= listen.peakRssi);
+
+            if (mayOverread &&
+                evalRssi >= openLevel &&
+                (int)evalRssi < (int)openLevel + LISTEN_FILTER_MARGIN_RSSI &&
+                needResync)
+            {
+                scanRssi = ReadScanFilterRssi();
+                BK4819_SetFilterBandwidth(settings.listenBw, false);
+                haveScanRssi = true;
+                SyncListenScanDelta(scanRssi, listenRssi);
+                evalRssi = scanRssi;
+            }
+            else if (listenRssi > listen.peakRssi)
+            {
+                listen.peakRssi = listenRssi;
+            }
+        }
+
+        // Adaptive close tolerance referenced directly to the visible trigger line:
+        //  - Most recent sample must be below the line to close by level.
+        //  - Deep drop (>= 4 dB below line): close after 2 consecutive samples (~32-64 ms).
+        //  - Mild drop (< 4 dB below line): close with >= 4 of last 5 below (~96-128 ms).
+        //  - An isolated spike above the line does not wipe the 5-sample window.
+        const bool belowLine = evalRssi < openLevel;
+        const bool deepDrop = evalRssi + LISTEN_DEEP_DROP_RSSI <= openLevel;
+
+        uint8_t mask = (uint8_t)(((listen.belowMask << 1) | (belowLine ? 1u : 0u)) &
+                                 LISTEN_WINDOW_MASK);
+        listen.belowMask = mask;
+        if (deepDrop)
+        {
+            if (listen.deepCount < LISTEN_DEEP_DROP_COUNT)
+                listen.deepCount++;
+        }
+        else
+        {
+            listen.deepCount = 0;
+        }
+
+        uint8_t lowCount = 0;
+        for (; mask; mask &= (uint8_t)(mask - 1u))
+            lowCount++;
+
+        bool shouldClose = belowLine &&
+            (listen.deepCount >= LISTEN_DEEP_DROP_COUNT ||
+             lowCount >= LISTEN_WINDOW_LOW_COUNT);
+
+        // Before closing in SPECTRUM mode, confirm on the sweep filter so a
+        // narrower listen filter (N/N+ on a >= 15 kHz step) never closes a
+        // signal that is still above the line on the sweep filter.
+        if (shouldClose && currentState == SPECTRUM)
+        {
+            bool reg43IsScan = false;
+            if (!haveScanRssi)
+            {
+                scanRssi = ReadScanFilterRssi();
+                reg43IsScan = true;
+            }
+
+            if ((scanRssi < openLevel) &&
+                (lowCount >= LISTEN_WINDOW_LOW_COUNT ||
+                 scanRssi + LISTEN_DEEP_DROP_RSSI <= openLevel))
+            {
+                // Confirmed: keep REG_43 on the scan filter while closing.
+            }
+            else
+            {
+                // Still above the line (or only a mild drop on the sweep filter):
+                // restore listenBw and learn the exact REG_43 offset so
+                // subsequent samples stay clean without periodic filter swaps.
+                if (reg43IsScan)
+                    BK4819_SetFilterBandwidth(settings.listenBw, false);
+                SyncListenScanDelta(scanRssi, listenRssi);
+                listen.deepCount = 0;
+                if (scanRssi >= openLevel)
+                    listen.belowMask = 0;
+                evalRssi = scanRssi;
+                shouldClose = false;
+            }
+        }
+
+        if (shouldClose)
+        {
+            CloseListening();
+            return;
+        }
+    }
+
+    if (isFullCheck)
+    {
+        scanInfo.rssi = evalRssi;
+        if (currentState == SPECTRUM)
+            SetRssiHistory(scanInfo.i, scanInfo.rssi);
+        peak.rssi = scanInfo.rssi;
+        rssiSmoothed = rssiSmoothed ? (rssiSmoothed * 3 + scanInfo.rssi) >> 2
+                                    : scanInfo.rssi;
+        redrawScreen = true;
+        redrawStatus = true;
+    }
+
+    listenT = LISTEN_SAMPLE_TICKS;
 }
 
 static void Tick()
