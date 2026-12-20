@@ -3,6 +3,27 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- **Spectrum (F+5)** anchors the VFO center frequency (`vfoCenter`, kept in
+  stack-resident `SpectrumScratch_t` with 0 B static RAM) across step
+  (`1`/`7`), sample-count (`4`) and long-`MENU` reset changes, so temporarily
+  clamping a wide span (such as `1024x`/`2048x` at `50`/`100 kHz`) against RX
+  or `350 En` limits no longer shifts the tuned center or breaks channel grid
+  alignment when returning to narrower spans (e.g., `32x 100k`). Explicit
+  `UP`/`DOWN` panning still updates the anchored center.
+- With `350 En` off, VFO windows clamped below the `350–400 MHz` gap now align
+  their upper edge to `350 MHz` minus one scan step (`25 kHz` in `8.33 kHz`
+  mode) instead of `349.99999 MHz`, avoiding a 10 Hz bin offset when panning
+  down from `400 MHz` and ensuring `UP` crosses the gap cleanly even at the
+  minimum `10 kHz` pan step (`STILL` keeps exact `349.99999 ↔ 400.00000 MHz`).
+
+Image 120,612 / 120,832 bytes (+92 bytes vs 0.4.4, 220 bytes free); RAM
+15,616 / 16,384 bytes unchanged; `.mb_ramfunc` unchanged (920 bytes).
+Host-tested with ASan and UBSan.
+
 ## KLEANFW 0.4.4 — 2026-12-19
 
 Spectrum (F+5) closes the audio with an adaptive tolerance. Same EEPROM layout

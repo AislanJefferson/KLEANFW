@@ -1739,6 +1739,138 @@ static void test_adaptive_listen(void)
     listen_rssi_offset = 0;
 }
 
+static void test_vfo_center_anchor(void)
+{
+    // 1. Cycling KEY_4 (stepsCount) through 1024x/2048x at wide steps (100k/50k/25k/8.33k)
+    //    must clamp the displayed window transiently without destroying vfoCenter
+    //    or channel grid alignment when returning to 16x/32x/64x.
+    const uint32_t freqs[] = {
+        8810000, 10000000, 11800000, 12150000, 14550000,
+        25000000, 34500000, 40200000, 43392500, 46256250, 129000000
+    };
+    const ScanStep wideSteps[] = {
+        S_STEP_8_33kHz, S_STEP_25_0kHz, S_STEP_50_0kHz, S_STEP_100_0kHz
+    };
+    for (int en350 = 0; en350 <= 1; ++en350)
+    for (unsigned si = 0; si < ARRAY_SIZE(wideSteps); ++si)
+    for (unsigned fi = 0; fi < ARRAY_SIZE(freqs); ++fi)
+    {
+        reset();
+        gSetting_350EN = en350 != 0;
+        SetScanGeometry(wideSteps[si], STEPS_64);
+        CenterVfoScanWindowOn(freqs[fi]);
+        assert(vfoCenter == freqs[fi]);
+
+        for (unsigned t = 0; t < 8; ++t)
+        {
+            ToggleStepsCount();
+            assert(vfoCenter == freqs[fi]);
+            assert(ValidRx(windowStart) && ValidRx(GetFEnd()));
+            if (settings.stepsCount == STEPS_32)
+            {
+                const uint32_t bw = GetBW();
+                const uint32_t idealStart = freqs[fi] - bw / 2;
+                if (ValidRx(idealStart) && ValidRx(idealStart + bw) &&
+                    (gSetting_350EN || (idealStart < 35000000) == (idealStart + bw < 35000000)))
+                {
+                    assert(windowStart == idealStart);
+                    assert(ScanFrequencyAt(16) == freqs[fi]);
+                }
+            }
+        }
+    }
+
+    // Specific regression: UHF 462.5625 / 433.925 and FM 100.000 @ 100 kHz with 350 En OFF.
+    // Cycling 64x -> ... -> 2048x (clamped at 400 / 18 MHz) -> 16x -> 32x must land
+    // back on the exact original center and channel fraction.
+    const uint32_t clampedCases[][2] = {
+        {46256250, 40000000},
+        {43392500, 40000000},
+        {10000000, F_MIN},
+        {11800000, F_MIN},
+    };
+    for (unsigned i = 0; i < ARRAY_SIZE(clampedCases); ++i)
+    {
+        reset();
+        gSetting_350EN = false;
+        SetScanGeometry(S_STEP_100_0kHz, STEPS_64);
+        CenterVfoScanWindowOn(clampedCases[i][0]);
+        while (settings.stepsCount != STEPS_2048)
+            ToggleStepsCount();
+        assert(windowStart == clampedCases[i][1]);
+        assert(vfoCenter == clampedCases[i][0]);
+        ToggleStepsCount(); // 16x
+        ToggleStepsCount(); // 32x
+        assert(settings.stepsCount == STEPS_32);
+        assert(windowStart == clampedCases[i][0] - 160000u);
+        assert(ScanFrequencyAt(16) == clampedCases[i][0]);
+    }
+
+    // 2. Step changes (1/7) at 2048x through clamped 100 kHz and back to 8.33/25 kHz
+    //    keep vfoCenter intact (118.000 MHz clamps at F_MIN on 2048x 100 kHz: 118 - 102.4 < 18).
+    reset();
+    gSetting_350EN = false;
+    SetScanGeometry(S_STEP_8_33kHz, STEPS_2048);
+    CenterVfoScanWindowOn(11800000);
+    while (effectiveStep != S_STEP_100_0kHz)
+        UpdateScanStep(true);
+    assert(windowStart == F_MIN && vfoCenter == 11800000);
+    while (effectiveStep != S_STEP_8_33kHz)
+        UpdateScanStep(false);
+    assert(ScanFrequencyAt(1024) == 11800000);
+
+    // 3. Long-MENU reset from a clamped 2048x 100 kHz window restores 64x 25 kHz
+    //    centered on the original vfoCenter.
+    reset();
+    gSetting_350EN = false;
+    SetScanGeometry(S_STEP_100_0kHz, STEPS_2048);
+    CenterVfoScanWindowOn(46256250);
+    assert(windowStart == 40000000);
+    ResetSpectrumToDefaults();
+    assert(settings.scanStepIndex == S_STEP_25_0kHz && settings.stepsCount == STEPS_64);
+    assert(ScanFrequencyAt(32) == 46256250);
+
+    // 4. 350 <-> 400 MHz boundary crossing (350 En OFF):
+    //    - DOWN from 400 MHz lands on step-aligned upper edge (no off-by-10Hz .99999),
+    //    - UP from that edge crosses cleanly to 400 MHz even at minimum pan step (10 kHz),
+    //    - STILL (span == 0) keeps exact 34999999 <-> 40000000 behavior.
+    for (unsigned step = 0; step < ARRAY_SIZE(scanStepValues); ++step)
+    {
+        reset();
+        gSetting_350EN = false;
+        SetScanGeometry(step, STEPS_32);
+        CenterVfoScanWindowOn(40000000 + GetBW() / 2);
+        assert(windowStart == 40000000);
+        UpdateCurrentFreq(false);
+        const uint32_t expectedEdge = 35000000u - (step == S_STEP_8_33kHz ? 2500u : scanStepValues[step]);
+        assert(GetFEnd() == expectedEdge && ValidRx(windowStart) && ValidRx(GetFEnd()));
+        if (step != S_STEP_8_33kHz && (35000000u % scanStepValues[step]) == 0)
+            assert(windowStart % scanStepValues[step] == 0);
+        if (step == S_STEP_8_33kHz)
+            assert(GetFEnd() % 2500u == 0);
+
+        // Even with the smallest pan step (10 kHz), UP must not stall at the 350 MHz edge.
+        settings.frequencyChangeStep = 1000u;
+        UpdateCurrentFreq(true);
+        assert(windowStart == 40000000);
+    }
+    assert(RxWindowStart(36000000, 0, 0) == 34999999);
+    assert(RxWindowStart(34999999 + 100, 0, 1) == 40000000);
+    assert(RxWindowStart(40000000 - 100, 0, -1) == 34999999);
+
+    // 5. Explicit UP/DOWN pan updates vfoCenter and subsequent KEY_4 cycling preserves it.
+    reset();
+    gSetting_350EN = false;
+    SetScanGeometry(S_STEP_100_0kHz, STEPS_32);
+    CenterVfoScanWindowOn(43392500);
+    UpdateCurrentFreq(true); // +1.6 MHz -> center 435.52500
+    assert(vfoCenter == 43552500 && ScanFrequencyAt(16) == 43552500);
+    for (unsigned t = 0; t < 8; ++t)
+        ToggleStepsCount();
+    assert(settings.stepsCount == STEPS_32);
+    assert(vfoCenter == 43552500 && ScanFrequencyAt(16) == 43552500);
+}
+
 int main(void)
 {
     test_geometry();
@@ -1753,6 +1885,7 @@ int main(void)
     test_seek();
     test_main_interface();
     test_airband();
-    puts("Spectrum + Main + Airband PASS: 15 steps, 8 counts, MR 1..1024, A/B/C/D, airband 8.33/25 kHz, keyboard, RX, adaptive listen, display, REG_43");
+    test_vfo_center_anchor();
+    puts("Spectrum + Main + Airband PASS: 15 steps, 8 counts, MR 1..1024, A/B/C/D, airband 8.33/25 kHz, vfoCenter anchor, keyboard, RX, adaptive listen, display, REG_43");
     return 0;
 }

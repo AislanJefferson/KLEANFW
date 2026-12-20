@@ -1420,7 +1420,7 @@ Canais criados pela busca de frequência mantêm a potência que estava em uso, 
 
 **Na faixa A–B**, o Spectrum usa os limites definidos e mostra o passo em uso e o número de pontos de recepção. A contagem inclui o limite superior quando o passo chega exatamente até ele. Se a faixa exigir mais de 65.535 posições, o rádio aumenta o passo temporariamente até a menor opção que caiba. Ao sair, a preferência anterior continua salva, a menos que você mude o passo. As teclas **1 / 7** percorrem os passos compatíveis. A faixa fica fixa e as teclas **4**, **5** e **MENU** curto ficam inativas no gráfico.
 
-Com `350 En` desligado, a varredura pula as frequências de 350 até antes de 400 MHz; na faixa A–B, esse trecho fica vazio no gráfico. Ao digitar dentro dele, o rádio escolhe a borda válida mais próxima, e **UP/DOWN** atravessa o trecho no sentido do ajuste.
+Com `350 En` desligado, a varredura pula as frequências de 350 até antes de 400 MHz; na faixa A–B, esse trecho fica vazio no gráfico. Ao digitar dentro dele, o rádio escolhe a borda válida mais próxima, e **UP/DOWN** atravessa o trecho no sentido do ajuste (abaixo de 350 MHz, a janela em VFO encosta alinhada ao passo, sem desvio de 10 Hz).
 
 Quando uma transmissão cai abaixo da linha pontilhada (ou da marca no medidor, na escuta fixa), o Spectrum aplica uma **tolerância adaptativa automática** antes de cortar o áudio e retomar a varredura:
 
@@ -1439,7 +1439,7 @@ O Spectrum escuta sempre **sem scrambler**, mesmo que o canal ou VFO de onde ele
 
 | Tecla | Função |
 |---|---|
-| **1 / 7** | Passo de varredura + / −. O centro da vista é mantido em todas as trocas de passo ou quantidade de pontos (abaixo de 2,5 kHz o rótulo inferior mostra o centro; de 2,5 kHz para cima, as bordas) |
+| **1 / 7** | Passo de varredura + / −. O centro da vista fica ancorado em todas as trocas de passo, quantidade de pontos (**4**) ou reset (segurar **MENU**), mesmo que uma combinação larga (como `1024x`/`2048x` em `100k`) encoste temporariamente no limite da faixa; apenas **UP/DOWN** (ou nova frequência) desloca esse centro (abaixo de 2,5 kHz o rótulo inferior mostra o centro; de 2,5 kHz para cima, as bordas) |
 | **2 / 8** | Passo de deslocamento + / − |
 | **3 / 9** | Topo da escala +5 / −5 dB |
 | **\* / F** | Nível de disparo sobe / desce |

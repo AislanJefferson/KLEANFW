@@ -75,13 +75,14 @@ static bool peakExitPending;
 #define SPECTRUM_MR_BITMAP_SIZE ((MR_CHANNEL_LAST - MR_CHANNEL_FIRST + 8u) / 8u)
 /* These arrays are needed only while APP_RunSpectrum() owns the foreground.
  * Keeping them in that function's stack gives overlay apps the same bytes back
- * as free runtime stack instead of permanently charging every app 656 bytes. */
+ * as free runtime stack instead of permanently charging every app 664 bytes. */
 typedef struct {
     uint8_t  validChannels[SPECTRUM_MR_BITMAP_SIZE];
     uint16_t rssi[128];
     uint8_t  peakY[128];
     uint8_t  peakAge[128];
     uint8_t  slotSeen[128 / 8]; // >128 steps: history slot already hit this sweep
+    uint32_t vfoCenter;         // anchored VFO center preserved across clamped spans
     bool     historyReplace;    // first pass after UP/DOWN overwrites without decay
 } SpectrumScratch_t;
 static SpectrumScratch_t *spectrumScratch;
@@ -90,6 +91,7 @@ static SpectrumScratch_t *spectrumScratch;
 #define peakHoldY             (spectrumScratch->peakY)
 #define peakHoldAge           (spectrumScratch->peakAge)
 #define sweepSlotSeen         (spectrumScratch->slotSeen)
+#define vfoCenter             (spectrumScratch->vfoCenter)
 #define historyReplace        (spectrumScratch->historyReplace)
 
 static bool spectrumChannelMode = false;
@@ -685,18 +687,20 @@ static uint32_t RxWindowStart(int center, int span, int direction)
     {
         const int lo = 35000000;
         const int hi = 40000000;
-        if (start >= hi || (start + span >= lo &&
+        const int edge = lo - (span ? (effectiveStep == S_STEP_8_33kHz ? 2500 : GetScanStep()) : 1);
+        if (start >= hi || (start + span > edge &&
             (direction > 0 || (!direction && center >= (lo + hi) / 2))))
             lower = hi;
         else
-            upper = lo - 1;
+            upper = edge;
     }
     return clamp(start, lower, upper - span);
 }
 
 static void CenterVfoScanWindowOn(uint32_t f)
 {
-    windowStart = RxWindowStart(f, GetBW(), 0);
+    vfoCenter = RxWindowStart(f, 0, 0);
+    windowStart = RxWindowStart(vfoCenter, GetBW(), 0);
 }
 
 static bool ValidRx(uint32_t f)
@@ -1299,11 +1303,11 @@ static void RearmRuntimeState()
     redrawStatus = true;
 }
 
-// Preserve the window center across step and sample-count changes so the
-// tuned frequency stays centered and 8.33 kHz / 25 kHz airband grids stay aligned.
+// Preserve the anchored VFO center across step and sample-count changes so
+// temporary clamping on wide spans (e.g. 1024x/2048x @ 100 kHz) never shifts
+// the tuned frequency or breaks channel grid alignment.
 static void SetScanGeometry(ScanStep step, StepsCount count)
 {
-    const uint32_t center = windowStart + GetBW() / 2;
     settings.scanStepIndex = step;
     settings.stepsCount = count;
     ConfigureSweep();
@@ -1313,7 +1317,7 @@ static void SetScanGeometry(ScanStep step, StepsCount count)
     if (gScanRangeStart)
         return;
 #endif
-    CenterVfoScanWindowOn(center);
+    windowStart = RxWindowStart(vfoCenter, GetBW(), 0);
 }
 
 // Reset spectrum runtime/config to defaults while keeping current frequency
@@ -1449,6 +1453,7 @@ static void UpdateCurrentFreq(bool inc)
     if (start == windowStart)
         return;
     windowStart = start;
+    vfoCenter = start + GetBW() / 2;
     // Exclusions belong to the previous window's indices; clear only those so
     // held UP/DOWN never blanks unswept columns. The next pass overwrites each
     // column directly without decay from the previous window.
