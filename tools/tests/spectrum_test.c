@@ -18,11 +18,12 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #define DRIVER_GPIO_H
 static bool audio;
 static void GPIO_EnableAudioPath(void) { audio = true; }
 static void GPIO_DisableAudioPath(void) { audio = false; }
-static bool ptt, bounce, light, vhf;
+static bool ptt, bounce, light, vhf, green;
 static bool GPIO_IsPttPressed(void) { return ptt; }
 #include "app/spectrum.c"
 #include "app/app.h"
@@ -57,6 +58,12 @@ static KEY_Code_t matrix = KEY_INVALID;
 static uint16_t regs[128], raw = 100;
 static int carrier_raw = 250, listen_rssi_offset = 0;
 static uint32_t tuned, carrier, measurements;
+// Synthetic RF clock. A page is 132 bytes at 48 MHz / 64 (commands included).
+// Only LCD transfers and explicit waits contribute, not CPU or BK4829 bus time.
+enum { LCD_PAGE_US = 1408 };
+static uint32_t now_us, tune_us, previous_freq, lag_us, page_blits, confirmations;
+static uint32_t carrier_start_us, carrier_end_us, other_freq;
+static int other_raw;
 static uint32_t spi_rssi_reads, spi_glitch_reads, spi_reg43_writes, spi_int_reads;
 static uint32_t status_blits, adc_reads, delay_ms_total;
 static uint8_t flash[0x11000];
@@ -77,13 +84,23 @@ void PY25Q16_WriteBuffer(uint32_t addr, const void *p, uint32_t len, bool append
 }
 void PY25Q16_Flush(void) {}
 void __wrap_RADIO_SetupRegisters(bool foreground) {}
-void BK4819_SetFrequency(uint32_t f) { assert(ValidRx(f)); tuned = f; measurements++; }
+void BK4819_SetFrequency(uint32_t f)
+{
+    assert(ValidRx(f));
+    previous_freq = tuned;
+    tune_us = now_us;
+    tuned = f;
+    measurements++;
+}
 void BK4819_PickRXFilterPathBasedOnFrequency(uint32_t f) { vhf = f < 28000000; }
 uint16_t BK4819_GetRSSI(void)
 {
     assert(vhf == (tuned < 28000000));
     spi_rssi_reads++;
-    int v = tuned == carrier ? carrier_raw : (int)raw;
+    const uint32_t f = now_us - tune_us < lag_us ? previous_freq : tuned;
+    int v = f == other_freq ? other_raw : (int)raw;
+    if (f == carrier && now_us >= carrier_start_us && now_us < carrier_end_us)
+        v = carrier_raw;
     if (regs[0x43] >= 0x100)
         v += listen_rssi_offset;
     return (uint16_t)clamp(v, 0, 511);
@@ -113,7 +130,11 @@ void BK4819_WriteRegister(BK4819_REGISTER_t reg, uint16_t data)
     regs[reg] = data;
 }
 void BK4819_DisableScramble(void) {}
-void BK4819_ToggleGpioOut(BK4819_GPIO_PIN_t pin, bool on) {}
+void BK4819_ToggleGpioOut(BK4819_GPIO_PIN_t pin, bool on)
+{
+    if (pin == BK4819_GPIO6_PIN2_GREEN)
+        green = on;
+}
 void BK4819_SetFilterBandwidth(BK4819_FilterBandwidth_t bw, bool weak)
 {
     spi_reg43_writes++;
@@ -135,10 +156,29 @@ bool BACKLIGHT_IsOn(void) { return light; }
 void BACKLIGHT_Update(void) {}
 void BOARD_ADC_GetBatteryInfo(uint16_t *v, uint16_t *i) { adc_reads++; *v = 760; *i = 0; }
 unsigned BATTERY_VoltsToPercent(unsigned v) { return 80; }
-void ST7565_BlitLine(unsigned line) { assert(line < FRAME_LINES); }
-void ST7565_BlitStatusLine(void) { status_blits++; }
-void SYSTEM_DelayMs(uint32_t ms) { delay_ms_total += ms; if (bounce) ptt = true; }
-void SYSTICK_DelayUs(uint32_t us) {}
+void ST7565_BlitLine(unsigned line)
+{
+    assert(line < FRAME_LINES);
+    page_blits++;
+    now_us += LCD_PAGE_US;
+}
+void ST7565_BlitStatusLine(void) { status_blits++; now_us += LCD_PAGE_US; }
+void SYSTEM_DelayMs(uint32_t ms)
+{
+    delay_ms_total += ms;
+    now_us += ms * 1000;
+    if (bounce) ptt = true;
+}
+void SYSTICK_DelayUs(uint32_t us)
+{
+    if (us == 1500)
+    {
+        assert(!green && !isListening && !audio && now_us == tune_us);
+        assert(regs[0x43] == (uint8_t)scanStepBWRegValues[effectiveStep]);
+        confirmations++;
+    }
+    now_us += us;
+}
 KEY_Code_t KEYBOARD_Poll(void) { return matrix; }
 
 // Feed a key only when the foreground loop is ready to process it.
@@ -204,6 +244,11 @@ static void reset(void)
     gRequestSaveChannel = gRequestSaveVFO = gRequestSaveSettings = 0;
     gVfoConfigureMode = VFO_CONFIGURE_NONE;
     carrier = 0;
+    carrier_start_us = now_us = lag_us = page_blits = confirmations = 0;
+    carrier_end_us = UINT32_MAX;
+    other_freq = 0;
+    other_raw = 0;
+    green = audio = false;
     raw = 100;
     carrier_raw = 250;
     listen_rssi_offset = 0;
@@ -287,6 +332,7 @@ static void test_geometry(void)
                 ? (((8u << count) + 1u) / 3u) * 2500u
                 : ScanOffset(8u << count);
             assert(settings.frequencyChangeStep == expectedPan);
+            assert(GetFEnd() == ScanFrequencyAt(scanInfo.measurementsCount - 1));
             assert(regs[0x43] == filters[step]);
             sweep();
         }
@@ -549,6 +595,17 @@ static void test_entry(void)
     flash[0xa148] = (S_STEP_5_0kHz << 4) | (2 << 2);
     LoadSettings();
     assert(settings.stepsCount == STEPS_32 && settings.scanStepIndex == S_STEP_5_0kHz);
+
+    // The main radio can reopen its speaker between two F+5 sessions.
+    // Each confirmation below checks that the LED and audio are off.
+    reset();
+    carrier = 14512500;
+    for (unsigned session = 1; session <= 2; ++session)
+    {
+        audio = green = true;
+        run((KEY_Code_t[16]){KEY_EXIT});
+        assert(confirmations == session && !audio && !green);
+    }
 }
 
 static void poll_key(KEY_Code_t key, bool pressed, unsigned duration)
@@ -793,13 +850,58 @@ static void test_tuning(void)
     assert(gTxVfo->pRX->Frequency == 72512500 && gTxVfo->Band == BAND7_470MHz);
 }
 
+static void test_vfo_edges_and_pan(void)
+{
+    reset();
+    gSetting_350EN = false;
+    unsigned reversible = 0;
+    for (unsigned step = 0; step < ARRAY_SIZE(scanStepValues); ++step)
+    for (unsigned count = STEPS_16; count <= STEPS_2048; ++count)
+    {
+        SetScanGeometry(step, count);
+        const unsigned n = 16u << count;
+        const unsigned increment = step == S_STEP_8_33kHz ? 2500 : 4 * GetScanStep();
+        const unsigned original = settings.frequencyChangeStep;
+        press(KEY_2, 4);
+        if (original < 200000)
+        {
+            assert(settings.frequencyChangeStep == original + increment);
+            press(KEY_8, 4);
+            assert(settings.frequencyChangeStep == original);
+            reversible++;
+        }
+        for (unsigned i = 0; i <= original / increment; ++i)
+            UpdateFreqChangeStep(false);
+        assert(settings.frequencyChangeStep == increment);
+
+        const uint32_t gapEdge = 35000000u - (step == S_STEP_8_33kHz ? 2500 : GetScanStep());
+        CenterVfoScanWindowOn(40000000);
+        UpdateCurrentFreq(false);
+        assert(GetFEnd() == gapEdge && ScanFrequencyAt(n - 1) == gapEdge);
+        assert(ScanFrequencyAt(n / 2) == vfoCenter);
+        if (step == S_STEP_8_33kHz)
+            for (unsigned i = 0; i < n; ++i)
+            {
+                const uint32_t f = ScanFrequencyAt(i);
+                assert(abs((int)f - (int)FREQUENCY_RoundToStep(f, 833)) <= 1);
+            }
+        UpdateCurrentFreq(true);
+        assert(windowStart == 40000000);
+        CenterVfoScanWindowOn(F_MAX);
+        assert(ScanFrequencyAt(n - 1) == F_MAX && GetFEnd() == F_MAX && vfoCenter == F_MAX);
+    }
+    assert(reversible == 84);
+}
+
 static void test_reception(void)
 {
     reset();
     carrier = ScanFrequencyAt(3);
-    sweep();
-    assert(peak.f == carrier);
-    carrier = 0; // vanished during calibration, retained on screen
+    for (unsigned i = 0; i < 15; ++i)
+        UpdateScan();
+    carrier = 0; // vanished before confirmation, retained on screen
+    UpdateScan();
+    assert(peak.f == ScanFrequencyAt(3) && confirmations == 1 && !isListening);
     InitScanPosition();
     sweep();
     assert(!isListening);
@@ -860,6 +962,190 @@ static void test_reception(void)
     memcpy(dBmCorrTable, original, sizeof(original));
 }
 
+static void start_vfo_test(StepsCount count, bool forward)
+{
+    reset();
+    SetScanGeometry(S_STEP_25_0kHz, count);
+    CenterVfoScanWindowOn(14500000);
+    scanStartFromLeft = forward;
+    RearmRuntimeState();
+    newScanStart = false;
+    renderTimer = 0;
+    lag_us = 1200;
+}
+
+static void check_vfo_tick(void)
+{
+    const unsigned before = page_blits;
+    Tick();
+    assert(page_blits == before + 1);
+    assert(green == isListening && audio == isListening);
+}
+
+static void test_vfo_capture(void)
+{
+    const unsigned levels[] = {9, 10, 12, 15, 22};
+    for (unsigned dir = 0; dir < 2; ++dir)
+    for (unsigned k = 0; k < ARRAY_SIZE(levels); ++k)
+    {
+        start_vfo_test(STEPS_64, dir);
+        carrier = 14500000;
+        carrier_raw = raw + 2 * levels[k];
+        for (unsigned i = 0; i < 63; ++i)
+        {
+            check_vfo_tick();
+            assert(initialCalibrationPending && !isListening);
+        }
+        check_vfo_tick();
+        assert(!initialCalibrationPending && GetOpenLevel() == CalibrateRssi(raw) + 20);
+        assert(peak.i == 32 && peak.f == carrier);
+        assert(isListening == (levels[k] >= 10) && confirmations == isListening);
+        if (isListening)
+        {
+            assert(tuned == carrier && scanInfo.i == 32);
+            check_vfo_tick(); // listening still transfers exactly one page
+        }
+        else
+        {
+            press(KEY_F, 4);
+            for (unsigned i = 0; i < 63; ++i)
+                check_vfo_tick();
+            assert(isListening && tuned == carrier && GetOpenLevel() == CalibrateRssi(raw) + 18);
+            press(KEY_STAR, 4);
+            assert(GetOpenLevel() == CalibrateRssi(raw) + 20);
+        }
+    }
+
+    // Adjacent carriers in either order. Choose the strongest at the end,
+    // falling back to its weaker neighbour only if the first disappears.
+    for (unsigned dir = 0; dir < 2; ++dir)
+    for (unsigned gone = 0; gone < 2; ++gone)
+    {
+        start_vfo_test(STEPS_64, dir);
+        carrier = 14500000;
+        carrier_raw = raw + 60;
+        other_freq = ScanFrequencyAt(33);
+        other_raw = raw + 24;
+        for (unsigned i = 0; i < 63; ++i)
+        {
+            check_vfo_tick();
+            assert(!isListening);
+        }
+        if (gone)
+            carrier_end_us = now_us;
+        check_vfo_tick();
+        assert(isListening && tuned == (gone ? other_freq : carrier));
+        assert(peak.f == tuned && peak.i == 32 + gone && scanInfo.i == peak.i);
+        assert(confirmations == 1 + gone);
+    }
+
+    // A lag longer than one LCD page can put a peak in the next bin.
+    // Confirmation must reject that bin before lighting the LED.
+    for (unsigned dir = 0; dir < 2; ++dir)
+    {
+        start_vfo_test(STEPS_64, dir);
+        lag_us = 1450;
+        carrier = 14500000;
+        for (unsigned i = 0; i < 64; ++i)
+            check_vfo_tick();
+        assert(!isListening && confirmations == 1 && scanForward != dir);
+        assert(scanInfo.i == (dir ? 62 : 1));
+    }
+
+    for (unsigned count = STEPS_256; count <= STEPS_2048; ++count)
+    {
+        start_vfo_test(count, true);
+        const unsigned stride = interlaceStride;
+        carrier = ScanFrequencyAt(60 * stride);
+        other_freq = ScanFrequencyAt(61 * stride);
+        other_raw = raw + 24;
+        for (unsigned i = 0; i < 127; ++i)
+            check_vfo_tick();
+        carrier = other_freq = 0;
+        check_vfo_tick();
+        assert(!initialCalibrationPending && !isListening && confirmations == 2);
+        assert(!newScanStart && interlacePhase == 1 && scanInfo.i == 1);
+        carrier = ScanFrequencyAt(1 + 60 * stride);
+        for (unsigned i = 0; i < 128; ++i)
+            check_vfo_tick();
+        assert(isListening && tuned == carrier && confirmations == 3);
+    }
+
+    // Noise only, with one conspicuously low bin and an excluded position.
+    // The mean without the maximum must not follow the minimum.
+    start_vfo_test(STEPS_64, true);
+    rssiHistory[7] = RSSI_MAX_VALUE;
+    for (unsigned i = 0; i < 512; ++i)
+    {
+        raw = i % 64 == 5 ? 50 : 100 + i % 9;
+        check_vfo_tick();
+        assert(!isListening && !confirmations);
+    }
+    assert(GetOpenLevel() == CalibrateRssi(102) + 20);
+
+    // MR and A-B retain a full calibration cycle, +20 dB plus 2 dB
+    // hysteresis and the original tuning path without VFO confirmation.
+    for (unsigned mr = 0; mr < 2; ++mr)
+    {
+        reset();
+        if (mr)
+        {
+            for (unsigned i = 0; i < 16; ++i)
+                memory(i, 14500000 + 2500 * i, 1);
+            ToggleSpectrumMode();
+        }
+        else
+        {
+            gScanRangeStart = 14500000;
+            gScanRangeStop = gScanRangeStart + 15 * 2500;
+            SetScanGeometry(S_STEP_25_0kHz, STEPS_16);
+            RearmRuntimeState();
+        }
+        carrier = ScanFrequencyAt(15);
+        carrier_raw = raw + 44;
+        sweep();
+        assert(GetOpenLevel() == CalibrateRssi(raw) + 44);
+        InitScanPosition();
+        for (unsigned i = 0; i < 16; ++i)
+            UpdateScan();
+        assert(isListening && tuned == carrier && confirmations == 0);
+    }
+}
+
+static void test_vfo_bursts(void)
+{
+    const unsigned durations_ms[] = {250, 500, 1000};
+    const unsigned counts[] = {STEPS_64, STEPS_128, STEPS_256, STEPS_512, STEPS_2048};
+    for (unsigned c = 0; c < ARRAY_SIZE(counts); ++c)
+    for (unsigned d = 0; d < ARRAY_SIZE(durations_ms); ++d)
+    {
+        unsigned captures = 0;
+        for (unsigned phase = 0; phase < 16; ++phase)
+        {
+            start_vfo_test(counts[c], true);
+            carrier = 14500000;
+            carrier_raw = raw + 24;
+            carrier_start_us = phase * 25000;
+            carrier_end_us = carrier_start_us + durations_ms[d] * 1000;
+            while (!isListening && now_us < carrier_end_us)
+                check_vfo_tick();
+            if (isListening)
+            {
+                assert(tuned == carrier && peak.f == carrier);
+                assert(tune_us + 1500 >= carrier_start_us && tune_us + 1500 < carrier_end_us);
+                captures++;
+            }
+            else
+                assert(phase != 0); // the center is sampled in the first phase
+        }
+        if (counts[c] == STEPS_64 || (counts[c] <= STEPS_128 && durations_ms[d] >= 500) ||
+            (counts[c] <= STEPS_512 && durations_ms[d] == 1000))
+            assert(captures == 16);
+        fprintf(stdout, "VFO %ux, %u ms, simulated captures %u/16\n",
+                16u << counts[c], durations_ms[d], captures);
+    }
+}
+
 static void test_display(void)
 {
     reset();
@@ -872,6 +1158,12 @@ static void test_display(void)
         for (unsigned i = 0; i < n; ++i)
         {
             unsigned x = n > 1 ? (127 * i + (n - 1) / 2) / (n - 1) : 0;
+            // An isolated sample exactly on the opening line must reach it
+            // at the arrow column, including when both neighbours are low.
+            rssiHistory[i] = dbm2rssi(-55);
+            settings.rssiTriggerLevel = rssiHistory[i] - LISTEN_OPEN_HYST_RSSI;
+            BuildCurrentSpectrumTopY(top);
+            assert(top[x] == Rssi2Y(GetOpenLevel()));
             peak.i = i;
             peak.f = ScanFrequencyAt(i);
             press(KEY_SIDE1, 4);
@@ -1299,8 +1591,7 @@ static void test_airband(void)
         UpdateFreqChangeStep(true);
         assert(settings.frequencyChangeStep == baseStep + 2500u);
         UpdateFreqChangeStep(false);
-        if (baseStep >= 10000u)
-            assert(settings.frequencyChangeStep == baseStep);
+        assert(settings.frequencyChangeStep == baseStep);
         SetScanGeometry(S_STEP_8_33kHz, cnt);
         CenterVfoScanWindowOn(11800000);
         for (unsigned k = 0; k < 200; ++k)
@@ -1739,6 +2030,58 @@ static void test_adaptive_listen(void)
     listen_rssi_offset = 0;
 }
 
+static void test_vfo_filter_shift(void)
+{
+    // A change in the filter offset hides a small level drop (or even
+    // raises the listen reading). The old offset would hold RX indefinitely.
+    const int offsets[] = {-10, 0, 4};
+    for (unsigned b = 0; b < ARRAY_SIZE(offsets); ++b)
+    for (int shift = -1; shift <= 1; shift += 2)
+    {
+        open_vfo_carrier(S_STEP_25_0kHz, b ? BK4819_FILTER_BW_WIDE : BK4819_FILTER_BW_NARROW, 4);
+        listen_rssi_offset = offsets[b];
+        for (unsigned i = 0; i < 5; ++i)
+            sample_listen(4);
+        assert(isListening && listen.scanDelta == -offsets[b]);
+        reset_spi_counters();
+        for (unsigned i = 0; i < 200; ++i)
+            sample_listen(i % 5 ? 4 : 5); // occasional half-dB fluctuation
+        assert(isListening && !spi_reg43_writes && !spi_glitch_reads);
+
+        listen_rssi_offset += 6 + shift;
+        for (unsigned i = 0; i < 6 && isListening; ++i)
+            sample_listen(-2);
+        assert(!isListening && !audio && !green);
+    }
+
+    // After a strong signal, even the noise on the listen filter can be
+    // above the former +8 dB resync band. A deep drop still needs two lows.
+    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 36);
+    sample_listen(36);
+    listen_rssi_offset = 30;
+    sample_listen(-10);
+    assert(isListening && listen.scanDelta == -30);
+    sample_listen(-10);
+    assert(!isListening);
+
+    // A nearby signal may swamp the listen filter before its first sample.
+    // Clipping the learned offset to 32 dB would hold this case above the line.
+    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 4);
+    listen_rssi_offset = 80;
+    for (unsigned i = 0; i < 4; ++i)
+        sample_listen(-2);
+    assert(!isListening);
+
+    // Small shifts can also be hidden above the risk band before an offset
+    // has been learned. A stable new reading must trigger a single check.
+    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 24);
+    sample_listen(24);
+    listen_rssi_offset = 24;
+    for (unsigned i = 0; i < 6 && isListening; ++i)
+        sample_listen(-2);
+    assert(!isListening);
+}
+
 static void test_vfo_center_anchor(void)
 {
     // 1. Cycling KEY_4 (stepsCount) through 1024x/2048x at wide steps (100k/50k/25k/8.33k)
@@ -1879,8 +2222,12 @@ int main(void)
     test_handoff();
     test_keys();
     test_tuning();
+    test_vfo_edges_and_pan();
     test_reception();
+    test_vfo_capture();
+    test_vfo_bursts();
     test_adaptive_listen();
+    test_vfo_filter_shift();
     test_display();
     test_seek();
     test_main_interface();

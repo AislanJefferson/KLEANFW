@@ -9,9 +9,22 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 - With **SetGUI TINY**, the main screen now draws a distinct diagonal in
   the `N` of `NAR` and `NAR+` so it no longer looks like an `M`. The SCR and
-  FSK icons move two pixels to the right to keep the labels clear.
+  FSK icons move two pixels to the right to keep the labels clear. Tested on
+  the host and on the radio with the Fusion build.
+- **Spectrum (F+5) in VFO** can receive on the first pass. The initial
+  opening level is 10 dB above the estimated noise floor. The LCD page
+  transfer now gives the receiver time to settle before sampling. At the
+  end of each pass, Spectrum retunes and checks the strongest candidate
+  after 1.5 ms, before enabling audio and the green LED. If it has faded,
+  Spectrum checks the runner-up. MR and A–B retain their calibration and
+  capture behavior.
+- VFO peaks now reach their measured height at the arrow, the upper edge
+  matches the last grid point and `8` can undo a `2` pan increment. Spectrum
+  rechecks the VFO filter offset when the listening level shifts, so stale
+  compensation is less likely to hold RX open.
 
-Tested on the host and on the radio with the Fusion build.
+The Spectrum changes passed host tests with ASan and UBSan. All Spectrum
+test builds, including the complete build, were tested on the radio.
 
 ## KLEANFW 0.4.5 — 2026-12-21
 

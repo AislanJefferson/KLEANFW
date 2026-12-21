@@ -1411,8 +1411,12 @@ Canais criados pela busca de frequência mantêm a potência que estava em uso, 
   - Se a lista não tiver nenhum canal para varrer (por exemplo, o único canal dela está excluído), o Spectrum passa para `ALL` e, se `ALL` também estiver vazia, para todos os canais (`OFF`).
   - No canto superior esquerdo aparecem a lista e o número de canais varridos, por exemplo `RPT 12`, `03 7`, `ALL 42` ou `OFF 60`.
   - Embaixo, `M:1` e `M:<n>` são a primeira e a última posição dentro da lista, não o número do canal. Uma lista com os canais 150–154 mostra `M:1` e `M:5`.
-- **Em VFO**, o gráfico mostra uma janela de 16 a 2.048 pontos. O deslocamento inicial com **UP/DOWN** corresponde à metade da largura dessa janela, calculada com o passo e a quantidade de pontos salvos (em **8,33 kHz**, arredondado ao múltiplo de 25 kHz mais próximo, e as teclas **2 / 8** ajustam em passos de 25 kHz, mantendo a grade alinhada sem deriva).
+- **Em VFO**, o gráfico mostra uma janela de 16 a 2.048 pontos. O deslocamento inicial com **UP/DOWN** corresponde ao passo de varredura multiplicado pela metade do número de pontos. Com 64 pontos e passo de 25 kHz, cada toque desloca a janela em 800 kHz. Na grade de **8,33 kHz**, o rádio arredonda o deslocamento para o múltiplo de 25 kHz mais próximo.
   - Com o passo de **8,33 kHz**, três intervalos completam exatamente 25 kHz. A varredura parte da borda esquerda, sem arredondar cada frequência para outro canal.
+  - A borda direita indica a última frequência da grade. Com `350 En` desligado e passo de 25 kHz, a janela logo abaixo de 350 MHz inclui 349,975 MHz.
+  - O rádio estima o ruído na primeira passagem, pela média das leituras sem a maior delas. O disparo começa **8 dB acima do ruído** e a linha que abre a escuta fica **2 dB acima do disparo**. Ajuste o disparo com **\* / F**.
+  - Ao fim de cada passagem, o rádio volta ao pico mais forte que atingiu a linha e confirma o sinal antes de abrir o áudio e acender o LED verde. Se ele sumiu, o rádio verifica o segundo pico, desde que também tenha atingido a linha.
+  - Até 128 pontos, cada sentido da varredura conta como uma passagem. Acima disso, o rádio percorre os pontos em fases intercaladas e avalia os picos ao fim de cada fase. Uma transmissão curta pode terminar antes da próxima visita à frequência. Para acompanhar chamadas breves, prefira **64 ou 128 pontos** se cobrirem a faixa desejada.
   - Durante a escuta, a barra de status mostra o nome do canal MR que tem exatamente a frequência do pico. Varrendo, ou sem canal nessa frequência, a barra fica sem nome.
 - **Nos dois modos**: a frequência, a modulação e a banda de escuta do pico ficam na linha de cima do gráfico, com a mesma fonte. Durante a escuta, a modulação e a banda mostradas são as que estão em uso.
   - Em MR, a seta embaixo marca o canal mostrado e fica nele até a varredura achar outro pico.
@@ -1440,7 +1444,7 @@ O Spectrum escuta sempre **sem scrambler**, mesmo que o canal ou VFO de onde ele
 | Tecla | Função |
 |---|---|
 | **1 / 7** | Passo de varredura + / −. O centro da vista fica ancorado em todas as trocas de passo, quantidade de pontos (**4**) ou reset (segurar **MENU**), mesmo que uma combinação larga (como `1024x`/`2048x` em `100k`) encoste temporariamente no limite da faixa; apenas **UP/DOWN** (ou nova frequência) desloca esse centro (abaixo de 2,5 kHz o rótulo inferior mostra o centro; de 2,5 kHz para cima, as bordas) |
-| **2 / 8** | Passo de deslocamento + / − |
+| **2 / 8** | Aumenta ou diminui o deslocamento de **UP/DOWN** em quatro passos de varredura (25 kHz na grade de 8,33 kHz). A tecla **8** desfaz o aumento feito com **2** e mantém o deslocamento acima de zero |
 | **3 / 9** | Topo da escala +5 / −5 dB |
 | **\* / F** | Nível de disparo sobe / desce |
 | **4** | VFO: número de pontos 16 / 32 / 64 / 128 / 256 / 512 / 1024 / 2048 e volta para 16 · MR: `ALL`, depois cada lista com canais (`01`, `02`…), depois `OFF` (todos os canais) e volta para `ALL`. Vale só no Spectrum: não muda a **ScList** nem a lista do canal. A cada troca, a escala e o nível de disparo são recalibrados na primeira varredura da nova lista, como ao abrir o Spectrum |

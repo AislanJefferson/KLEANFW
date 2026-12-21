@@ -58,7 +58,6 @@ bool redrawStatus = true;
 bool redrawScreen = false;
 bool newScanStart = true;
 bool preventKeypress = true;
-bool audioState = true;
 bool lockAGC = false;
 
 State currentState = SPECTRUM, previousState = SPECTRUM;
@@ -170,13 +169,15 @@ static uint16_t renderTimer = 0;
 
 // Disabling automatic DbMax and squelch trigger settings
 static const bool manualSetFlag = true;
-// Every fresh/reset Spectrum session starts with one RX-free reference cycle.
-// MANUAL freezes the resulting scale/trigger; AUTO may adapt afterwards.
+// VFO calibrates on its first pass. MR and A-B use a full RX-free cycle.
 static bool initialCalibrationPending = false;
-// Accumulate one sweep's background so AUTO does not mistake a single
-// unusually low bin for the noise floor and keep walking its trigger down.
-static uint32_t sweepRssiSum = 0;
-static uint32_t sweepRssiCount = 0;
+// Calibration statistics and runner-up before grouping into display columns.
+static struct {
+    uint32_t sum;
+    uint32_t count;
+    uint16_t secondRssi;
+    uint16_t secondIndex;
+} sweepStats;
 
 typedef enum AutoSensitivityProfile
 {
@@ -196,6 +197,9 @@ static const uint8_t autoTriggerMarginRssi[AUTO_SENS_N_ELEM] = {
 static const char *autoSensitivityLabel[AUTO_SENS_N_ELEM] = {"WEAK", "NORM", "STRG"};
 static AutoSensitivityProfile autoSensitivity = AUTO_SENS_NORMAL;
 
+#define VFO_TRIGGER_MARGIN_RSSI      16     // +8 dB before opening hysteresis
+#define VFO_CONFIRM_US               1500
+
 // Adaptive listen-close tolerance around the visible trigger line (GetOpenLevel()).
 // 1 RSSI unit ~= 0.5 dB.
 #define LISTEN_OPEN_HYST_RSSI        4      // +2 dB above trigger (visible line)
@@ -208,15 +212,17 @@ static AutoSensitivityProfile autoSensitivity = AUTO_SENS_NORMAL;
 #define LISTEN_FULL_CHECK_SAMPLES    10     // CSS tail + UI refresh every 320 ticks
 #define LISTEN_FILTER_MARGIN_RSSI    16     // +8 dB risk band for wider REG_43
 #define LISTEN_POS_DELTA_RESYNC_RSSI 4      // 2 dB drop re-checks positive delta
-#define LISTEN_DELTA_MAX             64     // +/-32 dB clamp for REG_43 offset
-#define LISTEN_DELTA_UNSET           (-128) // sentinel: delta not calibrated yet
+#define LISTEN_SHIFT_SAMPLES         3      // persistent change of listen RSSI
+#define LISTEN_DELTA_MAX             64     // MR and A-B: +/-32 dB offset
+#define LISTEN_DELTA_UNSET           INT16_MIN
 
 typedef struct {
     uint8_t  belowMask;
     uint8_t  deepCount;
     uint8_t  checkCount;
-    int8_t   scanDelta;
-    uint16_t peakRssi;
+    uint8_t  changedSamples;
+    int16_t  scanDelta;
+    uint16_t referenceRssi;
 } ListenState_t;
 
 static ListenState_t listen;
@@ -435,6 +441,12 @@ static int clamp(int v, int min, int max)
 
 static uint16_t my_abs(int16_t v) { return v < 0 ? (uint16_t)(-v) : (uint16_t)v; }
 
+static void RequestRedraw(void)
+{
+    redrawScreen = true;
+    redrawStatus = true;
+}
+
 void SetState(State state)
 {
     previousState = currentState;
@@ -443,8 +455,7 @@ void SetState(State state)
     // the new one (EXIT held in STILL closed the Spectrum, a held last digit
     // or 5 typed again). 17 stays until the key is released.
     kbd.counter = 17;
-    redrawScreen = true;
-    redrawStatus = true;
+    RequestRedraw();
 }
 
 // Radio functions
@@ -534,12 +545,7 @@ static void SetFScan(uint32_t f)
 // here, so a peak that crosses the line on screen is one that opens.
 static uint16_t GetOpenLevel()
 {
-    uint16_t openLevel = settings.rssiTriggerLevel;
-    if (openLevel <= (uint16_t)(RSSI_MAX_VALUE - LISTEN_OPEN_HYST_RSSI))
-        openLevel += LISTEN_OPEN_HYST_RSSI;
-    else
-        openLevel = RSSI_MAX_VALUE;
-    return openLevel;
+    return MIN(settings.rssiTriggerLevel + LISTEN_OPEN_HYST_RSSI, RSSI_MAX_VALUE);
 }
 
 static bool IsPeakOverOpenLevel()
@@ -552,7 +558,7 @@ static void ResetListenTolerance(void)
     listen.belowMask = 0;
     listen.deepCount = 0;
     listen.scanDelta = LISTEN_DELTA_UNSET;
-    listen.peakRssi = 0;
+    listen.referenceRssi = 0;
 }
 
 static void ResetPeak()
@@ -594,15 +600,18 @@ static void ResetPeak()
     }
 #endif
 
-static bool IsCenterMode(void)
+static bool IsVfoSweep(void)
 {
 #ifdef ENABLE_SCAN_RANGES
-    // A scan range always runs from its start: center mode would sweep half
-    // of it below gScanRangeStart.
     if (gScanRangeStart)
         return false;
 #endif
-    return settings.scanStepIndex < S_STEP_2_5kHz;
+    return !spectrumChannelMode;
+}
+
+static bool IsCenterMode(void)
+{
+    return IsVfoSweep() && settings.scanStepIndex < S_STEP_2_5kHz;
 }
 
 // Frequencies are in 10 Hz units. Three airband intervals are exactly
@@ -614,7 +623,10 @@ static uint32_t ScanOffset(uint32_t i)
     return effectiveStep == S_STEP_8_33kHz ? i * 2500 / 3 : i * GetScanStep();
 }
 
+// The center and pan use N intervals. The last of N samples is only N-1
+// intervals from the first, including on the fractional 8.33 kHz grid.
 static uint32_t GetBW(void) { return ScanOffset(16u << settings.stepsCount); }
+static uint32_t VfoLastOffset(void) { return ScanOffset(scanInfo.measurementsCount - 1u); }
 
 #ifdef ENABLE_SCAN_RANGES
 static uint32_t rangeStop;
@@ -682,19 +694,20 @@ static bool SpectrumChannelIsValid(uint16_t channel)
 static uint32_t RxWindowStart(int center, int span, int direction)
 {
     const int start = center - span / 2;
+    const int last = span ? VfoLastOffset() : 0;
     int lower = F_MIN, upper = F_MAX;
     if (!gSetting_350EN)
     {
         const int lo = 35000000;
         const int hi = 40000000;
         const int edge = lo - (span ? (effectiveStep == S_STEP_8_33kHz ? 2500 : GetScanStep()) : 1);
-        if (start >= hi || (start + span > edge &&
+        if (start >= hi || (start + last > edge &&
             (direction > 0 || (!direction && center >= (lo + hi) / 2))))
             lower = hi;
         else
             upper = edge;
     }
-    return clamp(start, lower, upper - span);
+    return clamp(start, lower, upper - last);
 }
 
 static void CenterVfoScanWindowOn(uint32_t f)
@@ -866,7 +879,7 @@ static uint32_t GetFEnd(void)
     if (gScanRangeStart)
         return rangeStop;
 #endif
-    return windowStart + GetBW();
+    return windowStart + VfoLastOffset();
 }
 
 static uint32_t ScanFrequencyAt(uint16_t i)
@@ -875,17 +888,22 @@ static uint32_t ScanFrequencyAt(uint16_t i)
                                : windowStart + ScanOffset(i);
 }
 
-static uint8_t GetBWRegValueForScan(void)
+static void SetScanFilter(void)
 {
     // Preserve the low byte actually written to REG_43 by v0.4.2.
-    return (uint8_t)scanStepBWRegValues[effectiveStep];
+    BK4819_WriteRegister(BK4819_REG_43, (uint8_t)scanStepBWRegValues[effectiveStep]);
 }
 
-static void TuneToPeak()
+static void SelectPeakPosition(void)
 {
     scanInfo.f = peak.f;
     scanInfo.rssi = peak.rssi;
     scanInfo.i = peak.i;
+}
+
+static void TuneToPeak(void)
+{
+    SelectPeakPosition();
     if (spectrumChannelMode)
     {
         // UpdatePeakInfoForce() cached the peak channel's profile.
@@ -909,7 +927,7 @@ static void RestoreSpectrumScanRf(void)
     if (!spectrumMrBwFixed)
         settings.listenBw = spectrumScanListenBw;
     RADIO_SetModulation(settings.modulationType);
-    BK4819_WriteRegister(BK4819_REG_43, GetBWRegValueForScan());
+    SetScanFilter();
 }
 
 static uint16_t CalibrateRssi(int rawRssi)
@@ -941,34 +959,18 @@ static uint16_t GetListeningRssi(void)
     return CalibrateRssi(BK4819_GetRSSI());
 }
 
-static uint16_t ReadScanFilterRssi(void)
+static uint16_t ReadScanFilterRssi(uint16_t listenRssi)
 {
-    BK4819_WriteRegister(BK4819_REG_43, GetBWRegValueForScan());
-    return GetRssi();
-}
+    SetScanFilter();
+    const uint16_t scanRssi = GetRssi();
 
-static void SyncListenScanDelta(uint16_t scanRssi, uint16_t listenRssi)
-{
-    listen.scanDelta = (int8_t)clamp((int)scanRssi - (int)listenRssi,
-                                     -LISTEN_DELTA_MAX, LISTEN_DELTA_MAX);
-    listen.peakRssi = listenRssi;
-}
-
-static void ToggleAudio(bool on)
-{
-    if (on == audioState)
-    {
-        return;
-    }
-    audioState = on;
-    if (on)
-    {
-        AUDIO_AudioPathOn();
-    }
-    else
-    {
-        AUDIO_AudioPathOff();
-    }
+    // In VFO even a large adjacent signal must map back to the measured
+    // scan level on the next sample. Clipping the offset can hide a drop.
+    const int delta = (int)scanRssi - listenRssi;
+    listen.scanDelta = IsVfoSweep() ? delta : clamp(delta, -LISTEN_DELTA_MAX, LISTEN_DELTA_MAX);
+    listen.referenceRssi = listenRssi;
+    listen.changedSamples = 0;
+    return scanRssi;
 }
 
 static void ToggleRX(bool on)
@@ -985,15 +987,18 @@ static void ToggleRX(bool on)
 
     BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, on);
 
-    ToggleAudio(on);
+    if (on)
+        AUDIO_AudioPathOn();
+    else
+        AUDIO_AudioPathOff();
     ToggleAFDAC(on);
     ToggleAFBit(on);
 
+    ResetListenTolerance();
     if (on)
     {
         // A transmission found lights the screen and restarts BLTime.
         BACKLIGHT_TurnOn();
-        ResetListenTolerance();
         listen.checkCount = 1;
     #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
         listenT = 25;
@@ -1006,11 +1011,10 @@ static void ToggleRX(bool on)
     }
     else
     {
-        ResetListenTolerance();
     #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
         BK4819_WriteRegister(BK4819_REG_3F, 0);
     #endif
-        BK4819_WriteRegister(0x43, GetBWRegValueForScan());
+        SetScanFilter();
     }
 }
 
@@ -1060,25 +1064,23 @@ static void ExitToSpectrumPeak()
 
 static void ResetScanStats()
 {
+    memset(&sweepStats, 0, sizeof(sweepStats));
     scanInfo.rssi = 0;
     scanInfo.rssiMax = 0;
     scanInfo.rssiMin = RSSI_MAX_VALUE;
     scanInfo.iPeak = 0;
     scanInfo.fPeak = 0;
-    sweepRssiSum = 0;
-    sweepRssiCount = 0;
 }
 
 // Resets scan position and stats without touching the radio — safe to call
 // on every sweep restart because scanReg30 and the RF filter path remain
 // valid as long as the scan range hasn't changed.
-static void InitScanPosition()
+static void StartSweep(bool startFromLeft)
 {
     ResetScanStats();
     memset(sweepSlotSeen, 0, sizeof(sweepSlotSeen));
     // Every sweep restart ends a seek: the skipped channel counts again.
     scanInfo.seekSkip = 0;
-    bool startFromLeft = scanStartFromLeft;
 #if SPECTRUM_INTERLACE_LARGE_SWEEPS
     interlacePhase = 0;
     interlaceStride = 1;
@@ -1095,6 +1097,11 @@ static void InitScanPosition()
     scanInfo.i = scanForward ? 0 : scanInfo.measurementsCount - 1;
     scanInfo.f = ScanFrequencyAt(scanInfo.i);
     scanReturnPending = scanInfo.measurementsCount > 1;
+}
+
+static void InitScanPosition(void)
+{
+    StartSweep(scanStartFromLeft);
 }
 
 static void InitScan()
@@ -1121,7 +1128,7 @@ static void RelaunchScan()
      * REG_43 in listening bandwidth.  Force the scan filter here so the
      * initial noise reference is measured under the same conditions as every
      * post-RX sweep. */
-    BK4819_WriteRegister(BK4819_REG_43, GetBWRegValueForScan());
+    SetScanFilter();
 #ifdef SPECTRUM_AUTOMATIC_SQUELCH
     if (!manualSetFlag)
         settings.rssiTriggerLevel = RSSI_MAX_VALUE;
@@ -1135,23 +1142,30 @@ static void UpdateScanInfo()
 {
     if (scanInfo.rssi > scanInfo.rssiMax)
     {
+        sweepStats.secondRssi = scanInfo.rssiMax;
+        sweepStats.secondIndex = scanInfo.iPeak;
         scanInfo.rssiMax = scanInfo.rssi;
         scanInfo.fPeak = scanInfo.f;
         scanInfo.iPeak = scanInfo.i;
+    }
+    else if (scanInfo.rssi > sweepStats.secondRssi)
+    {
+        sweepStats.secondRssi = scanInfo.rssi;
+        sweepStats.secondIndex = scanInfo.i;
     }
 
     if (scanInfo.rssi < scanInfo.rssiMin)
         scanInfo.rssiMin = scanInfo.rssi;
 
-    sweepRssiSum += scanInfo.rssi;
-    sweepRssiCount++;
+    sweepStats.sum += scanInfo.rssi;
+    sweepStats.count++;
 }
 
 static void UpdateCompletedSweepScale()
 {
     // No read counted: what rssiMin == RSSI_MAX_VALUE meant (no real read
     // is RSSI_MAX_VALUE), and also a seek hit, which drops its partial count.
-    if (initialCalibrationPending || manualSetFlag || sweepRssiCount == 0)
+    if (initialCalibrationPending || manualSetFlag || sweepStats.count == 0)
         return;
 
     // AUTO may adapt once per completed pass. MANUAL never changes its scale
@@ -1165,27 +1179,22 @@ static void UpdateCompletedSweepScale()
 
 static uint16_t GetAutoNoiseEstimate()
 {
-    if (sweepRssiCount == 0)
-        return RSSI_MAX_VALUE;
-
     // The strongest bin is normally the wanted carrier. Excluding it leaves
     // a representative background level instead of F4HWN's single minimum,
     // which could drag the trigger below ordinary neighbouring bins.
-    if (sweepRssiCount > 1 && sweepRssiSum >= scanInfo.rssiMax)
-        return (uint16_t)((sweepRssiSum - scanInfo.rssiMax) /
-                          (sweepRssiCount - 1));
+    if (sweepStats.count > 1)
+        return (uint16_t)((sweepStats.sum - scanInfo.rssiMax) /
+                          (sweepStats.count - 1));
 
-    return (uint16_t)(sweepRssiSum / sweepRssiCount);
+    return (uint16_t)sweepStats.sum;
 }
 
 static void AutoTriggerLevel()
 {
-    if (initialCalibrationPending || manualSetFlag)
+    if (initialCalibrationPending || manualSetFlag || !sweepStats.count)
         return;
 
     const uint16_t noiseEstimate = GetAutoNoiseEstimate();
-    if (noiseEstimate == RSSI_MAX_VALUE)
-        return; // no valid measurement yet
 
     if (autoNoiseFloor == RSSI_MAX_VALUE || settings.rssiTriggerLevel == RSSI_MAX_VALUE)
         autoNoiseFloor = noiseEstimate;
@@ -1299,8 +1308,7 @@ static void RearmRuntimeState()
 
     RelaunchScan();
 
-    redrawScreen = true;
-    redrawStatus = true;
+    RequestRedraw();
 }
 
 // Preserve the anchored VFO center across step and sample-count changes so
@@ -1311,13 +1319,8 @@ static void SetScanGeometry(ScanStep step, StepsCount count)
     settings.scanStepIndex = step;
     settings.stepsCount = count;
     ConfigureSweep();
-    if (spectrumChannelMode)
-        return;
-#ifdef ENABLE_SCAN_RANGES
-    if (gScanRangeStart)
-        return;
-#endif
-    windowStart = RxWindowStart(vfoCenter, GetBW(), 0);
+    if (IsVfoSweep())
+        windowStart = RxWindowStart(vfoCenter, GetBW(), 0);
 }
 
 // Reset spectrum runtime/config to defaults while keeping current frequency
@@ -1340,7 +1343,6 @@ static void ResetSpectrumToDefaults()
     RADIO_SetModulation(settings.modulationType);
     BK4819_SetFilterBandwidth(settings.listenBw, false);
 
-    ResetListenTolerance();
     scanStartFromLeft = true;
 
     RearmRuntimeState();
@@ -1371,8 +1373,7 @@ static void UpdateDbMax(bool inc)
                            settings.dbMin + 10, 10);
     ClampRssiTriggerLevel();
     manualDbMaxTimer = MANUAL_DBMAX_SWEEPS;
-    redrawScreen = true;
-    redrawStatus = true;
+    RequestRedraw();
 }
 
 static void UpdateAutoSensitivity(bool inc)
@@ -1390,8 +1391,7 @@ static void UpdateAutoSensitivity(bool inc)
 
     // Force immediate re-calibration to the new profile margin.
     settings.rssiTriggerLevel = RSSI_MAX_VALUE;
-    redrawScreen = true;
-    redrawStatus = true;
+    RequestRedraw();
 }
 
 static void UpdateRssiTriggerLevel(bool inc)
@@ -1409,11 +1409,10 @@ static void UpdateRssiTriggerLevel(bool inc)
     if (isListening)
     {
         listen.scanDelta = LISTEN_DELTA_UNSET;
-        listen.peakRssi = 0;
+        listen.referenceRssi = 0;
     }
 
-    redrawScreen = true;
-    redrawStatus = true;
+    RequestRedraw();
 }
 
 
@@ -1438,11 +1437,10 @@ static void UpdateScanStep(bool inc)
      * noise floor, so retaining the previous dbMin/dbMax makes most of the
      * trace clamp below the bottom axis.  Treat every step change as new scan
      * geometry: clear stale samples and calibrate scale/trigger from the first
-     * complete sweep using the newly selected filter. */
+     * pass using the newly selected filter. */
     initialCalibrationPending = true;
     settings.rssiTriggerLevel = RSSI_MAX_VALUE;
     RearmRuntimeState();
-    redrawScreen = true;
 }
 
 static void UpdateCurrentFreq(bool inc)
@@ -1463,8 +1461,7 @@ static void UpdateCurrentFreq(bool inc)
     blacklistFreqsIdx = 0;
     historyReplace = true;
     RelaunchScan();
-    redrawScreen = true;
-    redrawStatus = true;
+    RequestRedraw();
 }
 
 static void UpdateCurrentFreqStill(bool inc)
@@ -1485,16 +1482,7 @@ static void ResumeSweepInDirection(bool forward)
     ToggleRX(false);
     RestoreSpectrumScanRf();
     ResetPeak();
-    InitScanPosition();
-
-    scanForward = forward || scanInfo.measurementsCount <= 1;
-#if SPECTRUM_INTERLACE_LARGE_SWEEPS
-    // Interlaced sweeps (>128 steps) only run from the left edge: starting at
-    // N-1 would skip phase 0 (indices 0, stride, 2*stride...) for that pass.
-    if (scanInfo.measurementsCount > ARRAY_SIZE(rssiHistory))
-        scanForward = true;
-#endif
-    scanInfo.i = scanForward ? 0 : scanInfo.measurementsCount - 1;
+    StartSweep(forward);
     if (heard)
     {
         scanInfo.seekSkip = heard;
@@ -1504,13 +1492,12 @@ static void ResumeSweepInDirection(bool forward)
         // In list order, also over 128 channels: next channel, not next phase.
         interlaceStride = 1;
 #endif
+        scanInfo.f = ScanFrequencyAt(scanInfo.i);
     }
-    scanInfo.f = ScanFrequencyAt(scanInfo.i);
 
     newScanStart = false;
     preventKeypress = false;
-    redrawScreen = true;
-    redrawStatus = true;
+    RequestRedraw();
 }
 
 static void UpdateFreqChangeStep(bool inc)
@@ -1520,7 +1507,7 @@ static void UpdateFreqChangeStep(bool inc)
     {
         settings.frequencyChangeStep += diff;
     }
-    else if (!inc && settings.frequencyChangeStep >= 10000u + diff)
+    else if (!inc && settings.frequencyChangeStep > diff)
     {
         settings.frequencyChangeStep -= diff;
     }
@@ -1555,7 +1542,7 @@ static void ToggleModulation()
     if (currentState == STILL)
     {
         // Reinitializing the sweep would switch the LNA to the first bin.
-        BK4819_WriteRegister(BK4819_REG_43, GetBWRegValueForScan());
+        SetScanFilter();
         SetF(fMeasure);
         rssiSmoothed = 0;
         redrawScreen = true;
@@ -1723,14 +1710,16 @@ uint8_t Rssi2Y(uint16_t rssi)
 
 // Nearest excluded sample owns its part of the curve, even if the
 // adjacent sample is valid. Never interpolate across a missing column.
-static uint16_t InterpolateRssi(uint8_t bars, uint16_t pos256)
+static uint16_t InterpolateRssi(uint8_t halfPixel, uint16_t pos256)
 {
     const uint8_t i = pos256 >> 8;
     const uint8_t frac = pos256;
     const uint16_t a = rssiHistory[i];
-    if (!frac || i + 1 >= bars)
+    if (frac <= halfPixel)
         return a;
     const uint16_t b = rssiHistory[i + 1];
+    if (256 - frac <= halfPixel)
+        return b;
     if (IsRssiHistoryInvalid(a) || IsRssiHistoryInvalid(b))
         return frac < 128 ? a : b;
     return (a * (256 - frac) + b * frac) >> 8;
@@ -1878,11 +1867,15 @@ static void BuildSpectrumTopY(uint8_t *topY, uint8_t bars)
     // column 127 halfway between the last two samples and the curve off the
     // arrow's 127*i/(N-1).
     const uint32_t span256 = (uint32_t)(bars - 1) << 8;
+    // Within half a pixel of a VFO sample, use its full height at the arrow.
+    // In Q8 this radius is ceil((bars - 1) * 128 / 127) = bars for 2..127.
+    // MR and A-B retain the original interpolation.
+    const uint8_t halfPixel = IsVfoSweep() ? bars : 0;
 
     for (uint8_t x = 0; x < 128; x++)
     {
         uint16_t rssi = bars == 128 ? rssiHistory[x] :
-            InterpolateRssi(bars, (uint16_t)(((x * 129u + 1u) * span256) >> 14));
+            InterpolateRssi(halfPixel, (uint16_t)(((x * 129u + 1u) * span256) >> 14));
         topY[x] = IsRssiHistoryInvalid(rssi) ? SPECTRUM_TOPY_SKIP : Rssi2Y(rssi);
     }
 }
@@ -2176,7 +2169,12 @@ static void DrawTicks()
         return;
     }
     uint32_t f = windowStart;
-    uint32_t span = GetFEnd() - windowStart;
+    // Tick spacing uses the nominal width, one interval per bin.
+    uint32_t span = GetBW();
+#ifdef ENABLE_SCAN_RANGES
+    if (gScanRangeStart)
+        span = rangeStop - windowStart;
+#endif
     uint32_t step = span / 128;
     const uint16_t sampleCount = scanInfo.measurementsCount;
 
@@ -2368,11 +2366,7 @@ static void OnKeyDown(uint8_t key) {
         Blacklist();
         break;
     case KEY_5:
-        if (spectrumChannelMode)
-            break;
-#ifdef ENABLE_SCAN_RANGES
-        if (!gScanRangeStart)
-#endif
+        if (IsVfoSweep())
             FreqInput();
         break;
     case KEY_4:
@@ -2620,8 +2614,7 @@ static void RenderStill()
                 gFrameBuffer[row + 1][j + offset] = 0xFF;
             }
         }
-        sprintf(String, "%s", registerSpecs[idx].name);
-        GUI_DisplaySmallest(String, offset + 2, row * 8 + 2, false,
+        GUI_DisplaySmallest(registerSpecs[idx].name, offset + 2, row * 8 + 2, false,
                             menuState != idx);
 
 #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
@@ -2751,18 +2744,43 @@ static void HandleUserInput(void)
     }
 }
 
-static void Scan()
+static void BlitNextPage(void)
+{
+    ST7565_BlitLine(renderPage);
+    if (++renderPage >= FRAME_LINES)
+        renderPage = 0;
+}
+
+static void Scan(bool vfoSweep)
 {
     if (scanInfo.i + 1 != scanInfo.seekSkip && !IsBlacklisted(scanInfo.i) && ValidRx(scanInfo.f))
     {
         SetFScan(scanInfo.f);
-        // Stored memories may jump hundreds of MHz between adjacent entries.
-        // Give the PLL/AGC a short settling window before reading RSSI.
-        if (spectrumChannelMode)
+        // Use this tick's LCD transfer for settling instead of adding a
+        // delay at every frequency. MR and A-B keep their original timing.
+        if (vfoSweep)
+            BlitNextPage();
+        else if (spectrumChannelMode)
             SYSTICK_DelayUs(1000);
         Measure();
         UpdateScanInfo();
     }
+}
+
+// Retune on the scan filter with RX still muted. Leave the sweep cursor at
+// the end of this pass until a candidate actually qualifies.
+static bool ConfirmVfoPeak(uint16_t index)
+{
+    SetF(ScanFrequencyAt(index));
+    SYSTICK_DelayUs(VFO_CONFIRM_US);
+    const uint16_t rssi = GetRssi();
+    if (rssi < GetOpenLevel())
+        return false;
+
+    scanInfo.rssiMax = rssi;
+    scanInfo.iPeak = index;
+    scanInfo.fPeak = fMeasure;
+    return true;
 }
 
 static void NextScanStep()
@@ -2775,8 +2793,7 @@ static void NextScanStep()
 #if SPECTRUM_INTERLACE_LARGE_SWEEPS
 static bool UseInterlacedSweep()
 {
-    return scanInfo.measurementsCount > ARRAY_SIZE(rssiHistory) &&
-           interlaceStride > 1;
+    return interlaceStride > 1;
 }
 
 static bool NextScanStepInterlaced()
@@ -2794,38 +2811,33 @@ static bool NextScanStepInterlaced()
 }
 #endif
 
+static void CalibrateSweep(bool vfoSweep)
+{
+    if (sweepStats.count)
+    {
+        const uint16_t noise = GetAutoNoiseEstimate();
+        // Leave room below the weakest bin, especially across MR bands.
+        const int noiseDbm = Rssi2DBm(noise);
+        const int floorDbm = MIN(noiseDbm - 5, Rssi2DBm(scanInfo.rssiMin) - 3);
+        settings.dbMin = MIN(floorDbm, 0);
+        settings.dbMax = MIN(noiseDbm + 45, 10);
+
+        // Keep the VFO margin even if the noise saturates the display scale.
+        settings.rssiTriggerLevel = noise + (vfoSweep ? VFO_TRIGGER_MARGIN_RSSI
+                                                      : autoTriggerMarginRssi[AUTO_SENS_NORMAL]);
+        if (!vfoSweep)
+            ClampRssiTriggerLevel();
+    }
+    initialCalibrationPending = false;
+    preventKeypress = false;
+    RequestRedraw();
+}
+
 static void FinalizeCompletedSweep()
 {
     const bool wasInitialCalibration = initialCalibrationPending;
-
     if (initialCalibrationPending)
-    {
-        // Build a useful initial view from the representative background, not
-        // from the strongest bin (which may already contain a real carrier).
-        const uint16_t noise = GetAutoNoiseEstimate();
-        if (noise != RSSI_MAX_VALUE)
-        {
-            const int noiseDbm = Rssi2DBm(noise);
-            // Anchor the bottom below the weakest value actually seen in the
-            // reference sweep. Average noise alone can put quieter bins below
-            // dbMin, especially for MR channels spanning different bands.
-            const int floorDbm = MIN(noiseDbm - 5, Rssi2DBm(scanInfo.rssiMin) - 3);
-            settings.dbMin = MIN(floorDbm, 0);
-            settings.dbMax = MIN(noiseDbm + 45, 10);
-
-            // NORMAL is +20 dB over the measured background. The existing
-            // +2 dB open hysteresis means RX actually opens about 22 dB above
-            // noise. dbMax remains another 25 dB above the trigger so the
-            // threshold line is clearly separated from the top of the graph.
-            settings.rssiTriggerLevel =
-                noise + autoTriggerMarginRssi[AUTO_SENS_NORMAL];
-            ClampRssiTriggerLevel();
-        }
-        initialCalibrationPending = false;
-        preventKeypress = false;
-        redrawScreen = true;
-        redrawStatus = true;
-    }
+        CalibrateSweep(false);
 
     // Auto-adjust dbMax unless the user has overridden it manually.
     if (manualDbMaxTimer > 0) {
@@ -2848,7 +2860,8 @@ static void FinalizeCompletedSweep()
 
 static void UpdateScan()
 {
-    Scan();
+    const bool vfoSweep = IsVfoSweep();
+    Scan(vfoSweep);
 
 #if SPECTRUM_INTERLACE_LARGE_SWEEPS
     // Interlaced: the end of each phase decides like a half-sweep end.
@@ -2867,7 +2880,7 @@ static void UpdateScan()
     bool atEnd = interlaced
         ? (scanInfo.i + interlaceStride >= scanInfo.measurementsCount)
         : (scanInfo.seekSkip && scanInfo.rssi >= GetOpenLevel() &&
-           (sweepRssiCount = 0, true)) ||
+           (sweepStats.count = 0, true)) ||
           (scanForward ? (scanInfo.i >= scanInfo.measurementsCount - 1)
                        : (scanInfo.i == 0));
 
@@ -2877,19 +2890,30 @@ static void UpdateScan()
         preventKeypress = initialCalibrationPending;
         historyReplace = false;
 
+        if (initialCalibrationPending && vfoSweep)
+            CalibrateSweep(true);
         UpdateCompletedSweepScale();
         // A retained display peak may belong to an earlier pass. Only a
         // measurement from this half-sweep/phase can open the receiver.
-        if (!initialCalibrationPending && scanInfo.rssiMax >= GetOpenLevel())
+        if (!initialCalibrationPending && scanInfo.rssiMax >= GetOpenLevel() &&
+            (!vfoSweep || ConfirmVfoPeak(scanInfo.iPeak) ||
+             (sweepStats.secondRssi >= GetOpenLevel() &&
+              ConfirmVfoPeak(sweepStats.secondIndex))))
         {
             UpdatePeakInfoForce();
             ToggleRX(true);
-            TuneToPeak();
+            if (vfoSweep)
+                SelectPeakPosition();
+            else
+                TuneToPeak();
             return;
         }
         UpdatePeakInfo();
         if (!initialCalibrationPending)
+        {
             scanInfo.rssiMax = 0;
+            sweepStats.secondRssi = 0;
+        }
     }
 
 #if SPECTRUM_INTERLACE_LARGE_SWEEPS
@@ -2955,6 +2979,42 @@ static void CloseListening(void)
     redrawStatus = true;
 }
 
+// Check for a change that the learned filter offset could be masking. A
+// steady signal never needs a periodic switch back to the scan filter.
+static bool NeedScanFilterCheck(uint16_t rssi, uint16_t estimated, uint16_t level, bool full)
+{
+    const bool unset = listen.scanDelta == LISTEN_DELTA_UNSET;
+    const bool nearLine = estimated < level + LISTEN_FILTER_MARGIN_RSSI;
+    const int drop = (int)listen.referenceRssi - rssi;
+    if (IsVfoSweep())
+    {
+        if (!listen.referenceRssi)
+        {
+            // The first listen sample may already be mostly adjacent-channel
+            // noise. Compare it to the peak confirmed before opening.
+            listen.referenceRssi = rssi;
+            listen.changedSamples = 0;
+            return nearLine || peak.rssi < level + LISTEN_FILTER_MARGIN_RSSI ||
+                   my_abs((int)peak.rssi - rssi) >= LISTEN_DEEP_DROP_RSSI;
+        }
+        // Keep the reference fixed. A small persistent change in either
+        // direction can mask the end of a weak carrier.
+        if (!drop)
+            listen.changedSamples = 0;
+        return (unset && nearLine) || drop >= LISTEN_DEEP_DROP_RSSI ||
+               (drop && ++listen.changedSamples >= LISTEN_SHIFT_SAMPLES);
+    }
+
+    // Preserve MR and A-B resync on a drop into the filter risk band.
+    if (drop < 0)
+        listen.referenceRssi = rssi;
+    return nearLine &&
+           (effectiveStep < S_STEP_15_0kHz || settings.listenBw == BK4819_FILTER_BW_WIDE ||
+            listen.scanDelta > 0) &&
+           (unset || drop >= LISTEN_DEEP_DROP_RSSI ||
+            (full && listen.scanDelta > 0 && drop >= LISTEN_POS_DELTA_RESYNC_RSSI));
+}
+
 static void UpdateListening()
 {
     preventKeypress = false;
@@ -3010,45 +3070,17 @@ static void UpdateListening()
         const uint16_t openLevel = GetOpenLevel();
         evalRssi = listenRssi;
         bool haveScanRssi = false;
-        uint16_t scanRssi = 0;
 
         if (currentState == SPECTRUM)
         {
-            const bool deltaUnset = (listen.scanDelta == LISTEN_DELTA_UNSET);
-            int adjusted = (int)listenRssi + (deltaUnset ? 0 : listen.scanDelta);
-            evalRssi = adjusted < 0 ? 0 : (uint16_t)adjusted;
+            if (listen.scanDelta != LISTEN_DELTA_UNSET)
+                evalRssi = MAX(0, (int)listenRssi + listen.scanDelta);
 
-            // Avoid REG_43 mismatch when the listen filter can read higher than
-            // the sweep filter (BK4829: scan >= 15 kHz is 4 kHz vs WIDE 7 kHz;
-            // scan <= 12.5 kHz is 2 kHz vs W/N/N+; or positive N/N+ delta):
-            // re-sync once on transition into the risk band above the line,
-            // never periodically on steady signals.
-            const bool mayOverread =
-                effectiveStep < S_STEP_15_0kHz ||
-                settings.listenBw == BK4819_FILTER_BW_WIDE ||
-                (!deltaUnset && listen.scanDelta > 0);
-            const bool needResync =
-                deltaUnset ||
-                (listen.peakRssi != 0 &&
-                 listenRssi + LISTEN_DEEP_DROP_RSSI <= listen.peakRssi) ||
-                (isFullCheck && !deltaUnset && listen.scanDelta > 0 &&
-                 listen.peakRssi != 0 &&
-                 listenRssi + LISTEN_POS_DELTA_RESYNC_RSSI <= listen.peakRssi);
-
-            if (mayOverread &&
-                evalRssi >= openLevel &&
-                (int)evalRssi < (int)openLevel + LISTEN_FILTER_MARGIN_RSSI &&
-                needResync)
+            if (evalRssi >= openLevel &&
+                NeedScanFilterCheck(listenRssi, evalRssi, openLevel, isFullCheck))
             {
-                scanRssi = ReadScanFilterRssi();
-                BK4819_SetFilterBandwidth(settings.listenBw, false);
+                evalRssi = ReadScanFilterRssi(listenRssi);
                 haveScanRssi = true;
-                SyncListenScanDelta(scanRssi, listenRssi);
-                evalRssi = scanRssi;
-            }
-            else if (listenRssi > listen.peakRssi)
-            {
-                listen.peakRssi = listenRssi;
             }
         }
 
@@ -3063,15 +3095,7 @@ static void UpdateListening()
         uint8_t mask = (uint8_t)(((listen.belowMask << 1) | (belowLine ? 1u : 0u)) &
                                  LISTEN_WINDOW_MASK);
         listen.belowMask = mask;
-        if (deepDrop)
-        {
-            if (listen.deepCount < LISTEN_DEEP_DROP_COUNT)
-                listen.deepCount++;
-        }
-        else
-        {
-            listen.deepCount = 0;
-        }
+        listen.deepCount = deepDrop ? listen.deepCount + 1 : 0;
 
         uint8_t lowCount = 0;
         for (; mask; mask &= (uint8_t)(mask - 1u))
@@ -3084,34 +3108,18 @@ static void UpdateListening()
         // Before closing in SPECTRUM mode, confirm on the sweep filter so a
         // narrower listen filter (N/N+ on a >= 15 kHz step) never closes a
         // signal that is still above the line on the sweep filter.
-        if (shouldClose && currentState == SPECTRUM)
+        if (shouldClose && currentState == SPECTRUM && !haveScanRssi)
         {
-            bool reg43IsScan = false;
-            if (!haveScanRssi)
-            {
-                scanRssi = ReadScanFilterRssi();
-                reg43IsScan = true;
-            }
-
-            if ((scanRssi < openLevel) &&
+            evalRssi = ReadScanFilterRssi(listenRssi);
+            haveScanRssi = true;
+            shouldClose = evalRssi < openLevel &&
                 (lowCount >= LISTEN_WINDOW_LOW_COUNT ||
-                 scanRssi + LISTEN_DEEP_DROP_RSSI <= openLevel))
+                 evalRssi + LISTEN_DEEP_DROP_RSSI <= openLevel);
+            if (!shouldClose)
             {
-                // Confirmed: keep REG_43 on the scan filter while closing.
-            }
-            else
-            {
-                // Still above the line (or only a mild drop on the sweep filter):
-                // restore listenBw and learn the exact REG_43 offset so
-                // subsequent samples stay clean without periodic filter swaps.
-                if (reg43IsScan)
-                    BK4819_SetFilterBandwidth(settings.listenBw, false);
-                SyncListenScanDelta(scanRssi, listenRssi);
                 listen.deepCount = 0;
-                if (scanRssi >= openLevel)
+                if (evalRssi >= openLevel)
                     listen.belowMask = 0;
-                evalRssi = scanRssi;
-                shouldClose = false;
             }
         }
 
@@ -3120,6 +3128,8 @@ static void UpdateListening()
             CloseListening();
             return;
         }
+        if (haveScanRssi)
+            BK4819_SetFilterBandwidth(settings.listenBw, false);
     }
 
     if (isFullCheck)
@@ -3130,8 +3140,7 @@ static void UpdateListening()
         peak.rssi = scanInfo.rssi;
         rssiSmoothed = rssiSmoothed ? (rssiSmoothed * 3 + scanInfo.rssi) >> 2
                                     : scanInfo.rssi;
-        redrawScreen = true;
-        redrawStatus = true;
+        RequestRedraw();
     }
 
     listenT = LISTEN_SAMPLE_TICKS;
@@ -3166,9 +3175,7 @@ static void Tick()
             BACKLIGHT_TurnOff();
 
 #ifdef ENABLE_SCAN_RANGES
-        // For large scans (>128 steps), refresh display periodically but
-        // wait for the full sweep to complete before triggering listen mode.
-        // This avoids showing stale rssiHistory data from a previous sweep.
+        // Keep the keypad and display responsive during large scans.
         if (scanInfo.measurementsCount > 128 && !isListening)
         {
             redrawScreen = true;
@@ -3188,6 +3195,7 @@ static void Tick()
         InitScanPosition();
         newScanStart = false;
     }
+    const uint8_t page = renderPage;
     if (isListening && currentState != FREQ_INPUT)
     {
         UpdateListening();
@@ -3224,10 +3232,9 @@ static void Tick()
         renderTimer = 0;
     }
 
-    // Send one framebuffer page to the display per tick (~47 Hz full refresh).
-    ST7565_BlitLine(renderPage);
-    if (++renderPage >= FRAME_LINES)
-        renderPage = 0;
+    // Listening, skipped samples, MR and A-B still owe one page this tick.
+    if (page == renderPage)
+        BlitNextPage();
 }
 
 void APP_RunSpectrum()
@@ -3279,11 +3286,7 @@ void APP_RunSpectrum()
     ConfigureSweep();
     if (spectrumChannelMode)
         CacheSpectrumChannel(SpectrumChannelOrdinal(gTxVfo->CHANNEL_SAVE));
-#ifdef ENABLE_SCAN_RANGES
-    else if (!gScanRangeStart)
-#else
-    else
-#endif
+    else if (IsVfoSweep())
         CenterVfoScanWindowOn(initialFreq);
 
 #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
@@ -3302,11 +3305,12 @@ void APP_RunSpectrum()
     // channel's scrambler (RADIO_SetupRegisters -> RADIO_ApplyScramble).
     BK4819_DisableScramble();
 
-    isListening = true; // to turn off RX later
+    // Always mute the radio on entry, even if the main screen reopened
+    // the speaker since the previous Spectrum session.
+    isListening = true;
     newScanStart = true;
     scanStartFromLeft = true;
-
-    ToggleRX(true), ToggleRX(false); // hack to prevent noise when squelch off
+    ToggleRX(false);
     RADIO_SetModulation(settings.modulationType = gTxVfo->Modulation);
 
     BK4819_SetFilterBandwidth(settings.listenBw, false);
