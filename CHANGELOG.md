@@ -3,7 +3,11 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.4.5 — 2026-12-21
+
+New CALLTX melody and `ROGER` beep, and a Spectrum (F+5) tuning fix. Same
+EEPROM layout as 0.4.4; the CHIRP module only changes its version. The apps are
+unchanged (byte-identical to 0.4.4).
 
 ### Fixed
 
