@@ -20,9 +20,18 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   down from `400 MHz` and ensuring `UP` crosses the gap cleanly even at the
   minimum `10 kHz` pan step (`STILL` keeps exact `349.99999 ↔ 400.00000 MHz`).
 
-Image 120,612 / 120,832 bytes (+92 bytes vs 0.4.4, 220 bytes free); RAM
+### Changed
+
+- **CALLTX (F+9)** has a new call melody, sent once (about 1.7 s) instead of
+  repeating for at least 3 s: two groups of eight notes alternating 1568 and
+  1976 Hz, with a 333 ms rest between them.
+- The **`ROGER`** beep is now two rising 30 ms notes, 1047 and 1319 Hz (was
+  1540 and 1310 Hz, 80 ms each). The menu preview plays the same notes.
+
+Image 120,544 / 120,832 bytes (+24 bytes vs 0.4.4, 288 bytes free); RAM
 15,616 / 16,384 bytes unchanged; `.mb_ramfunc` unchanged (920 bytes).
-Host-tested with ASan and UBSan.
+Every change is radio-tested; the Spectrum changes are also host-tested with
+ASan and UBSan.
 
 ## KLEANFW 0.4.4 — 2026-12-19
 

@@ -136,18 +136,6 @@ static void toggle_chan_scanlist(void)
 
 
 
-#ifdef ENABLE_GOGUFW_CALLTX
-typedef struct {
-    uint16_t hz;
-    uint8_t  on_10ms;
-    uint8_t  off_10ms;
-} CallToneNote_t;
-
-static const CallToneNote_t gCallToneNotes[] = {
-    {1180,7,2}, {1580,7,3}, {1180,7,2}, {1580,7,5},
-};
-#endif
-
 static uint16_t MAIN_ScaleToneFreq(uint16_t freq)
 {
     return (uint16_t)((((uint32_t)freq * 1353245u) + (1u << 16)) >> 17);
@@ -269,12 +257,13 @@ KEY_Code_t MAIN_PlayRogerPreview(uint8_t mode)
     };
 
     if (mode == ROGER_MODE_ROGER) {
-        BK4819_WriteRegister(BK4819_REG_71, MAIN_ScaleToneFreq(1540u));
+        /* Same notes as BK4819_PlayRogerNormal(). */
+        BK4819_WriteRegister(BK4819_REG_71, MAIN_ScaleToneFreq(1047u));
         BK4819_ExitTxMute();
-        interrupted_by = MAIN_CallTonePreviewDelay(80u, &keys);
+        interrupted_by = MAIN_CallTonePreviewDelay(30u, &keys);
         if (interrupted_by == KEY_INVALID) {
-            BK4819_WriteRegister(BK4819_REG_71, MAIN_ScaleToneFreq(1310u));
-            interrupted_by = MAIN_CallTonePreviewDelay(80u, &keys);
+            BK4819_WriteRegister(BK4819_REG_71, MAIN_ScaleToneFreq(1319u));
+            interrupted_by = MAIN_CallTonePreviewDelay(30u, &keys);
         }
     } else {
         /* The real MDC roger is an RF FFSK frame. Reproduce its audible
@@ -307,22 +296,17 @@ KEY_Code_t MAIN_PlayRogerPreview(uint8_t mode)
 }
 
 #ifdef ENABLE_GOGUFW_CALLTX
-static void MAIN_SendCallToneNote(uint16_t hz, uint8_t on_10ms, uint8_t off_10ms)
+static void MAIN_SendCallToneNote(uint16_t hz, uint16_t on_ms)
 {
-    if (hz == 0 || on_10ms == 0) return;
-
     const uint8_t gain = MAIN_GetCallToneTxGain();
     BK4819_WriteRegister(BK4819_REG_71, MAIN_ScaleToneFreq(hz));
     BK4819_WriteRegister(BK4819_REG_70,
         BK4819_REG_70_ENABLE_TONE1 | ((uint16_t)(gain & 0x7fu) << BK4819_REG_70_SHIFT_TONE1_TUNING_GAIN));
     BK4819_ExitTxMute();
-    SYSTEM_DelayMs((uint16_t)on_10ms * 10u);
+    SYSTEM_DelayMs(on_ms);
 
-    /* Keep the TX link active, but make the configured inter-note gap silent. */
+    /* Keep the TX link active, but make the mid-melody rest silent. */
     BK4819_WriteRegister(BK4819_REG_70, 0x0000);
-    if (off_10ms) {
-        SYSTEM_DelayMs((uint16_t)off_10ms * 10u);
-    }
 }
 
 static void MAIN_SendPmrCallTone(void)
@@ -360,15 +344,12 @@ static void MAIN_SendPmrCallTone(void)
     BK4819_EnableTXLink();
     SYSTEM_DelayMs(80); // let TX/tone path settle before first tone
 
-    /* Send for at least 3 seconds, but only stop at the end of a complete
-     * melody phrase so the last note is never truncated. */
-    uint16_t elapsed = 0;
-    while (elapsed < 3000u) {
-        for (uint8_t i = 0; i < sizeof(gCallToneNotes) / sizeof(gCallToneNotes[0]); ++i) {
-            const CallToneNote_t *n = &gCallToneNotes[i];
-            MAIN_SendCallToneNote(n->hz, n->on_10ms, n->off_10ms);
-            elapsed += (uint16_t)((uint16_t)n->on_10ms + (uint16_t)n->off_10ms) * 10u;
-        }
+    /* RTTTL, played once:
+     * Call:d=16,o=6,b=180:g,b,g,b,g,b,g,b,4p,g,b,g,b,g,b,g,b */
+    for (uint8_t i = 0; i < 16u; ++i) {
+        if (i == 8u)
+            SYSTEM_DelayMs(333u);                               /* 4p */
+        MAIN_SendCallToneNote((i & 1u) ? 1976u : 1568u, 83u);   /* b6 : g6 */
     }
 
     AUDIO_AudioPathOff();

@@ -1845,15 +1845,9 @@ void BK4819_PrepareFSKReceive(void)
 
 static void BK4819_PlayRogerNormal(BK4819_FilterBandwidth_t Bandwidth)
 {
-    #if 0
-        const uint32_t tone1_Hz = 500;
-        const uint32_t tone2_Hz = 700;
-    #else
-        // motorola type
-        const uint32_t tone1_Hz = 1540;
-        const uint32_t tone2_Hz = 1310;
-    #endif
-
+    // RTTTL "Roger:d=32,o=6,b=250:c,e" (MAIN_PlayRogerPreview plays the same)
+    const uint32_t tone1_Hz = 1047;   // c6
+    const uint32_t tone2_Hz = 1319;   // e6
 
     BK4819_EnterTxMute();
     BK4819_SetAF(BK4819_AF_MUTE);
@@ -1873,10 +1867,10 @@ static void BK4819_PlayRogerNormal(BK4819_FilterBandwidth_t Bandwidth)
                          (rogerToneGain << BK4819_REG_70_SHIFT_TONE1_TUNING_GAIN));
 
     BK4819_ExitTxMute();
-    SYSTEM_DelayMs(80);
+    SYSTEM_DelayMs(30);
     BK4819_EnterTxMute();
 
-    BK4819_PlayToneRaw(tone2_Hz, 80);
+    BK4819_PlayToneRaw(tone2_Hz, 30);
 
     BK4819_WriteRegister(BK4819_REG_70, 0x0000);
 

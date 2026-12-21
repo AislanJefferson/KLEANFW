@@ -891,7 +891,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 #### `Roger`: sinal de fim de transmissão
 
 - **O que faz**: envia um som curto quando você solta o PTT, para avisar que terminou.
-- **Opções**: `OFF`, `ROGER` (bipe), `MDC` (rajada no estilo MDC-1200). Ao navegar pelos valores, o som toca como prévia.
+- **Opções**: `OFF`, `ROGER` (bipe curto de duas notas, 1047 e 1319 Hz), `MDC` (rajada no estilo MDC-1200). Ao navegar pelos valores, o som toca como prévia.
 - **Padrão**: OFF.
 - **Atenção**: canais com a política **No Roger** (seção 22) não enviam o sinal. Um ícone de nota musical mostra onde ele está ativo.
 
@@ -1331,10 +1331,10 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 
 ## 14. CALLTX (melodia de chamada)
 
-- **F + 9** (ou a ação **CALLTX**) transmite a melodia de chamada por pelo menos 3 s e termina a frase sem cortar a última nota.
+- **F + 9** (ou a ação **CALLTX**) transmite a melodia de chamada uma vez (cerca de 1,7 s).
 - Não funciona durante RX ou TX (bipe duplo).
 - Sai sem Roger/MDC e sem scrambler.
-- **Melodia**: alternância de 1180 e 1580 Hz.
+- **Melodia**: dois grupos de 8 notas rápidas, alternando 1568 e 1976 Hz, com uma pausa curta entre eles.
 - **Configuração** (Audio): `CllVol` escolhe LOW ou HIGH.
 
 > [!NOTE]
