@@ -3,6 +3,16 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- With **SetGUI TINY**, the main screen now draws a distinct diagonal in
+  the `N` of `NAR` and `NAR+` so it no longer looks like an `M`. The SCR and
+  FSK icons move two pixels to the right to keep the labels clear.
+
+Tested on the host and on the radio with the Fusion build.
+
 ## KLEANFW 0.4.5 — 2026-12-21
 
 New CALLTX melody and `ROGER` beep, and a Spectrum (F+5) tuning fix. Same

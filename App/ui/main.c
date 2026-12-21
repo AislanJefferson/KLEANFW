@@ -68,8 +68,8 @@ center_line_t center_line = CENTER_LINE_NONE;
 enum
 {
     VFO_TINY_BANDWIDTH_X     = 88,
-    VFO_TINY_SCR_ICON_X      = 104,  // after "NAR+" (ends at x=102)
-    VFO_TINY_FSK_ICON_X      = 111,
+    VFO_TINY_SCR_ICON_X      = 106,  // after "NAR+" (ends at x=104)
+    VFO_TINY_FSK_ICON_X      = 113,
     VFO_CLASSIC_SCR_ICON_X   = 97,   // after "N+" (ends at x=93)
     VFO_CLASSIC_FSK_ICON_X   = 106,
     VFO_ROGER_ICON_X         = 121,
@@ -2407,29 +2407,29 @@ void UI_DisplayMain(void)
          * channel (RADIO_GetFmBandwidth). */
         const uint8_t displayBandwidth = RADIO_GetFmBandwidth(vfoInfo, false);
 
-        #ifdef ENABLE_FEAT_F4HWN_NARROWER
-            if (gSetting_set_gui)
+        if (gSetting_set_gui)
+        {
+#ifdef ENABLE_FEAT_F4HWN_NARROWER
+            const char *bandWidthNames[] = {"W", "N", "N+"};
+#else
+            const char *bandWidthNames[] = {"W", "N"};
+#endif
+            UI_PrintStringSmallNormal(bandWidthNames[displayBandwidth], 80, 0, line + 2);
+        }
+        else
+        {
+            uint8_t x = VFO_TINY_BANDWIDTH_X;
+            const char *text = "WIDE";
+            if (displayBandwidth != BK4819_FILTER_BW_WIDE)
             {
-                const char *bandWidthNames[] = {"W", "N", "N+"};
-                UI_PrintStringSmallNormal(bandWidthNames[displayBandwidth], 80, 0, line + 2);
+                // The 3x5 N looks like M. Give its diagonal five columns on bits 1..5.
+                static const uint8_t narrowN[] = {0x3E, 0x04, 0x08, 0x10, 0x3E};
+                memcpy(gFrameBuffer[line + 2] + x, narrowN, sizeof(narrowN));
+                x += sizeof(narrowN) + 1;
+                text = displayBandwidth == BK4819_FILTER_BW_NARROWER ? "AR+" : "AR";
             }
-            else
-            {
-                const char *bandWidthNames[] = {"WIDE", "NAR", "NAR+"};
-                GUI_DisplaySmallest(bandWidthNames[displayBandwidth], VFO_TINY_BANDWIDTH_X, line == 0 ? 17 : 49, false, true);
-            }
-        #else
-            if (gSetting_set_gui)
-            {
-                const char *bandWidthNames[] = {"W", "N"};
-                UI_PrintStringSmallNormal(bandWidthNames[displayBandwidth], 80, 0, line + 2);
-            }
-            else
-            {
-                const char *bandWidthNames[] = {"WIDE", "NAR"};
-                GUI_DisplaySmallest(bandWidthNames[displayBandwidth], VFO_TINY_BANDWIDTH_X, line == 0 ? 17 : 49, false, true);
-            }
-        #endif
+            GUI_DisplaySmallest(text, x, line == 0 ? 17 : 49, false, true);
+        }
 #else
         if (vfoInfo->CHANNEL_BANDWIDTH == BANDWIDTH_NARROW)
             UI_PrintStringSmallNormal("N", 70, 0, line + 2);
