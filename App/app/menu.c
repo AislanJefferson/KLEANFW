@@ -946,12 +946,14 @@ void MENU_AcceptSetting(void)
             else if (gTxVfo->Modulation == MODULATION_FM)
                 gSetting_set_audio_fm = gSubMenuSelection;
 
-            RADIO_SetModulation(gTxVfo->Modulation);
+            // The profile edited is the main VFO's, but the chip may be
+            // receiving on the other one: keep its demodulator.
+            RADIO_SetModulation(gRxVfo->Modulation);
             break;
         case MENU_SET_RXG:
             if (!RADIO_IsRxCompanderOn(gTxVfo))
                 gSetting_set_rxg = gSubMenuSelection;
-            RADIO_SetModulation(gTxVfo->Modulation);
+            RADIO_SetModulation(gRxVfo->Modulation);
             break;
         #endif
         #ifdef ENABLE_FEAT_F4HWN_NARROWER

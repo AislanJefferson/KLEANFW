@@ -3,6 +3,15 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- **SetRxA** and **SetRxG**: confirming either menu while the radio was
+  receiving on another VFO switched that signal to the main VFO's demodulator.
+  With `A` in FM and `B` in AM, the AM station on `B` was heard as FM until the
+  next signal or channel change. The signal on the air now keeps its own.
+
 ## KLEANFW 0.4.7 — 2026-12-22
 
 Spectrum (F+5): far fewer ticks while listening in VFO, and MR lists and A–B
