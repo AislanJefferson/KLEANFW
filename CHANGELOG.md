@@ -69,8 +69,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - MR and A–B peaks reach their measured height at the arrow, as in VFO.
 
 VFO opens at the same level as in 0.4.6. Tested on the host with ASan and UBSan
-and on the radio with the Fusion build. The new listening rule of MR and A–B has
-not been tested on the radio yet.
+and on the radio with the Fusion build.
 
 Image 120,716 / 120,832 bytes (+188 bytes vs 0.4.6, 116 bytes free); RAM
 15,616 / 16,384 bytes (unchanged).
