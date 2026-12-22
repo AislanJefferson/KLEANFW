@@ -3,7 +3,12 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.4.6 — 2026-12-21
+
+Spectrum (F+5) fixes: more sensitive in VFO, `3`/`9` no longer move the
+trigger, and the graph no longer covers the text. Same EEPROM layout as 0.4.5;
+the CHIRP module only changes its version. The apps are unchanged
+(byte-identical to 0.4.5).
 
 ### Fixed
 
