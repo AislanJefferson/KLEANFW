@@ -1437,7 +1437,9 @@ Quando uma transmissão cai abaixo da linha pontilhada (ou da marca no medidor, 
 - **Queda forte (4 dB ou mais abaixo da linha):** fecha após 2 leituras consecutivas (cerca de 32–64 ms nominais).
 - **Queda leve (menos de 4 dB abaixo da linha):** fecha quando 4 das últimas 5 leituras ficam abaixo da linha (cerca de 96–128 ms nominais), exigindo que a leitura mais recente esteja abaixo da linha.
 - **Oscilações breves e recuperação:** mantêm a recepção, e um pico isolado durante o ruído não reinicia toda a tolerância.
-- **Cauda CSS e monitor:** o fim de transmissão por CSS continua fechando o áudio normalmente; na escuta fixa, o **MONITOR** (`SIDE1`) mantém o áudio aberto. Durante recepções estáveis o rádio evita trocas periódicas de filtro e usa leituras leves de RSSI para não introduzir ruído de SPI no áudio.
+- **Cauda CSS e monitor:** o fim de transmissão por CSS continua fechando o áudio normalmente; na escuta fixa, o **MONITOR** (`SIDE1`) mantém o áudio aberto.
+- **Tique no áudio:** para conferir se a estação continua no ar, o rádio às vezes troca o filtro de escuta pelo da varredura e volta, com o áudio aberto. Essa troca pode soar como um tique leve. Em VFO, com o sinal estável, ela ocorre cerca de uma vez a cada meio minuto. Com a estação em movimento, é mais frequente, principalmente se o sinal for fraco.
+- **Outro sinal por perto:** se outro sinal continuar dentro do filtro de escuta quando a estação termina, ele pode segurar o áudio aberto. Em VFO, o rádio confere de novo em até cerca de meio minuto e fecha se o filtro da varredura já ler abaixo da linha. Em MR e na faixa A–B, não há essa nova conferência. Para retomar a varredura antes, aperte **UP** ou **DOWN**.
 
 Quando o áudio fecha, se outro canal ou passo estiver transmitindo, ele é sintonizado logo em seguida. Uma transmissão em andamento não é interrompida por outra mais forte.
 

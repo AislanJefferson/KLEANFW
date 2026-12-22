@@ -2246,6 +2246,16 @@ static void open_vfo_carrier(ScanStep step, BK4819_FilterBandwidth_t lbw, int de
     assert(isListening && audio && tuned == carrier);
 }
 
+// Listen samples that a masked end of transmission can take to be noticed.
+enum { HELD_SAMPLES = LISTEN_RECHECK_COUNT * LISTEN_FULL_CHECK_SAMPLES + LISTEN_WINDOW_SIZE };
+
+// One listen sample with its own level on each filter, in half dB over the line.
+static void sample_filters(int scan, int listening)
+{
+    listen_rssi_offset = listening - scan;
+    sample_listen(scan);
+}
+
 static void test_adaptive_listen(void)
 {
     // 1. 42-channel UHF MR scenario (mixed W/N/N+): signal/noise below the line
@@ -2616,6 +2626,8 @@ static void test_vfo_filter_shift(void)
 {
     // A change in the filter offset hides a small level drop (or even
     // raises the listen reading). The old offset would hold RX indefinitely.
+    // Near the noise it closes at once. Higher up, half a dB is within the
+    // tolerance and only the forced check notices.
     const int offsets[] = {-10, 0, 4};
     for (unsigned b = 0; b < ARRAY_SIZE(offsets); ++b)
     for (int shift = -1; shift <= 1; shift += 2)
@@ -2631,7 +2643,7 @@ static void test_vfo_filter_shift(void)
         assert(isListening && !spi_reg43_writes && !spi_glitch_reads);
 
         listen_rssi_offset += 6 + shift;
-        for (unsigned i = 0; i < 6 && isListening; ++i)
+        for (unsigned i = 0; i < (b ? HELD_SAMPLES : 6) && isListening; ++i)
             sample_listen(-2);
         assert(!isListening && !audio && !green);
     }
@@ -2641,6 +2653,10 @@ static void test_vfo_filter_shift(void)
     open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 36);
     sample_listen(36);
     listen_rssi_offset = 30;
+    reset_spi_counters();
+    sample_listen(-10);
+    sample_listen(-10);
+    assert(isListening && !spi_reg43_writes); // a fade of a mobile station looks the same
     sample_listen(-10);
     assert(isListening && listen.scanDelta == -30);
     sample_listen(-10);
@@ -2662,6 +2678,114 @@ static void test_vfo_filter_shift(void)
     for (unsigned i = 0; i < 6 && isListening; ++i)
         sample_listen(-2);
     assert(!isListening);
+}
+
+static void test_vfo_listen_checks(void)
+{
+    // Each check swaps REG_43 with the audio open and is heard as a tick. A
+    // signal whose level keeps moving must not ask for one after another,
+    // also when the scan filter loses part of it (off the step grid, wide FM).
+    static const int8_t moves[][10] = {
+        {0, 1, 0, 1, 1, 1, 0, 0, 0, 1},             // half a dB
+        {0, 0, 0, 2, 2, 2, 2, 0, 0, 0},             // 1 dB
+        {0, 1, 2, 3, 4, 4, 3, 2, 1, 0},             // 2 dB, slowly
+        {0, 0, 0, 0, 0, 4, 4, 4, 4, 4},             // 2 dB, at once
+        {0, 0, 0, 0, 0, -20, -20, -20, -20, -20},   // 10 dB, a mobile station
+    };
+    const int losses[] = {0, 8, 20};
+    for (unsigned m = 0; m < ARRAY_SIZE(moves); ++m)
+    for (unsigned l = 0; l < ARRAY_SIZE(losses); ++l)
+    {
+        open_vfo_carrier(S_STEP_12_5kHz, BK4819_FILTER_BW_WIDE, 40);
+        reset_spi_counters();
+        for (unsigned i = 0; i < 3 * LISTEN_RECHECK_COUNT * LISTEN_FULL_CHECK_SAMPLES; ++i)
+            sample_filters(40 + moves[m][i % 10], 40 + losses[l] + moves[m][i % 10]);
+        assert(isListening && audio);
+        // The three forced ones, plus those that widen the tolerance.
+        assert(spi_reg43_writes / 2 <= (m < 4 ? 6 : 14));
+    }
+
+    // A slow 10 dB fade asks for none, and a new reception counts from zero.
+    open_vfo_carrier(S_STEP_12_5kHz, BK4819_FILTER_BW_WIDE, 40);
+    for (unsigned rx = 0; rx < 2; ++rx)
+    {
+        reset_spi_counters();
+        for (unsigned i = 0; i < (LISTEN_RECHECK_COUNT - 1) * LISTEN_FULL_CHECK_SAMPLES; ++i)
+        {
+            const int fade = 20 - my_abs((int)(i % 130) - 65) * 20 / 65;
+            sample_filters(40 + fade, 40 + fade);
+        }
+        assert(isListening && !spi_reg43_writes);
+        ToggleRX(false);
+        ToggleRX(true);
+    }
+
+    // A second signal enters the listen filter, then the station ends.
+    // Station, second signal and both together, in half dB over the line.
+    static const int8_t levels[][3] = {{24, 18, 28}, {24, 24, 30}, {24, 40, 41}};
+    for (unsigned c = 0; c < ARRAY_SIZE(levels); ++c)
+    for (unsigned early = 0; early < 2; ++early)
+    for (unsigned jitter = 0; jitter < 2; ++jitter)
+    {
+        open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, levels[c][0]);
+        for (unsigned i = 0; i < 60; ++i)
+        {
+            const int j = jitter && i / 3 % 2;
+            sample_filters(levels[c][0] + j, levels[c][early || i >= 30 ? 2 : 0] + j);
+        }
+        assert(isListening && audio);
+        // Here only the stronger one with an unsteady level hides the end.
+        const unsigned limit = c == 2 && jitter ? HELD_SAMPLES : 4;
+        for (unsigned i = 0; i < limit && isListening; ++i)
+            sample_filters(-20, levels[c][1] + (jitter && i / 3 % 2));
+        assert(!isListening && !audio && !green);
+    }
+
+    // Minutes of a steady station do not widen the tolerance, so a second
+    // signal 8 dB weaker does not hide its end.
+    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 40);
+    for (unsigned i = 0; i < 10 * LISTEN_RECHECK_COUNT * LISTEN_FULL_CHECK_SAMPLES; ++i)
+        sample_filters(40, 40);
+    for (unsigned i = 0; i < 30; ++i)
+        sample_filters(40, 41);
+    assert(isListening && audio);
+    for (unsigned i = 0; i < 4 && isListening; ++i)
+        sample_filters(-20, 24);
+    assert(!isListening && !audio && !green);
+
+    // That hold is about half a minute on the radio, LCD transfers included.
+    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 24);
+    for (unsigned i = 0; i < 60; ++i)
+        sample_filters(24, 41 + i / 3 % 2);
+    const uint32_t end = now_us;
+    carrier_raw = raw_for_open_delta(-20);
+    for (unsigned i = 0; isListening; ++i)
+    {
+        listen_rssi_offset = 60 + i / 3 % 2;
+        do
+            Tick();
+        while (listenT);
+        assert(now_us - end < 36000000);
+    }
+
+    // With the line lowered by F, the noise that the wider listen filter adds
+    // stays above it. A signal that fades into that noise closes RX as it
+    // falls below the line, without waiting for the forced check. When that
+    // noise moves across the line every few samples, the forced check still
+    // comes on time.
+    for (unsigned period = 3; period <= 8; period += 5)
+    {
+        open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 8);
+        settings.rssiTriggerLevel = autoNoiseFloor + 6 - LISTEN_OPEN_HYST_RSSI;
+        const unsigned fall = 4 * (16 + 6);
+        for (unsigned i = 0; i < fall + (period == 3 ? HELD_SAMPLES : 0) && isListening; ++i)
+        {
+            const int scan = 16 - (int)MIN(i, fall) / 4;
+            sample_filters(scan, MAX(scan, 2) + i / period % 2);
+            assert(isListening || scan < 0);
+        }
+        assert(!isListening && !audio && !green);
+    }
 }
 
 static void test_vfo_center_anchor(void)
@@ -2810,6 +2934,7 @@ int main(void)
     test_vfo_bursts();
     test_adaptive_listen();
     test_vfo_filter_shift();
+    test_vfo_listen_checks();
     test_display();
     test_graph_labels();
     test_scale_keys();

@@ -219,6 +219,11 @@ static AutoSensitivityProfile autoSensitivity = AUTO_SENS_NORMAL;
 #define LISTEN_FILTER_MARGIN_RSSI    16     // +8 dB risk band for wider REG_43
 #define LISTEN_POS_DELTA_RESYNC_RSSI 4      // 2 dB drop re-checks positive delta
 #define LISTEN_SHIFT_SAMPLES         3      // persistent change of listen RSSI
+#define LISTEN_TOLERANCE_START       2      // VFO: ignore changes under 1 dB...
+#define LISTEN_TOLERANCE_STEP        2      // ...+1 dB per check that keeps RX...
+#define LISTEN_TOLERANCE_MAX         40     // ...up to 20 dB
+#define LISTEN_OFFSET_RSSI           5      // VFO: 2.5 dB less on the scan filter
+#define LISTEN_RECHECK_COUNT         40     // VFO: full checks of ~0.8 s, about 32 s
 #define LISTEN_DELTA_MAX             64     // MR and A-B: +/-32 dB offset
 #define LISTEN_DELTA_UNSET           INT16_MIN
 
@@ -227,6 +232,8 @@ typedef struct {
     uint8_t  deepCount;
     uint8_t  checkCount;
     uint8_t  changedSamples;
+    uint8_t  tolerance;  // VFO: RSSI change that does not need a check
+    uint8_t  sinceCheck; // VFO: full checks since the last scan filter read
     int16_t  scanDelta;
     uint16_t referenceRssi;
 } ListenState_t;
@@ -565,6 +572,8 @@ static void ResetListenTolerance(void)
     listen.deepCount = 0;
     listen.scanDelta = LISTEN_DELTA_UNSET;
     listen.referenceRssi = 0;
+    listen.tolerance = LISTEN_TOLERANCE_START;
+    listen.sinceCheck = 0;
 }
 
 static void ResetPeak()
@@ -973,6 +982,19 @@ static uint16_t ReadScanFilterRssi(uint16_t listenRssi)
     // In VFO even a large adjacent signal must map back to the measured
     // scan level on the next sample. Clipping the offset can hide a drop.
     const int delta = (int)scanRssi - listenRssi;
+    // Only VFO uses the tolerance. It widens with every check, so a signal
+    // whose level moves by itself soon stops asking for them. It starts over
+    // when the listen filter begins to read more than the scan filter: there
+    // may be a second signal, and the end of this one would move it little.
+    // The forced check does not widen it: in a long reception, even a much
+    // weaker second signal would end up hiding the end.
+    const bool wasOffset = listen.scanDelta <= -LISTEN_OFFSET_RSSI &&
+                           listen.scanDelta != LISTEN_DELTA_UNSET;
+    if (delta <= -LISTEN_OFFSET_RSSI && !wasOffset)
+        listen.tolerance = 1;
+    else if (listen.sinceCheck < LISTEN_RECHECK_COUNT)
+        listen.tolerance = MIN(listen.tolerance + LISTEN_TOLERANCE_STEP, LISTEN_TOLERANCE_MAX);
+    listen.sinceCheck = 0;
     listen.scanDelta = IsVfoSweep() ? delta : clamp(delta, -LISTEN_DELTA_MAX, LISTEN_DELTA_MAX);
     listen.referenceRssi = listenRssi;
     listen.changedSamples = 0;
@@ -2824,6 +2846,7 @@ static void CalibrateSweep(void)
     if (sweepStats.count)
     {
         const uint16_t noise = NoiseEstimate(&sweepStats);
+        autoNoiseFloor = noise;
         // Leave room below the weakest bin, especially across MR bands.
         const int noiseDbm = Rssi2DBm(noise);
         const int floorDbm = MIN(noiseDbm - 5, Rssi2DBm(scanInfo.rssiMin) - 3);
@@ -3006,8 +3029,8 @@ static void CloseListening(void)
     redrawStatus = true;
 }
 
-// Check for a change that the learned filter offset could be masking. A
-// steady signal never needs a periodic switch back to the scan filter.
+// Check for a change that the learned filter offset could be masking. Each
+// check is a REG_43 round trip with the audio open, heard as a tick.
 static bool NeedScanFilterCheck(uint16_t rssi, uint16_t estimated, uint16_t level, bool full)
 {
     const bool unset = listen.scanDelta == LISTEN_DELTA_UNSET;
@@ -3024,12 +3047,19 @@ static bool NeedScanFilterCheck(uint16_t rssi, uint16_t estimated, uint16_t leve
             return nearLine || peak.rssi < level + LISTEN_FILTER_MARGIN_RSSI ||
                    my_abs((int)peak.rssi - rssi) >= LISTEN_DEEP_DROP_RSSI;
         }
-        // Keep the reference fixed. A small persistent change in either
-        // direction can mask the end of a weak carrier.
-        if (!drop)
-            listen.changedSamples = 0;
-        return (unset && nearLine) || drop >= LISTEN_DEEP_DROP_RSSI ||
-               (drop && ++listen.changedSamples >= LISTEN_SHIFT_SAMPLES);
+        // With a second signal on the listen filter, the end of this one can
+        // stay within the tolerance. The count bounds how long RX is held then.
+        if ((unset && nearLine) || listen.sinceCheck >= LISTEN_RECHECK_COUNT)
+            return true;
+        // Near the calibrated noise, what is left may be only the noise that
+        // the wider listen filter adds. Check on any persistent change.
+        const int limit = rssi < autoNoiseFloor + LISTEN_FILTER_MARGIN_RSSI ? 1 : listen.tolerance;
+        if (my_abs(drop) >= limit)
+            return ++listen.changedSamples >= LISTEN_SHIFT_SAMPLES;
+        // Follow slow changes.
+        listen.changedSamples = 0;
+        listen.referenceRssi -= (drop > 0) - (drop < 0);
+        return false;
     }
 
     // Preserve MR and A-B resync on a drop into the filter risk band.
@@ -3063,6 +3093,7 @@ static void UpdateListening()
 
     if (isFullCheck)
     {
+        listen.sinceCheck++;
 #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
         if (checkIfTailFound())
         {

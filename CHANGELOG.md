@@ -7,6 +7,18 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Fixed
 
+- **Spectrum (F+5)** in VFO: the received audio ticked. Since 0.4.6, any change
+  of level that lasted three readings made the radio swap to the sweep filter
+  and back with the audio open. RX now learns how much the station itself
+  varies and checks again only on a larger change, or about every half minute.
+  In the host simulation, a voice signal goes from 44–88 swaps in 30 s to 1–3
+  if its level varies by up to about 1 dB, and from 92–118 to 9–22 with about
+  3 dB. A moving station goes from 90–147 to 10–38. Some ticks remain, mostly
+  on weak or moving stations.
+- In exchange, if another signal is still inside the listening filter when the
+  station ends, RX in VFO can stay open until the next check, up to about half
+  a minute later. 0.4.6 closed it at once. Press `UP` or `DOWN` to go on with
+  the sweep.
 - **Spectrum (F+5)**: MR lists and A–B ranges of up to 128 positions counted a
   signal already on the air twice while calibrating. With few channels this
   left the opening level too high until the next calibration: 28 dB above the
@@ -39,11 +51,11 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   (host simulation).
 - MR and A–B peaks reach their measured height at the arrow, as in VFO.
 
-VFO is unchanged. Host tests passed with ASan and UBSan. Not yet tested on the
-radio.
+VFO opens at the same level as in 0.4.6. Tested on the host with ASan and UBSan
+and on the radio with the Fusion build.
 
-Image 120,660 / 120,832 bytes (+132 bytes vs 0.4.6, 172 bytes free); RAM
-15,584 / 16,384 bytes (-32 bytes).
+Image 120,796 / 120,832 bytes (+268 bytes vs 0.4.6, 36 bytes free); RAM
+15,616 / 16,384 bytes (unchanged).
 
 ## KLEANFW 0.4.6 — 2026-12-21
 
