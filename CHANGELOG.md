@@ -27,11 +27,18 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   with a strong signal near a corner, it was drawn over that text. The graph
   is 27 rows high at every scale (was 32), and the dotted opening line is no
   longer cut beside the text when it is at the top. -112 bytes.
+- **Spectrum (F+5)**, graph and fixed listen: `3` and `9` now change the scale
+  only. When `9` took the scale top below the trigger, the trigger went down
+  with it and `3` did not bring it back. RX could then open on noise, mostly
+  in MR and A–B, where the trigger starts 20 dB above the noise. While the
+  trigger is above the scale top, the dotted line and the meter mark are
+  hidden and the value stays in the status bar. `3`, `*` or `F` bring them
+  back. +12 bytes.
 
 The Spectrum changes passed host tests with ASan and UBSan and were tested on
 the radio.
 
-Image 120,516 / 120,832 bytes (-28 bytes vs 0.4.5, 316 bytes free); RAM
+Image 120,528 / 120,832 bytes (-16 bytes vs 0.4.5, 304 bytes free); RAM
 15,616 / 16,384 bytes unchanged.
 
 ## KLEANFW 0.4.5 — 2026-12-21

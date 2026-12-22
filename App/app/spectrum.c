@@ -1367,11 +1367,12 @@ static void ClampRssiTriggerLevel()
               dbm2rssi(settings.dbMax));
 }
 
+// Scale only. The top may go below the trigger, which stays where it was: RX
+// opens at the same level on every scale.
 static void UpdateDbMax(bool inc)
 {
     settings.dbMax = clamp(settings.dbMax + (inc ? 5 : -5),
                            settings.dbMin + 10, 10);
-    ClampRssiTriggerLevel();
     manualDbMaxTimer = MANUAL_DBMAX_SWEEPS;
     RequestRedraw();
 }
@@ -1401,6 +1402,8 @@ static void UpdateRssiTriggerLevel(bool inc)
     const int next = settings.rssiTriggerLevel + (inc ? 2 : -2);
     settings.rssiTriggerLevel = clamp(next, 0, dbm2rssi(10));
 
+    // F too: key 9 can leave the trigger above the top. Raise the scale until
+    // the line is back instead of pulling the trigger down to it.
     if (settings.rssiTriggerLevel > dbm2rssi(settings.dbMax))
         UpdateDbMax(true);
     else
@@ -2121,9 +2124,16 @@ static bool SpectrumColumnAtOrAboveY(const uint8_t *topY, uint8_t x, uint8_t y)
     return false;
 }
 
+// Not while the trigger is above the scale top (key 9) or not calibrated yet
+// (RSSI_MAX_VALUE): signals would seem to reach the line without opening RX.
+static bool IsTriggerLineShown(void)
+{
+    return !monitorMode && settings.rssiTriggerLevel <= dbm2rssi(settings.dbMax);
+}
+
 static void DrawRssiTriggerLevel(const uint8_t *topY)
 {
-    if (settings.rssiTriggerLevel == RSSI_MAX_VALUE || monitorMode)
+    if (!IsTriggerLineShown())
         return;
     uint8_t y = Rssi2Y(GetOpenLevel());
     for (uint8_t x = 0; x < 128; x += 2)
@@ -2565,7 +2575,7 @@ static void RenderStill()
     sprintf(String, "%d dBm", dbm);
     GUI_DisplaySmallest(String, 28, 25, false, true);
 
-    if (!monitorMode)
+    if (IsTriggerLineShown())
     {
         uint8_t x = Rssi2PX(GetOpenLevel(), 0, 121);
         gFrameBuffer[2][METER_PAD_LEFT + x] = 0b11111111;

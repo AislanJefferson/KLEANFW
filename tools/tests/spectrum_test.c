@@ -1321,6 +1321,33 @@ static void test_display(void)
     }
 }
 
+// Calibrate on flat noise in each kind of sweep.
+enum { SWEEP_VFO, SWEEP_RANGE, SWEEP_MR, SWEEP_KINDS };
+static void start_sweep(unsigned kind, ScanStep step)
+{
+    reset();
+    if (kind == SWEEP_RANGE)
+    {
+        // Up to 50001 points: no step is promoted.
+        gScanRangeStart = 14500000;
+        gScanRangeStop = 14550000;
+    }
+    if (kind == SWEEP_MR)
+    {
+        for (unsigned i = 0; i < 16; ++i)
+            memory(i, 14500000 + 2500 * i, 1);
+        ToggleSpectrumMode();
+    }
+    else
+    {
+        SetScanGeometry(step, STEPS_128);
+        assert(effectiveStep == step);
+        RearmRuntimeState();
+    }
+    assert(spectrumChannelMode == (kind == SWEEP_MR));
+    sweep();
+}
+
 // Text rows (y 0..11) and the blank row below them, free of graph pixels.
 static void check_text_rows(uint8_t text[2][LCD_WIDTH])
 {
@@ -1333,32 +1360,11 @@ static void check_text_rows(uint8_t text[2][LCD_WIDTH])
 // must still stop below the scan step and listen bandwidth text.
 static void test_graph_labels(void)
 {
-    enum { VFO, RANGE, MR, MODES };
-    for (unsigned mode = VFO; mode < MODES; ++mode)
-    for (unsigned step = 0; step < (mode == MR ? 1 : ARRAY_SIZE(scanStepValues)); ++step)
+    for (unsigned kind = 0; kind < SWEEP_KINDS; ++kind)
+    for (unsigned step = 0; step < (kind == SWEEP_MR ? 1 : ARRAY_SIZE(scanStepValues)); ++step)
     for (unsigned bw = BK4819_FILTER_BW_WIDE; bw <= BK4819_FILTER_BW_NARROWER; ++bw)
     {
-        reset();
-        if (mode == RANGE)
-        {
-            // Up to 50001 points: no step is promoted.
-            gScanRangeStart = 14500000;
-            gScanRangeStop = 14550000;
-        }
-        if (mode == MR)
-        {
-            for (unsigned i = 0; i < 16; ++i)
-                memory(i, 14500000 + 2500 * i, 1);
-            ToggleSpectrumMode();
-        }
-        else
-        {
-            SetScanGeometry(step, STEPS_128);
-            assert(effectiveStep == step);
-            RearmRuntimeState();
-        }
-        assert(spectrumChannelMode == (mode == MR));
-        sweep();
+        start_sweep(kind, step);
         for (unsigned i = 0; i < bw; ++i)
             press(KEY_6, 4);
         assert(!bw || settings.listenBw == bw);
@@ -1375,7 +1381,7 @@ static void test_graph_labels(void)
             right |= x >= 108 ? text[1][x] : 0;
             below |= text[1][x] & 0xf0;
         }
-        assert(right && (left == 0) == (mode == MR) && !below);
+        assert(right && (left == 0) == (kind == SWEEP_MR) && !below);
 
         press(KEY_9, 64);
         assert(settings.dbMax == settings.dbMin + 10);
@@ -1389,11 +1395,142 @@ static void test_graph_labels(void)
         // The trigger line at the top crosses the whole screen, also below
         // the text.
         memset(rssiHistory, 0, sizeof(rssiHistory));
-        assert(settings.rssiTriggerLevel == dbm2rssi(settings.dbMax));
+        settings.rssiTriggerLevel = dbm2rssi(settings.dbMax);
         Render();
         check_text_rows(text);
         for (unsigned x = 0; x < LCD_WIDTH; ++x)
             assert(((gFrameBuffer[1][x] & 0x20) == 0) == (x & 1));
+    }
+}
+
+// The opening line of the graph, or its mark on the fixed listen meter: at
+// GetOpenLevel() while the trigger is inside the scale, nowhere above it.
+static void check_open_line(void)
+{
+    const bool shown = !monitorMode && settings.rssiTriggerLevel <= dbm2rssi(settings.dbMax);
+    const unsigned y = Rssi2Y(GetOpenLevel());
+    const unsigned mark = 3 + Rssi2PX(GetOpenLevel(), 0, 121);
+    memset(rssiHistory, 0, sizeof(rssiHistory));
+    Render();
+    for (unsigned x = 0; x < LCD_WIDTH; ++x)
+    {
+        if (currentState == STILL)
+            assert((gFrameBuffer[2][x] == 0xff) == (shown && x == mark));
+        else
+            for (unsigned row = DrawingTopY; row <= SPECTRUM_GRAPH_BOTTOM_Y; ++row)
+                assert((gFrameBuffer[row / 8][x] >> row % 8 & 1) ==
+                       (shown && row == y && x % 2 == 0));
+    }
+}
+
+// Measure the whole sweep, or the listened frequency, without opening RX.
+static void check_silence(void)
+{
+    if (currentState == STILL)
+        UpdateStill();
+    else
+    {
+        InitScanPosition();
+        sweep();
+    }
+    assert(!isListening && !audio);
+}
+
+static void press_scale(KEY_Code_t key, uint16_t trigger)
+{
+    const int top = settings.dbMax + (key == KEY_3 ? 5 : -5);
+    press(key, 4);
+    assert(settings.dbMax == clamp(top, settings.dbMin + 10, 10));
+    assert(settings.rssiTriggerLevel == trigger);
+    check_silence();
+    check_open_line();
+}
+
+// Keys 3 and 9 change the scale only. The trigger stays where the calibration
+// or * and F left it, also above the top of the graph.
+static void test_scale_keys(void)
+{
+    for (unsigned kind = 0; kind < SWEEP_KINDS; ++kind)
+    for (unsigned fixed = 0; fixed < 2; ++fixed)
+    {
+        start_sweep(kind, S_STEP_25_0kHz);
+        const int top = settings.dbMax;
+        const uint16_t trigger = settings.rssiTriggerLevel;
+        const unsigned margin = kind == SWEEP_VFO ? 20 : 44; // hysteresis included
+        assert(GetOpenLevel() == CalibrateRssi(raw) + margin);
+
+        // One position 9 dB over the rest, as in a list with VHF and UHF. It
+        // is under the opening level, but over the top of the smallest scale.
+        other_freq = ScanFrequencyAt(5);
+        other_raw = raw + 18;
+        check_silence();
+        assert(peak.f == other_freq);
+        if (fixed)
+        {
+            press(KEY_PTT, 4);
+            assert(currentState == STILL && tuned == other_freq);
+            press(KEY_SIDE1, 4);
+            assert(monitorMode);
+            check_open_line();
+            press(KEY_SIDE1, 4);
+        }
+        check_open_line();
+
+        // Down to the limit, and once more there.
+        while (settings.dbMax > settings.dbMin + 10)
+            press_scale(KEY_9, trigger);
+        press_scale(KEY_9, trigger);
+        assert(trigger > dbm2rssi(settings.dbMax));
+
+        // * and F still move the trigger 1 dB per press, never to the top of
+        // the scale. The top rises until the line is back.
+        for (unsigned up = 0; up < 2; ++up)
+        {
+            unsigned n = 0;
+            while (settings.rssiTriggerLevel > dbm2rssi(settings.dbMax))
+            {
+                press(up ? KEY_STAR : KEY_F, 4);
+                ++n;
+                assert(settings.rssiTriggerLevel == trigger + (up ? 2 : -2) * (int)n);
+                check_open_line();
+            }
+            assert(n && n <= 4);
+            for (; n; --n)
+                press(up ? KEY_F : KEY_STAR, 4);
+            while (settings.dbMax > settings.dbMin + 10)
+                press_scale(KEY_9, trigger);
+        }
+
+        // At the limit a signal opens RX at the calibrated level, not half a
+        // dB below it, and the noise does not hold it open afterwards.
+        carrier = other_freq;
+        carrier_raw = raw + margin - 1;
+        check_silence();
+        carrier_raw = raw + margin;
+        if (fixed)
+            UpdateStill();
+        else
+        {
+            InitScanPosition();
+            for (unsigned i = 0; !isListening && i < 2 * scanInfo.measurementsCount; ++i)
+                UpdateScan();
+        }
+        assert(isListening && audio && tuned == carrier);
+        press(KEY_3, 4);
+        press(KEY_9, 4);
+        assert(settings.rssiTriggerLevel == trigger && isListening);
+        carrier = 0;
+        for (unsigned i = 0; isListening && i < 8; ++i)
+        {
+            listenT = 0;
+            UpdateListening();
+        }
+        assert(!isListening && !audio);
+
+        // Back up: the line returns at the same level.
+        while (settings.dbMax < top)
+            press_scale(KEY_3, trigger);
+        assert(trigger <= dbm2rssi(settings.dbMax));
     }
 }
 
@@ -2306,6 +2443,7 @@ int main(void)
     test_vfo_filter_shift();
     test_display();
     test_graph_labels();
+    test_scale_keys();
     test_seek();
     test_main_interface();
     test_airband();

@@ -1437,6 +1437,8 @@ Quando o áudio fecha, se outro canal ou passo estiver transmitindo, ele é sint
 
 A linha pontilhada do gráfico e a marca no medidor indicam o nível que abre a escuta e serve de referência para o fechamento adaptativo. Em `M<atual>/<disparo>`, o disparo fica 2 dB abaixo da linha. Cada medição usa a correção de dBm da sua faixa e a escala cobre pelo menos 10 dB. Cada coluna mantém seu pico visual por um tempo próprio. Só uma medição da passagem atual pode abrir o áudio.
 
+Se a tecla **9** descer o topo da escala abaixo do nível de disparo, a linha e a marca somem, porque esse nível ficou fora da escala. A escuta continua abrindo no mesmo nível, e o valor continua em `M<atual>/<disparo>`. A tecla **3** traz a linha e a marca de volta, com o mesmo disparo.
+
 O Spectrum escuta sempre **sem scrambler**, mesmo que o canal ou VFO de onde ele foi aberto tenha um. O scrambler do canal volta ao sair.
 
 ### 17.1 Teclas no gráfico
@@ -1445,8 +1447,8 @@ O Spectrum escuta sempre **sem scrambler**, mesmo que o canal ou VFO de onde ele
 |---|---|
 | **1 / 7** | Passo de varredura + / −. O centro da vista fica ancorado em todas as trocas de passo, quantidade de pontos (**4**) ou reset (segurar **MENU**), mesmo que uma combinação larga (como `1024x`/`2048x` em `100k`) encoste temporariamente no limite da faixa; apenas **UP/DOWN** (ou nova frequência) desloca esse centro (abaixo de 2,5 kHz o rótulo inferior mostra o centro; de 2,5 kHz para cima, as bordas) |
 | **2 / 8** | Aumenta ou diminui o deslocamento de **UP/DOWN** em quatro passos de varredura (25 kHz na grade de 8,33 kHz). A tecla **8** desfaz o aumento feito com **2** e mantém o deslocamento acima de zero |
-| **3 / 9** | Topo da escala +5 / −5 dB |
-| **\* / F** | Nível de disparo sobe / desce |
+| **3 / 9** | Topo da escala +5 / −5 dB. Muda só o gráfico: a escuta continua abrindo no mesmo nível |
+| **\* / F** | Nível de disparo sobe / desce 1 dB. Com a linha pontilhada fora do gráfico, cada toque também sobe o topo da escala 5 dB, até ela reaparecer |
 | **4** | VFO: número de pontos 16 / 32 / 64 / 128 / 256 / 512 / 1024 / 2048 e volta para 16 · MR: `ALL`, depois cada lista com canais (`01`, `02`…), depois `OFF` (todos os canais) e volta para `ALL`. Vale só no Spectrum: não muda a **ScList** nem a lista do canal. A cada troca, a escala e o nível de disparo são recalibrados na primeira varredura da nova lista, como ao abrir o Spectrum |
 | **5** | Digitar uma frequência como na tela VFO, no próprio campo de frequência do topo central (o gráfico continua atrás, parado enquanto digita): os dígitos preenchem `---.---` (MHz.kHz, ponto fixo; um dígito a mais de MHz, `----.---`, se a frequência exibida no topo central estiver acima de 1 GHz; aí, como no VFO, o 1º dígito `0` fica abaixo de 1 GHz, `0125300` = 125.300, e `2` a `9` passam para 6 dígitos, `462300` = 462.300) e a frequência vale ao digitar o último. MENU aplica antes, completando com zeros (`1 4 5` MENU = 145.000). EXIT apaga um dígito; sem dígitos, cancela. Segurar uma tecla não repete (uma pressão, uma ação). Fora da banda, vai para o limite da banda. No gráfico em VFO, a frequência digitada fica no centro do eixo, com qualquer passo (perto do limite da banda, a faixa para na borda da banda). Se estiver escutando, o áudio fecha, e EXIT sem digitar recomeça a varredura. Em VFO, a escala e o nível de disparo são recalibrados na primeira varredura da nova frequência, como ao abrir o Spectrum |
 | **0** | Muda a modulação (só em VFO) |
