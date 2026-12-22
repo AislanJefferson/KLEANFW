@@ -2010,12 +2010,12 @@ static void MENU_Key_STAR(const bool bKeyPressed, const bool bKeyHeld)
     if (bKeyHeld)
         return;
 
-    RADIO_SelectVfos();
-
+    // The tone search edits and listens to the main VFO. Do not point gRxVfo at
+    // it: the radio may be receiving on another one.
     #ifdef ENABLE_NOAA
-        if (!IS_NOAA_CHANNEL(gRxVfo->CHANNEL_SAVE) && gRxVfo->Modulation == MODULATION_FM)
+        if (!IS_NOAA_CHANNEL(gTxVfo->CHANNEL_SAVE) && gTxVfo->Modulation == MODULATION_FM)
     #else
-        if (gRxVfo->Modulation ==  MODULATION_FM)
+        if (gTxVfo->Modulation ==  MODULATION_FM)
     #endif
     {
         const int m = UI_MENU_GetCurrentMenuId();

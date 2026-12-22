@@ -28,6 +28,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   channel until a signal there, a transmission or F+2.
 - **SetNFM**: confirming the menu keyed the transmitter for about 10 ms on the
   VFO's frequency, without checking F Lock or TXLock.
+- **`*` in the menu**: pressing it while the radio was receiving on another VFO
+  made the firmware act as if the main VFO were on the air. In CROSS, the tone
+  search in RxCTCS and RxDCS now depends on the main VFO's mode, the one it
+  listens to.
 
 ### Added
 
