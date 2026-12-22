@@ -11,6 +11,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   receiving on another VFO switched that signal to the main VFO's demodulator.
   With `A` in FM and `B` in AM, the AM station on `B` was heard as FM until the
   next signal or channel change. The signal on the air now keeps its own.
+- **MUTE** and **SetVol**: turning MUTE on and off, or opening SetVol, during a
+  reception left the audio a little lower until the next signal: about 2 dB
+  with the usual calibration (DAC gain 14 instead of 15), in every mode. The
+  level now stays the same.
 
 ## KLEANFW 0.4.7 — 2026-12-22
 
