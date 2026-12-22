@@ -323,7 +323,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | **TxODir** | OFF, +, − | OFF | Direção do offset de repetidora *(canal)* |
 | **TxOffs** | 0 a 999.99999 MHz | 0 | Valor do offset *(canal)* |
 | **W/N** | WIDE, NARROW | WIDE | Largura de banda *(canal)* |
-| **SetNFM** | NARROW, NARROWER | NARROW | O que "Narrow" significa no rádio todo |
+| **SetNFM** | NARROW, NARROWER | NARROW | O que "Narrow" significa em FM, no rádio todo |
 | **Scramb** | OFF, 2600–3500 Hz, HOP | OFF | Scrambler de voz *(canal)* |
 | **BusyCL** | OFF, ON | OFF | Impede TX com o canal ocupado *(canal)* |
 | **Compnd** | OFF, TX, RX, TX/RX | OFF | Compressor/expansor de áudio *(canal)* |
@@ -421,7 +421,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Opções**: `NARROW`, `NARROWER`.
 - **Padrão**: NARROW.
 - **Quando mudar**: só se o seu grupo usa canais de 6,25 kHz.
-- **Atenção**: é um ajuste **global**: afeta todos os canais em NARROW. N+ não aumenta o alcance (seção 13).
+- **Atenção**: é um ajuste **global**: afeta todos os canais em NARROW, só em FM. AM e USB têm filtros próprios. N+ não aumenta o alcance (seção 13).
 
 #### `Scramb`: scrambler de voz *(canal)*
 
@@ -793,7 +793,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | **MicBar** | OFF, ON | ON | Barra de áudio do microfone no TX |
 | **Beep** | OFF, ON | ON | Bipe das teclas |
 | **SetVol** | OFF, 01–63 | 58 | Volume de RX |
-| **SetRxA** | FM: FLAT, CLEAN, MID, BOOST, MAX · AM: SHARP, STOCK, OPEN, SOFT · USB | FLAT / SHARP | Perfil de áudio de RX |
+| **SetRxA** | FM: FLAT, CLEAN, MID, BOOST, MAX · AM e USB: SHARP, STOCK, OPEN, SOFT | FLAT / SHARP | Perfil de áudio de RX |
 | **SetRxG** | OFF, ON | ON | Gate de áudio de RX |
 | **CllVol** | LOW, HIGH | HIGH | Nível do tom do CALLTX |
 
@@ -831,11 +831,12 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **O que faz**: aplica uma "equalização" ao áudio recebido. As opções dependem da modulação do VFO atual, que aparece no selo do canto.
 - **Opções**:
   - FM: `FLAT` (sem alteração), `CLEAN` (menos chiado), `MID`, `BOOST` (mais presença), `MAX`.
-  - AM: `SHARP` (corta os graves, som mais claro e mais chiado), `STOCK` (mantém os graves e corta acima de 3 kHz), `OPEN` (experimental), `SOFT` (o ajuste do firmware original do UV-K1: menos chiado e voz mais abafada).
-  - USB: sem opções.
-- **Padrão**: FLAT (FM) e SHARP (AM).
+  - AM e USB: `SHARP` (corta os graves, som mais claro e mais chiado), `STOCK` (mantém os graves e corta acima de 3 kHz), `OPEN` (experimental), `SOFT` (o ajuste do firmware original do UV-K1: menos chiado e voz mais abafada).
+- **Padrão**: FLAT (FM) e SHARP (AM e USB).
 - **Quando mudar**: `CLEAN` em sinais com muito chiado; `BOOST`/`MAX` em ambientes barulhentos.
-- **Atenção**: durante a recepção, o nome do perfil aparece no lugar de `RX`. A ação lateral **RxA** avança o perfil.
+- **Atenção**:
+  - AM e USB dividem a mesma escolha: mudar o perfil em um muda no outro.
+  - Durante a recepção, o nome do perfil aparece no lugar de `RX`. A ação lateral **RxA** avança o perfil.
 
 #### `SetRxG`: gate de áudio de RX
 
@@ -1321,9 +1322,11 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 | **Narrow (N)** | 12,5 kHz | 4,0 kHz | 2,0 kHz | 2,5 kHz |
 | **Narrower (N+)** | 6,25 kHz | 3,0 kHz | 2,0 kHz | 2,5 kHz |
 | **AM em N** | 8,33 kHz | 3,5 kHz | 3,0 kHz | sem TX |
+| **USB em W** | SSB | 3,0 kHz | 2,0 kHz | sem TX |
+| **USB em N** | SSB e CW | 2,0 kHz | 2,0 kHz | sem TX |
 
-- **W/N** define a banda de cada canal. **SetNFM** define se "Narrow" significa N (12,5 kHz) ou N+ (6,25 kHz) em todos os canais.
-- **AM**: em `W` o filtro é o mesmo do FM (7,0 kHz). Em `N` é um filtro próprio, que não segue o `SetNFM`.
+- **W/N** define a banda de cada canal. **SetNFM** define se "Narrow" significa N (12,5 kHz) ou N+ (6,25 kHz) em todos os canais FM.
+- **AM e USB** têm filtros próprios e não seguem o `SetNFM`: a tela mostra só `W` ou `N`. Em AM, `W` é o mesmo filtro do FM (7,0 kHz).
 - Na tela: `W` / `N` / `N+` (GUI CLASSIC) ou `WIDE` / `NAR` / `NAR+` (GUI TINY).
 - **Padrões**: canais e VFOs novos ficam em **Wide** (mesmo padrão do firmware F4HWN). O mesmo vale para o Reset e para o Search Frequency + SAVE; o Search Tone mantém o `W/N` do canal. Canais e VFOs já gravados mantêm o `W/N` escolhido. O Reset deixa `SetNFM = NARROW`.
 - N e N+ usam o mesmo filtro para sinal fraco, então **N+ não aumenta o alcance** e reduz o desvio de TX.
@@ -1511,7 +1514,7 @@ Na escuta fixa, o ajuste fino e a troca de modulação preservam a janela do gr�
 - **Spectrum em VFO**: o rádio vai para o VFO (ou continua nele), mesmo que a frequência esteja salva num canal MR (nada do canal é aplicado). A frequência entra como se tivesse sido digitada, mas com a largura de banda da escuta do Spectrum: 25k vira **W**, 12,5k vira **N** e 6,25k vira **N+**. Como N+ é a opção global **SetNFM**, ela é ligada ou desligada para bater com o Spectrum, o que vale para todos os canais Narrow. Modulação, passo e potência são os do VFO. Tons, offset e reverse são zerados. Na transferência, o rádio conserva a frequência exata do pico ou do ajuste fino. Por exemplo, 145,123 MHz continua em 145,123 MHz mesmo com passo de 12,5 kHz. Ao recarregar o VFO depois, o rádio volta a aplicar o arredondamento normal.
 - Em **FULL RX RESPOND** e **MAIN TX FULL RX**, se **C ou D** estiver selecionado, o segundo **PTT** substitui o canal ou a frequência dessa posição na RAM. A, B e os valores de `PriCh1` e `PriCh2` ficam preservados.
 
-A largura de banda de escuta começa igual à do VFO ou canal ativo ao apertar F+5 (W = 25k, N = 12,5k, N com SetNFM = 6,25k). O filtro é o mesmo da tela principal. Em AM, 12,5k e 6,25k usam o mesmo filtro, o de AM em `N` (seção 13).
+A largura de banda de escuta começa igual à do VFO ou canal ativo ao apertar F+5 (W = 25k, N = 12,5k, N com SetNFM = 6,25k). O filtro é o mesmo da tela principal: em AM e USB, 25k usa o filtro de `W` dessa modulação, e 12,5k e 6,25k usam o de `N` (seção 13).
 
 ---
 

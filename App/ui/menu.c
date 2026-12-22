@@ -1683,18 +1683,10 @@ void UI_DisplayMenu(void)
 
         #ifdef ENABLE_FEAT_F4HWN_AUDIO
             case MENU_SET_AUD:
-                if(gTxVfo->Modulation == MODULATION_AM) {
-                    strcpy(String, gSubMenu_SET_AUD_AM[gSubMenuSelection]);
-                    strcpy(top_right_badge, "AM");
-                }
-                else if (gTxVfo->Modulation == MODULATION_USB) {
-                    strcpy(String, "USB");
-                    strcpy(top_right_badge, "USB");
-                }
-                else {
-                    strcpy(String, gSubMenu_SET_AUD_FM[gSubMenuSelection]);
-                    strcpy(top_right_badge, "FM");
-                }
+                strcpy(String, gTxVfo->Modulation == MODULATION_FM
+                               ? gSubMenu_SET_AUD_FM[gSubMenuSelection]
+                               : gSubMenu_SET_AUD_AM[gSubMenuSelection]);
+                strcpy(top_right_badge, gModulationStr[gTxVfo->Modulation]);
                 break;
             case MENU_SET_RXG:
                 if (RADIO_IsRxCompanderOn(gTxVfo))

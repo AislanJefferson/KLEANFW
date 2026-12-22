@@ -720,7 +720,16 @@ void BK4819_SetFilterBandwidth(const BK4819_FilterBandwidth_t Bandwidth, const b
             val = 0x345C;
             break;
 
+        case BK4819_FILTER_BW_USB:  // Stock filter index 2
+            // 0x205C = 0x005C with RF 3.0 kHz: only the bandwidth changes.
+            val = 0x205C;
+            break;
+
+        case BK4819_FILTER_BW_USB_NARROW: // Stock UV-K10 Pro SSB preset
         default:
+            // 0x005C = (0b000 << 12) | (0b000 << 9) | (0b001 << 6) |
+            //          (0b01 << 4)  | (1 << 3)     | (1 << 2)
+            //        = RF 2.0 kHz, weak-RF 2.0 kHz, 6.25k mode, bit<2> set.
             val = 0x5C;
             break;
     }

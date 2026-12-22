@@ -1917,7 +1917,11 @@ static const Demodulator_t demodulators[] = {
     {MODULATION_AM,  1, 0x6F5C, 0x7434, 0x0500, 0x9990, 0x9009, 0x31A9}, // STOCK
     {MODULATION_AM,  2, 0x6F5C, 0x7434, 0x0300, 0x9990, 0x8846, 0x38C0}, // OPEN
     {MODULATION_AM,  3, 0x6F5C, 0x7434, 0x0400, 0x9990, 0x9009, 0x31A9}, // SOFT
-    {MODULATION_USB, 0, 0x6B5A, 0x7400, 0x0000, 0x9890, 0x9009, 0x31A9},
+    // USB: the AM block. With SOFT, what the UV-K10 Pro firmware writes for SSB.
+    {MODULATION_USB, 0, 0x6F5C, 0x7434, 0x0300, 0x9990, 0x9009, 0x31A9}, // SHARP
+    {MODULATION_USB, 1, 0x6F5C, 0x7434, 0x0500, 0x9990, 0x9009, 0x31A9}, // STOCK
+    {MODULATION_USB, 2, 0x6F5C, 0x7434, 0x0300, 0x9990, 0x8846, 0x38C0}, // OPEN
+    {MODULATION_USB, 3, 0x6F5C, 0x7434, 0x0400, 0x9990, 0x9009, 0x31A9}, // SOFT
 };
 
 static void set_demodulator(const Demodulator_t *d)
@@ -1931,9 +1935,8 @@ static void set_demodulator(const Demodulator_t *d)
 
 static void check_demodulator(const Demodulator_t *d)
 {
-    const bool am = d->modulation == MODULATION_AM;
     const bool usb = d->modulation == MODULATION_USB;
-    assert(regs[0x31] == (0x2088 | am)); // the other bits belong to others
+    assert(regs[0x31] == (0x2088 | (d->modulation != MODULATION_FM))); // the other bits belong to others
     assert(regs[0x42] == d->r42 && regs[0x2A] == d->r2a);
     assert(regs[0x2B] == d->r2b && regs[0x2F] == d->r2f);
     assert(regs[0x54] == d->r54 && regs[0x55] == d->r55);
@@ -1957,6 +1960,12 @@ static void test_demodulators(void)
             gSetting_set_rxg = (from ^ to) & 1;
             set_demodulator(&demodulators[from]);
             check_demodulator(&demodulators[from]);
+            // TX can start on another VFO with no other setup in between.
+            gSetting_set_audio_fm = demodulators[to].profile % 5;
+            RADIO_SetTxParameters();
+            check_demodulator(demodulators[from].modulation == MODULATION_FM
+                              ? &demodulators[from] : &demodulators[gSetting_set_audio_fm]);
+            assert(regs[0x43] == 0x100 + BK4819_FILTER_BW_WIDE);
             set_demodulator(&demodulators[to]);
             check_demodulator(&demodulators[to]);
         }
@@ -1990,12 +1999,8 @@ static void test_main_filters(void)
     static const BK4819_FilterBandwidth_t filters[][3] = { // W, N, N with SetNFM
         [MODULATION_FM]  = {BK4819_FILTER_BW_WIDE, BK4819_FILTER_BW_NARROW, BK4819_FILTER_BW_NARROWER},
         [MODULATION_AM]  = {BK4819_FILTER_BW_WIDE, BK4819_FILTER_BW_AM, BK4819_FILTER_BW_AM},
-        [MODULATION_USB] = {BK4819_FILTER_BW_WIDE, BK4819_FILTER_BW_NARROW, BK4819_FILTER_BW_NARROWER},
+        [MODULATION_USB] = {BK4819_FILTER_BW_USB, BK4819_FILTER_BW_USB_NARROW, BK4819_FILTER_BW_USB_NARROW},
     };
-    // radio.c mutes the speaker through the real GPIO port.
-    void *const gpio = (void *)0x50000000;
-    assert(mmap(gpio, 0x2000, PROT_READ | PROT_WRITE,
-                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == gpio);
     reset();
     for (unsigned mod = 0; mod < ARRAY_SIZE(filters); ++mod)
         for (unsigned w = 0; w < 3; ++w)
@@ -2005,6 +2010,8 @@ static void test_main_filters(void)
             gSetting_set_nfm = w == 2;
             __real_RADIO_SetupRegisters(false);
             assert(regs[0x43] == 0x100 + filters[mod][w]);
+            // The label on the main screen: N+ is an FM width.
+            assert(RADIO_GetFmBandwidth(gRxVfo, false) == (mod == MODULATION_FM ? w : !!w));
         }
     gSetting_set_nfm = false;
 }
@@ -3216,6 +3223,10 @@ static void test_vfo_center_anchor(void)
 
 int main(void)
 {
+    // radio.c mutes the speaker through the real GPIO port.
+    void *const gpio = (void *)0x50000000;
+    assert(mmap(gpio, 0x2000, PROT_READ | PROT_WRITE,
+                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == gpio);
     test_geometry();
     test_lists();
     test_entry();

@@ -100,7 +100,7 @@ const char gModulationStr[MODULATION_UKNOWN][4] = {
         BK4819_WriteRegister(0x55, fm_profiles[profile][1]);
     }
 
-    static void AUDIO_ApplyAMProfile(uint8_t profile)
+    static void AUDIO_ApplyAMProfile(uint8_t profile)  // AM and USB
     {   //  | 0x2b || 0x2f || 0x54 || 0x55 |
         //
         // REG_2B RX bits: <10> HPF 300 Hz off, <9> LPF 3 kHz off, <8> de-emphasis off.
@@ -133,11 +133,6 @@ const char gModulationStr[MODULATION_UKNOWN][4] = {
         BK4819_WriteRegister(0x55, am_profiles[profile][3]);
     }
 
-    static void AUDIO_ApplyUSBProfile(void)
-    {
-        BK4819_WriteRegister(0x54, 0x9009);
-        BK4819_WriteRegister(0x55, 0x31A9);
-    }
 #endif
 
 bool RADIO_CheckValidList(uint8_t scanList)
@@ -808,8 +803,12 @@ void RADIO_SelectVfos(void)
 
 void RADIO_SetRxFilter(ModulationMode_t modulation, BK4819_FilterBandwidth_t bw)
 {
+    const bool wide = bw == BK4819_FILTER_BW_WIDE;
+
     // On BK4829, AM "wide" intentionally reuses the wider RF filter preset.
-    if (modulation == MODULATION_AM && bw != BK4819_FILTER_BW_WIDE)
+    if (modulation == MODULATION_USB)
+        bw = wide ? BK4819_FILTER_BW_USB : BK4819_FILTER_BW_USB_NARROW;
+    else if (modulation == MODULATION_AM && !wide)
         bw = BK4819_FILTER_BW_AM;
 
     BK4819_SetFilterBandwidth(bw, false);
@@ -829,7 +828,9 @@ BK4819_FilterBandwidth_t RADIO_GetFmBandwidth(const VFO_Info_t *pVfo, bool tx)
     BK4819_FilterBandwidth_t Bandwidth = pVfo->CHANNEL_BANDWIDTH;
 
 #ifdef ENABLE_FEAT_F4HWN_NARROWER
-    if (Bandwidth == BK4819_FILTER_BW_NARROW && gSetting_set_nfm == 1)
+    // N+ is an FM width: AM and USB have their own filters (RADIO_SetRxFilter).
+    if (Bandwidth == BK4819_FILTER_BW_NARROW && gSetting_set_nfm == 1 &&
+        pVfo->Modulation == MODULATION_FM)
         Bandwidth = BK4819_FILTER_BW_NARROWER;
 #endif
     return Bandwidth;
@@ -1078,6 +1079,11 @@ static void RADIO_SetTxParametersEx(bool fm)
 
     BK4819_ToggleGpioOut(BK4819_GPIO0_PIN28_RX_ENABLE, false);
 
+    /* RADIO_PrepareTX() can take over from another VFO without setting the chip
+     * up again. After AM or USB, go back to the FM registers before TX. */
+    if (BK4819_ReadRegister(BK4819_REG_31) & 1u)
+        RADIO_SetModulation(MODULATION_FM);
+
     switch (Bandwidth)
     {
         default:
@@ -1217,12 +1223,16 @@ void RADIO_SetModulation(ModulationMode_t modulation)
     // the BK4819, nor what exactly they do.
     // So for now we just keep it as is to maintain compatibility.
     //
+    // USB uses the AM block too: the UV-K10 Pro firmware (8.02.16, same chip)
+    // receives SSB with it, plus REG_3D = 0 and AF mode 5.
+    //
 
     uint16_t uVar1 = BK4819_ReadRegister(0x31);
 
     switch (modulation)
     {
         case MODULATION_AM:
+        case MODULATION_USB:
         {
             BK4819_WriteRegister(0x31, uVar1 | 1); // AM Demodulation Enable
             BK4819_WriteRegister(0x42, 0x6f5c);
@@ -1243,7 +1253,6 @@ void RADIO_SetModulation(ModulationMode_t modulation)
             break;
         }
 
-        case MODULATION_USB:
         case MODULATION_FM:
         default:
         {
@@ -1254,10 +1263,7 @@ void RADIO_SetModulation(ModulationMode_t modulation)
             BK4819_WriteRegister(0x2f, 0x9890);
 
             #ifdef ENABLE_FEAT_F4HWN_AUDIO
-                if (modulation == MODULATION_USB)
-                    AUDIO_ApplyUSBProfile();
-                else
-                    AUDIO_ApplyFMProfile(gSetting_set_audio_fm);
+                AUDIO_ApplyFMProfile(gSetting_set_audio_fm);
             #else
                 BK4819_WriteRegister(0x54, 0x9009);
                 BK4819_WriteRegister(0x55, 0x31a9);

@@ -1785,23 +1785,14 @@ void UI_DisplayMain(void)
                     // }
 
                     // if (RxBlink == 0 || RxBlink == 1) {
-                        if(gRxVfo->Modulation == MODULATION_AM) {
-                            #ifdef ENABLE_FEAT_F4HWN_AUDIO
-                                strcpy(String, gSubMenu_SET_AUD_AM[gSetting_set_audio_am]);
-                            #else
-                                strcpy(String, "AIR");
-                            #endif
-                        }
-                        else if (gRxVfo->Modulation == MODULATION_USB) {
-                            strcpy(String, "USB");
-                        }
-                        else {
-                            #ifdef ENABLE_FEAT_F4HWN_AUDIO
-                                strcpy(String, gSubMenu_SET_AUD_FM[gSetting_set_audio_fm]);
-                            #else
-                                strcpy(String, "RX");
-                            #endif
-                        }
+                        #ifdef ENABLE_FEAT_F4HWN_AUDIO
+                            strcpy(String, gRxVfo->Modulation == MODULATION_FM
+                                           ? gSubMenu_SET_AUD_FM[gSetting_set_audio_fm]
+                                           : gSubMenu_SET_AUD_AM[gSetting_set_audio_am]);
+                        #else
+                            strcpy(String, gRxVfo->Modulation == MODULATION_AM ? "AIR" :
+                                           gRxVfo->Modulation == MODULATION_USB ? "USB" : "RX");
+                        #endif
 
                         GUI_DisplaySmallest(String, 0, RxLine == 0 ? 1 : 33, false, true);
                         //UI_PrintStringSmallBold("RX", 8, 0, RxLine);

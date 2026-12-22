@@ -22,13 +22,24 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Added
 
-- **SetRxA** in AM: new `SOFT` profile, with the register values of the
+- **SetRxA** in AM and USB: new `SOFT` profile, with the register values of the
   original UV-K1 firmware: less hiss and a duller voice than `SHARP`, which
   stays the default. The profile also appears in the RxA side-key action and in
   the CHIRP module. Going back to 0.4.7 or earlier turns `SOFT` into `SHARP`.
 
 ### Changed
 
+- **USB** reception now uses the settings the original UV-K10 Pro firmware uses
+  for SSB on the same radio chip: the AM demodulator block, with the filter at
+  3 kHz in `W` and 2 kHz in `N` instead of 7 and 4 kHz. For that firmware's
+  exact settings, choose `N` and `SetRxA` = `SOFT`.
+- **SetRxA** also works in USB, which had no options, and shares its choice with
+  AM. The default, `SHARP`, turns off the FM de-emphasis that used to dull the
+  voice in USB.
+- **SetNFM** only applies to FM. AM never followed it, but the screen showed
+  `N+`; AM and USB now show `W` or `N`.
+- FM transmission always starts from the FM register set, also right after
+  receiving AM or USB on another VFO.
 - **Spectrum (F+5)** in AM: with a 12.5k or 6.25k bandwidth, listening now uses
   the AM filter of the main screen (3.5 kHz, 3 kHz on a weak signal) instead of
   the FM one, which closed to 2 kHz on a weak signal.

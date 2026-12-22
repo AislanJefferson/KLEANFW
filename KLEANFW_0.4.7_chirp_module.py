@@ -2829,8 +2829,8 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
 
         tmpsetrxaam = list_def(_mem.set_rxa_am, SET_RXA_AM_LIST, 0)
         val = RadioSettingValueList(SET_RXA_AM_LIST, SET_RXA_AM_LIST[tmpsetrxaam])
-        SetRxAAMSetting = RadioSetting("set_rxa_am", "Set RxA (SetRxA) AM", val)
-        SetRxAAMSetting.set_doc('SetRxA: Set Rx AM Audio profile \n' + \
+        SetRxAAMSetting = RadioSetting("set_rxa_am", "Set RxA (SetRxA) AM/USB", val)
+        SetRxAAMSetting.set_doc('SetRxA: Set Rx AM and USB Audio profile \n' + \
                               '* SHARP \n' + \
                               '* STOCK \n' + \
                               '* OPEN \n' + \
