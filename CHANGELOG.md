@@ -23,6 +23,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - **Search** (F+4 and F+*): the app now always receives in FM, the only mode
   with CTCSS and DCS. Opened from an AM VFO, it used the AM demodulator. No need
   to reinstall it.
+- **Dual RX** and **Full RX** stopped alternating after closing ACARS RX, APRS
+  RX, APRS DIGI, KISS TNC, Sonde MTS01 or EPIRB 406. The radio stayed on one
+  channel until a signal there, a transmission or F+2.
 
 ### Added
 
