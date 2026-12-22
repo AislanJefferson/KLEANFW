@@ -86,9 +86,9 @@ What sets KLEANFW apart:
 
    | File | What it is for |
    | --- | --- |
-   | `KLEANFW-v0.4.6.bin` | The firmware |
-   | `KLEANFW-v0.4.6-multiboot.bin` | The same image, named for a multiboot slot |
-   | `KLEANFW_0.4.6_chirp_module.py` | CHIRP module for this version |
+   | `KLEANFW-v0.4.7.bin` | The firmware |
+   | `KLEANFW-v0.4.7-multiboot.bin` | The same image, named for a multiboot slot |
+   | `KLEANFW_0.4.7_chirp_module.py` | CHIRP module for this version |
    | `FM-Search-Apps.zip` | Only `FMVFO.app`, `FMMemory.app` and `Search.app` |
    | `Apps.zip` | All 28 apps, those three included |
    | `SHA256SUMS.txt` | Checksums |
@@ -162,7 +162,7 @@ default HOP sequence.
   on the KLEANFW extension need builds from 0.3.0 or newer; older ones show
   `CHECK APP/FIRMWARE`.
 - **UV Studio and CHIRP** see `KLEANFW v7.0.0` over USB, which selects the F4HWN
-  v7 app catalog. The radio itself shows `KLEANFW v0.4.6`.
+  v7 app catalog. The radio itself shows `KLEANFW v0.4.7`.
 - **Left out to make room:** K5Viewer, Audio Scope, RF Log Lite, Action Picker,
   AirCopy, resume after power-off, the scan progress bar, and the PMR,
   GMRS/FRS/MURS and CA transmit plans.
@@ -179,7 +179,7 @@ start:
 - [Troubleshooting](MANUAL.md#28-solução-de-problemas) and
   [legal notices](MANUAL.md#30-avisos-legais-e-licenças)
 
-What changed: [0.4.6 release notes](docs/releases/v0.4.6.md) and the full
+What changed: [0.4.7 release notes](docs/releases/v0.4.7.md) and the full
 [CHANGELOG](CHANGELOG.md). Found a bug? Open a
 [GitHub issue](https://github.com/AislanJefferson/KLEANFW/issues) with the
 firmware version, the channel settings and the steps to reproduce.
@@ -194,8 +194,8 @@ firmware version, the channel settings and the steps to reproduce.
 cmake --preset Fusion --fresh && cmake --build --preset Fusion
 ```
 
-The image must fit in **120,832 bytes**, multiboot loader included; 0.4.6 uses
-120,528. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
+The image must fit in **120,832 bytes**, multiboot loader included; 0.4.7 uses
+120,716. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
 [native on macOS](BUILD_VSCODE_MAC.md).
 
 ## Credits and license
