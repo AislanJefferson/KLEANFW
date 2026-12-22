@@ -1575,6 +1575,8 @@ O rádio tem **64 slots** na Flash externa, como o F4HWN v7. Instale os `.app` p
 | **Jogos e demos** | Breakout, Tetris, Snake, Minesweeper, RapidRoll, SpaceImpact, Cube3D, Plasma |
 
 > [!NOTE]
+> **SSTV**, **Sonde M10 / MRZ / RS41**, **Spectrum3D** e **FoxHunt** (em F2A) recebem FM, mas herdam a modulação do VFO selecionado. Abra-os com o VFO em **FM**, não em AM ou USB.
+>
 > O app **Beam** não é suportado no KLEANFW. Apps de terceiros funcionam quando os recursos que eles declaram estão disponíveis no firmware.
 
 ---

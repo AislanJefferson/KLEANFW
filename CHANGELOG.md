@@ -31,8 +31,11 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 - **USB** reception now uses the settings the original UV-K10 Pro firmware uses
   for SSB on the same radio chip: the AM demodulator block, with the filter at
-  3 kHz in `W` and 2 kHz in `N` instead of 7 and 4 kHz. For that firmware's
-  exact settings, choose `N` and `SetRxA` = `SOFT`.
+  3 kHz in `W` and 2 kHz in `N` instead of 7 and 4 kHz. `N` with `SetRxA` =
+  `SOFT` gives the same demodulator and filter settings as that firmware; the
+  audio level can differ. SSTV, Sonde M10, MRZ and RS41, Spectrum3D and
+  FoxHunt in F2A take the selected VFO's demodulator: open them from an FM VFO,
+  as was already the case with AM.
 - **SetRxA** also works in USB, which had no options, and shares its choice with
   AM. The default, `SHARP`, turns off the FM de-emphasis that used to dull the
   voice in USB.
