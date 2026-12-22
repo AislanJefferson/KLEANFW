@@ -72,10 +72,19 @@ static bool peakExitPending;
 // frequencies and the selected name are fetched on demand; no large channel
 // table or duplicate Spectrum history is retained.
 #define SPECTRUM_MR_BITMAP_SIZE ((MR_CHANNEL_LAST - MR_CHANNEL_FIRST + 8u) / 8u)
+
+// Reads that make one noise estimate.
+typedef struct {
+    uint32_t sum;
+    uint16_t count;
+    uint16_t max;
+} ReadStats_t;
+
 /* These arrays are needed only while APP_RunSpectrum() owns the foreground.
  * Keeping them in that function's stack gives overlay apps the same bytes back
- * as free runtime stack instead of permanently charging every app 664 bytes. */
+ * as free runtime stack instead of permanently charging every app 728 bytes. */
 typedef struct {
+    ReadStats_t stats[BAND_N_ELEM + 1]; // reads of this sweep: each band, then all
     uint8_t  validChannels[SPECTRUM_MR_BITMAP_SIZE];
     uint16_t rssi[128];
     uint8_t  peakY[128];
@@ -85,6 +94,8 @@ typedef struct {
     bool     historyReplace;    // first pass after UP/DOWN overwrites without decay
 } SpectrumScratch_t;
 static SpectrumScratch_t *spectrumScratch;
+#define bandStats             (spectrumScratch->stats)
+#define sweepStats            (spectrumScratch->stats[BAND_N_ELEM])
 #define spectrumValidChannels (spectrumScratch->validChannels)
 #define rssiHistory           (spectrumScratch->rssi)
 #define peakHoldY             (spectrumScratch->peakY)
@@ -169,15 +180,8 @@ static uint16_t renderTimer = 0;
 
 // Disabling automatic DbMax and squelch trigger settings
 static const bool manualSetFlag = true;
-// VFO calibrates on its first pass. MR and A-B use a full RX-free cycle.
+// Scale and trigger come from the first pass, with RX closed (UpdateScan).
 static bool initialCalibrationPending = false;
-// Calibration statistics and runner-up before grouping into display columns.
-static struct {
-    uint32_t sum;
-    uint32_t count;
-    uint16_t secondRssi;
-    uint16_t secondIndex;
-} sweepStats;
 
 typedef enum AutoSensitivityProfile
 {
@@ -197,8 +201,10 @@ static const uint8_t autoTriggerMarginRssi[AUTO_SENS_N_ELEM] = {
 static const char *autoSensitivityLabel[AUTO_SENS_N_ELEM] = {"WEAK", "NORM", "STRG"};
 static AutoSensitivityProfile autoSensitivity = AUTO_SENS_NORMAL;
 
-#define VFO_TRIGGER_MARGIN_RSSI      16     // +8 dB before opening hysteresis
-#define VFO_CONFIRM_US               1500
+#define TRIGGER_MARGIN_RSSI          16     // +8 dB before opening hysteresis
+#define TRIGGER_MARGIN_MAX_RSSI      40     // MR and A-B: +20 dB over the mean at most
+#define CALIBRATION_READS            64     // MR and A-B: reads that set the trigger
+#define CONFIRM_US                   1500
 
 // Adaptive listen-close tolerance around the visible trigger line (GetOpenLevel()).
 // 1 RSSI unit ~= 0.5 dB.
@@ -1064,9 +1070,10 @@ static void ExitToSpectrumPeak()
 
 static void ResetScanStats()
 {
-    memset(&sweepStats, 0, sizeof(sweepStats));
+    memset(spectrumScratch->stats, 0, sizeof(spectrumScratch->stats));
     scanInfo.rssi = 0;
     scanInfo.rssiMax = 0;
+    scanInfo.rssiSecond = 0;
     scanInfo.rssiMin = RSSI_MAX_VALUE;
     scanInfo.iPeak = 0;
     scanInfo.fPeak = 0;
@@ -1138,27 +1145,36 @@ static void RelaunchScan()
     memset(peakHoldAge, 0,              sizeof(peakHoldAge));
 }
 
+// noinline: inlined into its 2 callers it costs 16 B more (measured).
+__attribute__((noinline)) static void AddRead(ReadStats_t *stats)
+{
+    stats->sum += scanInfo.rssi;
+    stats->count++;
+    if (stats->max < scanInfo.rssi)
+        stats->max = scanInfo.rssi;
+}
+
 static void UpdateScanInfo()
 {
     if (scanInfo.rssi > scanInfo.rssiMax)
     {
-        sweepStats.secondRssi = scanInfo.rssiMax;
-        sweepStats.secondIndex = scanInfo.iPeak;
+        scanInfo.rssiSecond = scanInfo.rssiMax;
+        scanInfo.iSecond = scanInfo.iPeak;
         scanInfo.rssiMax = scanInfo.rssi;
         scanInfo.fPeak = scanInfo.f;
         scanInfo.iPeak = scanInfo.i;
     }
-    else if (scanInfo.rssi > sweepStats.secondRssi)
+    else if (scanInfo.rssi > scanInfo.rssiSecond)
     {
-        sweepStats.secondRssi = scanInfo.rssi;
-        sweepStats.secondIndex = scanInfo.i;
+        scanInfo.rssiSecond = scanInfo.rssi;
+        scanInfo.iSecond = scanInfo.i;
     }
 
     if (scanInfo.rssi < scanInfo.rssiMin)
         scanInfo.rssiMin = scanInfo.rssi;
 
-    sweepStats.sum += scanInfo.rssi;
-    sweepStats.count++;
+    AddRead(&sweepStats);
+    AddRead(&bandStats[FREQUENCY_GetBand(scanInfo.f)]);
 }
 
 static void UpdateCompletedSweepScale()
@@ -1177,16 +1193,12 @@ static void UpdateCompletedSweepScale()
     redrawStatus = true;
 }
 
-static uint16_t GetAutoNoiseEstimate()
+// The strongest bin is normally the wanted carrier. Excluding it leaves
+// a representative background level instead of F4HWN's single minimum,
+// which could drag the trigger below ordinary neighbouring bins.
+static uint16_t NoiseEstimate(const ReadStats_t *stats)
 {
-    // The strongest bin is normally the wanted carrier. Excluding it leaves
-    // a representative background level instead of F4HWN's single minimum,
-    // which could drag the trigger below ordinary neighbouring bins.
-    if (sweepStats.count > 1)
-        return (uint16_t)((sweepStats.sum - scanInfo.rssiMax) /
-                          (sweepStats.count - 1));
-
-    return (uint16_t)sweepStats.sum;
+    return stats->count > 1 ? (stats->sum - stats->max) / (stats->count - 1u) : stats->sum;
 }
 
 static void AutoTriggerLevel()
@@ -1194,7 +1206,7 @@ static void AutoTriggerLevel()
     if (initialCalibrationPending || manualSetFlag || !sweepStats.count)
         return;
 
-    const uint16_t noiseEstimate = GetAutoNoiseEstimate();
+    const uint16_t noiseEstimate = NoiseEstimate(&sweepStats);
 
     if (autoNoiseFloor == RSSI_MAX_VALUE || settings.rssiTriggerLevel == RSSI_MAX_VALUE)
         autoNoiseFloor = noiseEstimate;
@@ -1270,13 +1282,6 @@ static void SetRssiHistory(uint16_t idx, uint16_t rssi)
         rssiHistory[slot] = rssi;
     else
         rssiHistory[slot] = rssi >= prev ? rssi : (prev + rssi) / 2;
-}
-
-static void Measure()
-{
-    scanInfo.rssi = GetRssi();
-    if (currentState == SPECTRUM)
-        SetRssiHistory(scanInfo.i, scanInfo.rssi);
 }
 
 static void RequestAutoTriggerRecalibration()
@@ -1870,15 +1875,12 @@ static void BuildSpectrumTopY(uint8_t *topY, uint8_t bars)
     // column 127 halfway between the last two samples and the curve off the
     // arrow's 127*i/(N-1).
     const uint32_t span256 = (uint32_t)(bars - 1) << 8;
-    // Within half a pixel of a VFO sample, use its full height at the arrow.
+    // Within half a pixel of a sample, use its full height at the arrow.
     // In Q8 this radius is ceil((bars - 1) * 128 / 127) = bars for 2..127.
-    // MR and A-B retain the original interpolation.
-    const uint8_t halfPixel = IsVfoSweep() ? bars : 0;
-
     for (uint8_t x = 0; x < 128; x++)
     {
         uint16_t rssi = bars == 128 ? rssiHistory[x] :
-            InterpolateRssi(halfPixel, (uint16_t)(((x * 129u + 1u) * span256) >> 14));
+            InterpolateRssi(bars, (uint16_t)(((x * 129u + 1u) * span256) >> 14));
         topY[x] = IsRssiHistoryInvalid(rssi) ? SPECTRUM_TOPY_SKIP : Rssi2Y(rssi);
     }
 }
@@ -2396,6 +2398,11 @@ static void OnKeyDown(uint8_t key) {
         SetState(STILL);
         peakPttArmed = false;
         TuneToPeak();
+        // In MR that leaves the channel's listen filter on. Until RX opens,
+        // measure on the sweep filter, which set the trigger: a wider one
+        // reads more noise.
+        if (!isListening)
+            SetScanFilter();
         break;
     case KEY_MENU:
         // Short MENU (on release); long MENU resets.
@@ -2739,28 +2746,41 @@ static void BlitNextPage(void)
         renderPage = 0;
 }
 
-static void Scan(bool vfoSweep)
+// Returns false when the position is left out: skipped by a seek, excluded
+// with SIDE1 or outside the RX bands.
+static bool Scan(void)
 {
-    if (scanInfo.i + 1 != scanInfo.seekSkip && !IsBlacklisted(scanInfo.i) && ValidRx(scanInfo.f))
+    if (scanInfo.i + 1 == scanInfo.seekSkip || IsBlacklisted(scanInfo.i) || !ValidRx(scanInfo.f))
+        return false;
+
+    SetFScan(scanInfo.f);
+
+    // One read per position. To calibrate a short list or range, average
+    // several: a trigger set from 2 or 3 reads could end up near the noise.
+    // The limit per position ends the loop even with sampleCount 0, if CHIRP
+    // turns 350 En on during a sweep inside the gap.
+    uint32_t sum = 0, reads = 0;
+    do
     {
-        SetFScan(scanInfo.f);
-        // Use this tick's LCD transfer for settling instead of adding a
-        // delay at every frequency. MR and A-B keep their original timing.
-        if (vfoSweep)
-            BlitNextPage();
-        else if (spectrumChannelMode)
-            SYSTICK_DelayUs(1000);
-        Measure();
-        UpdateScanInfo();
-    }
+        // Use the tick's LCD transfer for settling instead of adding a
+        // delay at every frequency.
+        BlitNextPage();
+        sum += GetRssi();
+        ++reads;
+    } while (initialCalibrationPending && !IsVfoSweep() && reads < CALIBRATION_READS &&
+             reads * scanInfo.sampleCount < CALIBRATION_READS);
+    scanInfo.rssi = sum / reads;
+    SetRssiHistory(scanInfo.i, scanInfo.rssi);
+    UpdateScanInfo();
+    return true;
 }
 
 // Retune on the scan filter with RX still muted. Leave the sweep cursor at
 // the end of this pass until a candidate actually qualifies.
-static bool ConfirmVfoPeak(uint16_t index)
+static bool ConfirmPeak(uint16_t index)
 {
     SetF(ScanFrequencyAt(index));
-    SYSTICK_DelayUs(VFO_CONFIRM_US);
+    SYSTICK_DelayUs(CONFIRM_US);
     const uint16_t rssi = GetRssi();
     if (rssi < GetOpenLevel())
         return false;
@@ -2799,22 +2819,35 @@ static bool NextScanStepInterlaced()
 }
 #endif
 
-static void CalibrateSweep(bool vfoSweep)
+static void CalibrateSweep(void)
 {
     if (sweepStats.count)
     {
-        const uint16_t noise = GetAutoNoiseEstimate();
+        const uint16_t noise = NoiseEstimate(&sweepStats);
         // Leave room below the weakest bin, especially across MR bands.
         const int noiseDbm = Rssi2DBm(noise);
         const int floorDbm = MIN(noiseDbm - 5, Rssi2DBm(scanInfo.rssiMin) - 3);
         settings.dbMin = MIN(floorDbm, 0);
         settings.dbMax = MIN(noiseDbm + 45, 10);
 
-        // Keep the VFO margin even if the noise saturates the display scale.
-        settings.rssiTriggerLevel = noise + (vfoSweep ? VFO_TRIGGER_MARGIN_RSSI
-                                                      : autoTriggerMarginRssi[AUTO_SENS_NORMAL]);
-        if (!vfoSweep)
-            ClampRssiTriggerLevel();
+        // A list or range can mix bands, and the mean could leave the noise
+        // of the noisiest one over the line. Start from that band instead.
+        // A band over the line even at the highest margin counts as signals.
+        // They never all are: the mean comes from the same reads.
+        const uint16_t highest = noise + TRIGGER_MARGIN_MAX_RSSI;
+        uint16_t base = noise;
+        if (!IsVfoSweep())
+        {
+            base = 0;
+            for (uint32_t i = 0; i < BAND_N_ELEM; ++i)
+            {
+                const uint16_t bandNoise = NoiseEstimate(&bandStats[i]);
+                if (bandNoise > base && bandNoise < highest + LISTEN_OPEN_HYST_RSSI)
+                    base = bandNoise;
+            }
+        }
+        // Keep the margin even if the noise saturates the display scale.
+        settings.rssiTriggerLevel = MIN(base + TRIGGER_MARGIN_RSSI, highest);
     }
     initialCalibrationPending = false;
     preventKeypress = false;
@@ -2823,15 +2856,11 @@ static void CalibrateSweep(bool vfoSweep)
 
 static void FinalizeCompletedSweep()
 {
-    const bool wasInitialCalibration = initialCalibrationPending;
-    if (initialCalibrationPending)
-        CalibrateSweep(false);
-
     // Auto-adjust dbMax unless the user has overridden it manually.
     if (manualDbMaxTimer > 0) {
         if (--manualDbMaxTimer == 0)
             redrawStatus = true;
-    } else if (!manualSetFlag && !wasInitialCalibration) {
+    } else if (!manualSetFlag) {
         int newMax = Rssi2DBm(scanInfo.rssiMax) + 5;
         int dbMin = settings.dbMin + 10;
         if (newMax < dbMin)
@@ -2848,8 +2877,7 @@ static void FinalizeCompletedSweep()
 
 static void UpdateScan()
 {
-    const bool vfoSweep = IsVfoSweep();
-    Scan(vfoSweep);
+    const bool measured = Scan();
 
 #if SPECTRUM_INTERLACE_LARGE_SWEEPS
     // Interlaced: the end of each phase decides like a half-sweep end.
@@ -2857,18 +2885,20 @@ static void UpdateScan()
 #else
     const bool interlaced = false;
     const uint16_t interlaceStride = 1;
+    const uint16_t interlacePhase = 0;
 #endif
-    // MR seek: the first channel over the open level ends the half-sweep and
-    // opens below. Every earlier read of the seek was under it, so this read
-    // is the sweep max (iPeak/fPeak). A skipped channel keeps the previous
-    // read (0 on the first step). A seek never runs interlaced.
+    // MR seek: the first channel over the open level, confirmed on the spot
+    // (sweep max, iPeak/fPeak), ends the half-sweep and opens below. If its
+    // signal is gone the seek goes on. A channel left out keeps the previous
+    // read, so only a fresh one counts. A seek never runs interlaced.
     // The pass is partial (maybe this channel alone): a count of 0 keeps
     // scale and trigger as they were, so the open test below runs on the
     // level that stopped the seek.
+    const bool seekHit = scanInfo.seekSkip && measured &&
+                         scanInfo.rssi >= GetOpenLevel() && ConfirmPeak(scanInfo.i);
     bool atEnd = interlaced
         ? (scanInfo.i + interlaceStride >= scanInfo.measurementsCount)
-        : (scanInfo.seekSkip && scanInfo.rssi >= GetOpenLevel() &&
-           (sweepStats.count = 0, true)) ||
+        : (seekHit && (sweepStats.count = 0, true)) ||
           (scanForward ? (scanInfo.i >= scanInfo.measurementsCount - 1)
                        : (scanInfo.i == 0));
 
@@ -2878,29 +2908,38 @@ static void UpdateScan()
         preventKeypress = initialCalibrationPending;
         historyReplace = false;
 
-        if (initialCalibrationPending && vfoSweep)
-            CalibrateSweep(true);
+        // Calibrate before any position is read twice: only the strongest
+        // read is left out of the mean, and a signal on the air would count
+        // again on the way back. In interlaced phases, VFO and A-B need
+        // enough reads (the 350 MHz gap can empty a phase). MR needs every
+        // channel, or a band could be missing.
+        if (initialCalibrationPending &&
+            (interlacePhase + 1 >= interlaceStride ||
+             (!spectrumChannelMode && sweepStats.count >= CALIBRATION_READS)))
+            CalibrateSweep();
         UpdateCompletedSweepScale();
         // A retained display peak may belong to an earlier pass. Only a
         // measurement from this half-sweep/phase can open the receiver.
         if (!initialCalibrationPending && scanInfo.rssiMax >= GetOpenLevel() &&
-            (!vfoSweep || ConfirmVfoPeak(scanInfo.iPeak) ||
-             (sweepStats.secondRssi >= GetOpenLevel() &&
-              ConfirmVfoPeak(sweepStats.secondIndex))))
+            (seekHit || ConfirmPeak(scanInfo.iPeak) ||
+             (scanInfo.rssiSecond >= GetOpenLevel() &&
+              ConfirmPeak(scanInfo.iSecond))))
         {
             UpdatePeakInfoForce();
             ToggleRX(true);
-            if (vfoSweep)
-                SelectPeakPosition();
-            else
+            // Already on the peak. MR still needs the channel's modulation
+            // and bandwidth.
+            if (spectrumChannelMode)
                 TuneToPeak();
+            else
+                SelectPeakPosition();
             return;
         }
         UpdatePeakInfo();
         if (!initialCalibrationPending)
         {
             scanInfo.rssiMax = 0;
-            sweepStats.secondRssi = 0;
+            scanInfo.rssiSecond = 0;
         }
     }
 
@@ -2941,7 +2980,7 @@ static void UpdateScan()
 
 static void UpdateStill()
 {
-    Measure();
+    scanInfo.rssi = GetRssi();
     redrawScreen = true;
     preventKeypress = false;
 
@@ -3220,7 +3259,7 @@ static void Tick()
         renderTimer = 0;
     }
 
-    // Listening, skipped samples, MR and A-B still owe one page this tick.
+    // Listening and skipped samples still owe one page this tick.
     if (page == renderPage)
         BlitNextPage();
 }

@@ -3,6 +3,48 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- **Spectrum (F+5)**: MR lists and A–B ranges of up to 128 positions counted a
+  signal already on the air twice while calibrating. With few channels this
+  left the opening level too high until the next calibration: 28 dB above the
+  noise with 4 channels and 41 dB with 2, for a signal 40 dB above it. Each
+  position now counts once, and short lists average at least 64 readings.
+- `UP`/`DOWN` during an MR reception checks the next signal before opening it.
+  If it has ended, the search goes on.
+- `PTT` on the MR graph with no reception keeps the sweep filter until RX
+  opens. The wider filter of a `W` channel reads more noise than the trigger
+  was calibrated for, enough to open RX on it at the new level.
+
+### Changed
+
+- **Spectrum (F+5)** in MR and A–B now opens at the same level as in VFO:
+  10 dB above the estimated noise floor, down from 22 dB. As in VFO, RX can
+  open on the first pass, each reading waits for the receiver to settle, and
+  the strongest candidate (or the runner-up) is checked before the audio and
+  the green LED come on. MR lists over 128 channels read every phase before the
+  first reception. An MR sweep takes about 1 ms less per channel. A steady weak
+  carrier between 10 and 22 dB above the noise now holds RX open in these
+  modes too: skip it with `SIDE1` or raise the trigger with `*`.
+- An MR list or A–B range with more than one band starts from the noise of the
+  noisiest one, so RX does not open on it. The trigger never starts more than
+  20 dB above the mean noise, as before. With VHF and UHF together, the gain can
+  be smaller than with a single band. A weak signal already on the only channel
+  of a band counts as its noise and raises the level, up to that limit: lower
+  it with `F`, or hold `MENU` to calibrate again once the channel is quiet.
+- The closing logic of MR and A–B is the same, but its line is now closer to
+  the noise: RX can take about 0.2 s to close after a signal, instead of 0.1 s
+  (host simulation).
+- MR and A–B peaks reach their measured height at the arrow, as in VFO.
+
+VFO is unchanged. Host tests passed with ASan and UBSan. Not yet tested on the
+radio.
+
+Image 120,660 / 120,832 bytes (+132 bytes vs 0.4.6, 172 bytes free); RAM
+15,584 / 16,384 bytes (-32 bytes).
+
 ## KLEANFW 0.4.6 — 2026-12-21
 
 Spectrum (F+5) fixes: more sensitive in VFO, `3`/`9` no longer move the

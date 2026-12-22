@@ -172,8 +172,9 @@ typedef struct ScanInfo
     uint16_t i, iPeak;
     // MR seek (UP/DOWN during a reception): list position + 1 of the channel
     // heard, left out of the sweep until the next sweep start; 0 = no seek.
-    // Here it fills the padding before f and shares the scanInfo base.
+    // Here it shares the scanInfo base.
     uint16_t seekSkip;
+    uint16_t rssiSecond, iSecond; // runner-up of this pass, by position
     uint32_t f, fPeak;
     uint16_t measurementsCount; // grid positions, including gaps along an A-B axis
     uint16_t sampleCount;       // positions in valid RX bands

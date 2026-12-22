@@ -62,7 +62,7 @@ static uint32_t tuned, carrier, measurements;
 // Only LCD transfers and explicit waits contribute, not CPU or BK4829 bus time.
 enum { LCD_PAGE_US = 1408 };
 static uint32_t now_us, tune_us, previous_freq, lag_us, page_blits, confirmations;
-static uint32_t carrier_start_us, carrier_end_us, other_freq;
+static uint32_t carrier_start_us, carrier_end_us, other_freq, dip_end_us;
 static int other_raw;
 static uint32_t spi_rssi_reads, spi_glitch_reads, spi_reg43_writes, spi_int_reads;
 static uint32_t status_blits, adc_reads, delay_ms_total;
@@ -101,6 +101,8 @@ uint16_t BK4819_GetRSSI(void)
     int v = f == other_freq ? other_raw : (int)raw;
     if (f == carrier && now_us >= carrier_start_us && now_us < carrier_end_us)
         v = carrier_raw;
+    else if (now_us < dip_end_us)
+        v -= 20;
     if (regs[0x43] >= 0x100)
         v += listen_rssi_offset;
     return (uint16_t)clamp(v, 0, 511);
@@ -246,7 +248,7 @@ static void reset(void)
     carrier = 0;
     carrier_start_us = now_us = lag_us = page_blits = confirmations = 0;
     carrier_end_us = UINT32_MAX;
-    other_freq = 0;
+    other_freq = dip_end_us = 0;
     other_raw = 0;
     green = audio = false;
     raw = 100;
@@ -974,6 +976,34 @@ static void start_vfo_test(StepsCount count, bool forward)
     lag_us = 1200;
 }
 
+// The same 64 positions around 145 MHz (index 32) in every kind of sweep.
+enum { SWEEP_VFO, SWEEP_RANGE, SWEEP_MR, SWEEP_KINDS };
+static void start_capture(unsigned kind, bool forward)
+{
+    start_vfo_test(STEPS_64, forward);
+    if (kind == SWEEP_VFO)
+        return;
+    const uint32_t first = windowStart;
+    if (kind == SWEEP_RANGE)
+    {
+        gScanRangeStart = first;
+        gScanRangeStop = first + 63 * 2500;
+        ConfigureSweep();
+    }
+    else
+    {
+        for (unsigned i = 0; i < 64; ++i)
+            memory(i, first + 2500 * i, 1);
+        ToggleSpectrumMode();
+    }
+    scanStartFromLeft = forward;
+    RearmRuntimeState();
+    newScanStart = false;
+    renderTimer = 0;
+    assert(IsVfoSweep() == (kind == SWEEP_VFO) && initialCalibrationPending);
+    assert(scanInfo.measurementsCount == 64 && ScanFrequencyAt(32) == 14500000);
+}
+
 static void check_vfo_tick(void)
 {
     const unsigned before = page_blits;
@@ -982,13 +1012,16 @@ static void check_vfo_tick(void)
     assert(green == isListening && audio == isListening);
 }
 
-static void test_vfo_capture(void)
+// VFO, MR and A-B open at the same level, on the first pass and only after
+// the signal is confirmed.
+static void test_capture(void)
 {
     const unsigned levels[] = {9, 10, 12, 15, 22};
+    for (unsigned kind = 0; kind < SWEEP_KINDS; ++kind)
     for (unsigned dir = 0; dir < 2; ++dir)
     for (unsigned k = 0; k < ARRAY_SIZE(levels); ++k)
     {
-        start_vfo_test(STEPS_64, dir);
+        start_capture(kind, dir);
         carrier = 14500000;
         carrier_raw = raw + 2 * levels[k];
         for (unsigned i = 0; i < 63; ++i)
@@ -1003,6 +1036,7 @@ static void test_vfo_capture(void)
         if (isListening)
         {
             assert(tuned == carrier && scanInfo.i == 32);
+            assert(regs[0x43] == 0x100 + settings.listenBw);
             check_vfo_tick(); // listening still transfers exactly one page
         }
         else
@@ -1018,10 +1052,11 @@ static void test_vfo_capture(void)
 
     // Adjacent carriers in either order. Choose the strongest at the end,
     // falling back to its weaker neighbour only if the first disappears.
+    for (unsigned kind = 0; kind < SWEEP_KINDS; ++kind)
     for (unsigned dir = 0; dir < 2; ++dir)
     for (unsigned gone = 0; gone < 2; ++gone)
     {
-        start_vfo_test(STEPS_64, dir);
+        start_capture(kind, dir);
         carrier = 14500000;
         carrier_raw = raw + 60;
         other_freq = ScanFrequencyAt(33);
@@ -1041,9 +1076,10 @@ static void test_vfo_capture(void)
 
     // A lag longer than one LCD page can put a peak in the next bin.
     // Confirmation must reject that bin before lighting the LED.
+    for (unsigned kind = 0; kind < SWEEP_KINDS; ++kind)
     for (unsigned dir = 0; dir < 2; ++dir)
     {
-        start_vfo_test(STEPS_64, dir);
+        start_capture(kind, dir);
         lag_us = 1450;
         carrier = 14500000;
         for (unsigned i = 0; i < 64; ++i)
@@ -1052,9 +1088,19 @@ static void test_vfo_capture(void)
         assert(scanInfo.i == (dir ? 62 : 1));
     }
 
+    for (unsigned range = 0; range < 2; ++range)
     for (unsigned count = STEPS_256; count <= STEPS_2048; ++count)
     {
         start_vfo_test(count, true);
+        if (range)
+        {
+            gScanRangeStop = GetFEnd();
+            gScanRangeStart = windowStart;
+            ConfigureSweep();
+            RearmRuntimeState();
+            newScanStart = false;
+            assert(!IsVfoSweep() && scanInfo.measurementsCount == 16u << count);
+        }
         const unsigned stride = interlaceStride;
         carrier = ScanFrequencyAt(60 * stride);
         other_freq = ScanFrequencyAt(61 * stride);
@@ -1073,42 +1119,17 @@ static void test_vfo_capture(void)
 
     // Noise only, with one conspicuously low bin and an excluded position.
     // The mean without the maximum must not follow the minimum.
-    start_vfo_test(STEPS_64, true);
-    rssiHistory[7] = RSSI_MAX_VALUE;
-    for (unsigned i = 0; i < 512; ++i)
+    for (unsigned kind = 0; kind < SWEEP_KINDS; ++kind)
     {
-        raw = i % 64 == 5 ? 50 : 100 + i % 9;
-        check_vfo_tick();
-        assert(!isListening && !confirmations);
-    }
-    assert(GetOpenLevel() == CalibrateRssi(102) + 20);
-
-    // MR and A-B retain a full calibration cycle, +20 dB plus 2 dB
-    // hysteresis and the original tuning path without VFO confirmation.
-    for (unsigned mr = 0; mr < 2; ++mr)
-    {
-        reset();
-        if (mr)
+        start_capture(kind, true);
+        rssiHistory[7] = RSSI_MAX_VALUE;
+        for (unsigned i = 0; i < 512; ++i)
         {
-            for (unsigned i = 0; i < 16; ++i)
-                memory(i, 14500000 + 2500 * i, 1);
-            ToggleSpectrumMode();
+            raw = i % 64 == 5 ? 50 : 100 + i % 9;
+            check_vfo_tick();
+            assert(!isListening && !confirmations);
         }
-        else
-        {
-            gScanRangeStart = 14500000;
-            gScanRangeStop = gScanRangeStart + 15 * 2500;
-            SetScanGeometry(S_STEP_25_0kHz, STEPS_16);
-            RearmRuntimeState();
-        }
-        carrier = ScanFrequencyAt(15);
-        carrier_raw = raw + 44;
-        sweep();
-        assert(GetOpenLevel() == CalibrateRssi(raw) + 44);
-        InitScanPosition();
-        for (unsigned i = 0; i < 16; ++i)
-            UpdateScan();
-        assert(isListening && tuned == carrier && confirmations == 0);
+        assert(GetOpenLevel() == CalibrateRssi(102) + 20);
     }
 }
 
@@ -1322,7 +1343,6 @@ static void test_display(void)
 }
 
 // Calibrate on flat noise in each kind of sweep.
-enum { SWEEP_VFO, SWEEP_RANGE, SWEEP_MR, SWEEP_KINDS };
 static void start_sweep(unsigned kind, ScanStep step)
 {
     reset();
@@ -1456,7 +1476,7 @@ static void test_scale_keys(void)
         start_sweep(kind, S_STEP_25_0kHz);
         const int top = settings.dbMax;
         const uint16_t trigger = settings.rssiTriggerLevel;
-        const unsigned margin = kind == SWEEP_VFO ? 20 : 44; // hysteresis included
+        const unsigned margin = 20; // hysteresis included
         assert(GetOpenLevel() == CalibrateRssi(raw) + margin);
 
         // One position 9 dB over the rest, as in a list with VHF and UHF. It
@@ -1534,15 +1554,243 @@ static void test_scale_keys(void)
     }
 }
 
+// Run the first pass until it calibrates, with RX closed. Returns the
+// positions it took.
+static unsigned calibrate(void)
+{
+    unsigned positions = 0;
+    while (initialCalibrationPending)
+    {
+        assert(!isListening && !newScanStart);
+        UpdateScan();
+        ++positions;
+    }
+    assert(!preventKeypress);
+    return positions;
+}
+
+// A list or range that leaves few reads for the noise estimate.
+static void test_short_calibration(void)
+{
+    const unsigned sizes[] = {1, 2, 3, 4, 10, 42, 63, 64};
+    for (unsigned kind = SWEEP_RANGE; kind < SWEEP_KINDS; ++kind)
+    for (unsigned k = 0; k < ARRAY_SIZE(sizes); ++k)
+    for (unsigned busy = 0; busy <= MIN(sizes[k], 3u); ++busy)
+    {
+        const unsigned n = sizes[k];
+        reset();
+        gScanRangeStart = 14500000;
+        gScanRangeStop = gScanRangeStart + (n - 1) * 2500;
+        if (kind == SWEEP_MR)
+        {
+            gScanRangeStart = 0;
+            for (unsigned i = 0; i < n; ++i)
+                memory(i, 14500000 + 2500 * i, 1);
+            ToggleSpectrumMode();
+        }
+        SetScanGeometry(S_STEP_25_0kHz, STEPS_16);
+        RearmRuntimeState();
+        newScanStart = false;
+        assert(scanInfo.measurementsCount == n && !IsVfoSweep());
+
+        // The noise starts 10 dB low for the first 3 reads: alone, they would
+        // put the trigger under it. A channel may be on the air (first, middle
+        // or last): read once per pass, it stays out of the mean.
+        dip_end_us = now_us + 3 * LCD_PAGE_US + 1;
+        if (busy)
+            carrier = ScanFrequencyAt(busy == 1 ? 0 : busy == 2 ? n / 2 : n - 1);
+        calibrate();
+        assert(spi_rssi_reads >= 2 * 64 && spi_rssi_reads <= 2 * 64 + 2 * n + 4);
+        const int level = GetOpenLevel() - (CalibrateRssi(raw) + 20);
+        if (n == 1 && busy)
+            assert(level == 150); // a lone carrier cannot be told from noise
+        else
+            assert(level >= -2 && level <= 0 && isListening == (busy != 0));
+        assert(!isListening || tuned == carrier);
+    }
+
+    // VFO still reads each position once, also in its smallest window.
+    start_vfo_test(STEPS_16, true);
+    assert(calibrate() == 16 && spi_rssi_reads == 2 * 16);
+}
+
+// Flat noise in a list with two bands, VHF gap dB over UHF.
+static void start_mixed_list(unsigned uhf, unsigned vhf, int gap)
+{
+    reset();
+    dBmCorrTable[BAND6_400MHz] = -10;
+    dBmCorrTable[BAND3_137MHz] = gap - 10;
+    for (unsigned i = 0; i < uhf + vhf; ++i)
+        memory(i, i < uhf ? 43300000 + 1250 * i : 14500000 + 1250 * i, 1);
+    ToggleSpectrumMode();
+    newScanStart = false;
+    assert(scanInfo.measurementsCount == uhf + vhf);
+}
+
+static void test_band_noise(void)
+{
+    int8_t original[7];
+    memcpy(original, dBmCorrTable, sizeof(original));
+
+    // The line is 10 dB over the noisiest band, and never over the +22 dB
+    // from the mean of 0.4.6. A band already over that is taken for signals.
+    const unsigned mixes[][2] = {{20, 6}, {6, 20}, {20, 1}, {1, 20}, {2, 1}, {1, 1}, {116, 12}};
+    for (unsigned m = 0; m < ARRAY_SIZE(mixes); ++m)
+    for (int gap = -30; gap <= 30; ++gap)
+    {
+        const int uhf = mixes[m][0], vhf = mixes[m][1];
+        start_mixed_list(uhf, vhf, gap);
+        calibrate();
+        const int uhfNoise = raw + 2 * (RSSI_BIAS_DBM - 170), vhfNoise = uhfNoise + 2 * gap;
+        const int noisy = MAX(uhfNoise, vhfNoise), quiet = MIN(uhfNoise, vhfNoise);
+        const int limit = (uhf * uhfNoise + vhf * vhfNoise - noisy) / (uhf + vhf - 1) + 44;
+        assert(GetOpenLevel() == MIN((noisy < limit ? noisy : quiet) + 20, limit));
+        for (unsigned i = 0; noisy < limit && i < 4u * (uhf + vhf); ++i)
+        {
+            if (newScanStart)
+                InitScanPosition();
+            newScanStart = false;
+            UpdateScan();
+            assert(!isListening && !confirmations);
+        }
+    }
+
+    // VFO keeps the mean, also in a window across a band edge.
+    reset();
+    dBmCorrTable[BAND2_108MHz] = -10;
+    dBmCorrTable[BAND3_137MHz] = -7;
+    SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
+    CenterVfoScanWindowOn(13700000);
+    RearmRuntimeState();
+    newScanStart = false;
+    calibrate();
+    assert(bandStats[BAND2_108MHz].count == 32 && bandStats[BAND3_137MHz].count == 32);
+    assert(GetOpenLevel() == raw + 2 * (RSSI_BIAS_DBM - 170) + (32 * 6 - 6) / 63 + 20);
+
+    // One or two strong stations alone in their band do not raise the line,
+    // and open on the same pass.
+    for (unsigned stations = 1; stations <= 2; ++stations)
+    {
+        start_mixed_list(10, stations, 0);
+        carrier = 14500000 + 1250 * 10;
+        other_freq = stations > 1 ? 14500000 + 1250 * 11 : 0;
+        carrier_raw = raw + 120;
+        other_raw = raw + 100;
+        calibrate();
+        assert(GetOpenLevel() == raw + 2 * (RSSI_BIAS_DBM - 170) + 20);
+        assert(isListening && tuned == carrier);
+    }
+
+    // A weak station (15 dB) alone in its band cannot be told from the noise of
+    // that band. The line goes up, but not past the limit.
+    start_mixed_list(10, 1, 0);
+    carrier = 14500000 + 1250 * 10;
+    carrier_raw = raw + 30;
+    calibrate();
+    assert(GetOpenLevel() == raw + 2 * (RSSI_BIAS_DBM - 170) + 44 && !isListening);
+
+    // Over 128 channels every phase is read first: the noisy band is only in
+    // the second one here, on odd positions. A signal heard in the first one
+    // opens at the end of the pass, if it is still there.
+    for (unsigned busy = 0; busy < 3; ++busy)
+    {
+        reset();
+        dBmCorrTable[BAND6_400MHz] = -10;
+        dBmCorrTable[BAND3_137MHz] = 2;
+        for (unsigned i = 0; i < 130; ++i)
+            memory(i, (i % 40 == 5 ? 14500000 : 43300000) + 1250 * i, 1);
+        ToggleSpectrumMode();
+        newScanStart = false;
+        assert(interlaceStride == 2);
+        carrier = busy ? 43300000 + 1250 * 10 : 0;
+        for (unsigned i = 0; i < 129; ++i)
+        {
+            UpdateScan();
+            assert(initialCalibrationPending && !isListening && !confirmations);
+        }
+        if (busy == 2)
+            carrier = 0;
+        UpdateScan();
+        assert(!initialCalibrationPending && confirmations == (busy != 0));
+        assert(GetOpenLevel() == raw + 2 * (RSSI_BIAS_DBM - 158) + 20);
+        assert(isListening == (busy == 1) && (!isListening || tuned == carrier));
+    }
+    memcpy(dBmCorrTable, original, sizeof(original));
+}
+
+// A-B over 128 points opens on the first phase. The 350 MHz gap can leave a
+// phase with no reads at all, or too few to set the trigger.
+static void test_range_calibration(void)
+{
+    reset();
+    gScanRangeStart = 11800000;
+    gScanRangeStop = 13700000;
+    SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
+    RearmRuntimeState();
+    newScanStart = false;
+    carrier = ScanFrequencyAt(60 * interlaceStride);
+    carrier_raw = raw + 20;
+    calibrate();
+    assert(isListening && tuned == carrier && interlacePhase == 0 && scanInfo.i == peak.i);
+    assert(GetOpenLevel() == CalibrateRssi(raw) + 20 && spi_rssi_reads == 2 * 128);
+
+    const struct { uint32_t start, stop, signal; unsigned samples, positions; } ranges[] = {
+        {36000000, 40010000, 40005000, 5, 1605},  // the first phase is all in the gap
+        {34990000, 40010000, 34990000, 9, 2009},  // one read in it, on a station
+        {34000000, 41000000, 40500000, 801, 256}, // 37 in it, enough after the second
+    };
+    for (unsigned r = 0; r < ARRAY_SIZE(ranges); ++r)
+    for (unsigned busy = 0; busy < 2; ++busy)
+    {
+        reset();
+        gSetting_350EN = false;
+        gScanRangeStart = ranges[r].start;
+        gScanRangeStop = ranges[r].stop;
+        SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
+        RearmRuntimeState();
+        newScanStart = false;
+        assert(scanInfo.sampleCount == ranges[r].samples && interlaceStride > 1);
+        carrier = busy ? ranges[r].signal : 0;
+        assert(calibrate() == ranges[r].positions && spi_rssi_reads >= 2 * 64);
+        // 174-350 MHz reads 2 dB over 400-470 MHz with the same raw noise.
+        const int band = ranges[r].start < 35000000 ? BAND4_174MHz : BAND6_400MHz;
+        assert(GetOpenLevel() == raw + 2 * (RSSI_BIAS_DBM - 160 + dBmCorrTable[band]) + 20);
+        assert(isListening == busy || ranges[r].samples > 64);
+        while (busy && !isListening) // in the same pass
+        {
+            assert(!newScanStart);
+            UpdateScan();
+        }
+        assert(isListening == busy && (!busy || tuned == carrier));
+    }
+
+    // All inside the gap: nothing to read, the keys come back and RX stays
+    // closed. 350 En turned on meanwhile (CHIRP) must not lock the loop.
+    for (unsigned enable = 0; enable < 2; ++enable)
+    {
+        reset();
+        gSetting_350EN = false;
+        gScanRangeStart = 36000000;
+        gScanRangeStop = 36100000;
+        SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
+        RearmRuntimeState();
+        newScanStart = false;
+        assert(scanInfo.measurementsCount == 41 && !scanInfo.sampleCount);
+        const uint16_t trigger = settings.rssiTriggerLevel;
+        gSetting_350EN = enable;
+        assert(calibrate() == 41 && !isListening);
+        assert(spi_rssi_reads == enable * 41 * 2 * 64);
+        assert((settings.rssiTriggerLevel == trigger) == !enable);
+    }
+}
+
 static void test_seek(void)
 {
     reset();
     for (int i = 0; i < 130; ++i)
         memory(i, 14500000 + 100 * i, 1);
     ToggleSpectrumMode();
-    carrier = 14500000;
     sweep();
-    initialCalibrationPending = false;
     for (int dir = 0; dir < 2; dir++)
     {
         carrier = 14500000;
@@ -1559,6 +1807,127 @@ static void test_seek(void)
         assert(isListening && tuned == carrier && peak.i == target);
         press(KEY_SIDE1, 4);
         assert(!isListening && IsBlacklisted(target));
+    }
+
+    // From channel 4 of 9, on the air. The next one, x, drops between its
+    // read and the check: the seek goes on in the same direction, neither
+    // back to 4 nor to the excluded channel after x, up to the next signal.
+    for (int dir = -1; dir <= 1; dir += 2)
+    for (unsigned gap = 1; gap <= 4; ++gap)
+    {
+        reset();
+        for (int i = 0; i < 9; ++i)
+            memory(i, 14500000 + 2500 * i, 1);
+        ToggleSpectrumMode();
+        sweep();
+        const unsigned x = 4 + dir * (int)gap, next = 4 - dir * 2;
+        const unsigned excluded = gap < 4 ? x + dir : 4 - dir * 4;
+        carrier = 14500000 + 2500 * 4;
+        InitScanPosition();
+        for (unsigned i = 0; !isListening && i < 18; ++i)
+            UpdateScan();
+        assert(isListening && peak.i == 4);
+        rssiHistory[excluded] = RSSI_MAX_VALUE;
+        press(dir > 0 ? KEY_UP : KEY_DOWN, 4);
+        assert(!isListening && scanInfo.seekSkip == 5);
+        carrier = 14500000 + 2500 * x;
+        other_freq = 14500000 + 2500 * next;
+        other_raw = raw + 24;
+        confirmations = 0;
+        while (!isListening)
+        {
+            assert(!newScanStart && scanInfo.seekSkip == 5);
+            if (scanInfo.i == x)
+                carrier_end_us = now_us + LCD_PAGE_US + 1;
+            UpdateScan();
+        }
+        assert(tuned == other_freq && peak.i == next && scanInfo.i == next);
+        // x again at the end of the list, as the strongest read of that pass.
+        assert(confirmations == 3);
+    }
+}
+
+// MR listens with the modulation and bandwidth of the channel it opened, and
+// the sweep gets its own back when the signal ends.
+static void test_channel_profile(void)
+{
+    reset();
+    for (unsigned i = 0; i < 15; ++i)
+        memory(i, 14500000 + 2500 * i, 1);
+    memory(MR_CHANNEL_LAST, 14500000 + 2500 * 15, 1); // AM, narrow
+    ToggleSpectrumMode();
+    newScanStart = false;
+    const uint16_t filter = regs[0x43];
+    carrier = ScanFrequencyAt(15);
+    calibrate();
+    assert(isListening && tuned == carrier && settings.modulationType == MODULATION_AM);
+    assert(settings.listenBw == BK4819_FILTER_BW_NARROW);
+    assert(regs[0x43] == 0x100 + BK4819_FILTER_BW_NARROW);
+    carrier = 0;
+    for (unsigned i = 0; isListening && i < 200; ++i)
+        Tick();
+    assert(!isListening && settings.modulationType == MODULATION_FM);
+    assert(settings.listenBw == BK4819_FILTER_BW_WIDE && regs[0x43] == filter);
+}
+
+// PTT in MR with no reception: until RX opens, the fixed listen measures on
+// the sweep filter. The channel's wider one reads more noise.
+static void test_fixed_listen_filter(void)
+{
+    for (unsigned kind = 0; kind < SWEEP_KINDS; ++kind)
+    {
+        start_sweep(kind, S_STEP_5_0kHz);
+        const uint16_t filter = regs[0x43];
+        assert(filter == (uint8_t)scanStepBWRegValues[effectiveStep]);
+        listen_rssi_offset = 24; // noise 2 dB over the line on the listen filter
+        press(KEY_PTT, 4);
+        assert(currentState == STILL && peak.f);
+        for (unsigned i = 0; i < 100; ++i)
+        {
+            Tick();
+            assert(!isListening && !audio && regs[0x43] == filter);
+        }
+        carrier = tuned;
+        Tick();
+        assert(isListening && audio && regs[0x43] == 0x100 + settings.listenBw);
+        listen_rssi_offset = 0;
+        carrier = 0;
+        for (unsigned i = 0; isListening && i < 200; ++i)
+            Tick();
+        assert(!isListening && !audio && currentState == STILL && regs[0x43] == filter);
+
+        // PTT during a reception keeps the listen filter on.
+        press(KEY_EXIT, 4);
+        carrier = ScanFrequencyAt(3);
+        for (unsigned i = 0; !isListening && i < 2 * MIN(scanInfo.measurementsCount, 1000u); ++i)
+            Tick();
+        assert(isListening && currentState == SPECTRUM);
+        press(KEY_PTT, 4);
+        assert(isListening && currentState == STILL && regs[0x43] == 0x100 + settings.listenBw);
+    }
+}
+
+// In every kind of sweep a sample on the opening line reaches it on screen.
+static void test_peak_height(void)
+{
+    uint8_t top[128];
+    for (unsigned kind = 0; kind < SWEEP_KINDS; ++kind)
+    {
+        start_sweep(kind, S_STEP_25_0kHz);
+        for (unsigned n = 1; n <= 128; ++n)
+        {
+            scanInfo.measurementsCount = n;
+            for (unsigned i = 0; i < n; ++i)
+                rssiHistory[i] = dbm2rssi(-90);
+            for (unsigned i = 0; i < n; ++i)
+            {
+                const unsigned x = n > 1 ? (127 * i + (n - 1) / 2) / (n - 1) : 0;
+                rssiHistory[i] = GetOpenLevel();
+                BuildCurrentSpectrumTopY(top);
+                assert(top[x] == Rssi2Y(GetOpenLevel()));
+                rssiHistory[i] = dbm2rssi(-90);
+            }
+        }
     }
 }
 
@@ -2437,14 +2806,20 @@ int main(void)
     test_tuning();
     test_vfo_edges_and_pan();
     test_reception();
-    test_vfo_capture();
+    test_capture();
     test_vfo_bursts();
     test_adaptive_listen();
     test_vfo_filter_shift();
     test_display();
     test_graph_labels();
     test_scale_keys();
+    test_short_calibration();
+    test_band_noise();
+    test_range_calibration();
     test_seek();
+    test_channel_profile();
+    test_fixed_listen_filter();
+    test_peak_height();
     test_main_interface();
     test_airband();
     test_vfo_center_anchor();
