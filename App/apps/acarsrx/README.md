@@ -1,6 +1,7 @@
 # ACARS RX
 
-GOGUFW build: the private overlay VFO is fixed to **131.725 MHz** at launch.
+KLEANFW build: the app listens on the selected VFO when it is between 129 and
+137 MHz, in AM whatever the VFO's own mode, and on **131.550 MHz** otherwise.
 
 Receive-only VHF ACARS overlay for the Fusion firmware. Its presentation and
 controls follow APRS RX: a compact status bar, the tuned frequency, signal
@@ -8,7 +9,9 @@ level, scrollable payload text and a three-message history.
 
 ## Use
 
-1. Select an AM channel on a local ACARS frequency.
+1. Select a local ACARS frequency, or any VFO outside 129-137 MHz for
+   131.550 MHz, the worldwide primary channel. Brazil reported it to ICAO as
+   its datalink channel (AN-Conf/11-IP/73, 2003).
 2. Launch **ACARS RX** from Apps.
 3. Use **UP/DOWN** to scroll a long message and browse the last three messages,
    **\*** to switch between the normal and compact views, **1** to enable or
@@ -97,6 +100,9 @@ ACARS MSK waveform; the radio's AM detector recovers the square-wave audio and
 its audio filter keeps the useful fundamental. The bench waveform uses a
 32-byte pre-key to tolerate the extra distortion introduced by OOK; the host
 decoder tests continue to cover the standard 16-byte pre-key.
+
+These files need the F4HWN build of the app: this one never listens on
+433.650 MHz.
 
 1. Copy the six `.sub` files from `test/flipper/` into `subghz/` on the
    Flipper Zero.

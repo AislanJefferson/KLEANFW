@@ -607,7 +607,11 @@ void app_main(const app_api_t *api){
     g.A=api;
     const gogu_api_t *G=APP_GoguApi(api);
     if(!G) return;
-    G->radio_tune(13172500u);   /* fixed 131.725 MHz ACARS receive target */
+    /* Listen on the selected VFO when it is in the ACARS band, so any local
+     * channel works; otherwise on 131.550 MHz, the worldwide primary one. */
+    uint32_t freq=api->rx_freq();
+    if(freq<12900000u||freq>=13700000u) freq=13155000u;
+    G->radio_tune(freq);         /* AM in this band */
     g.history=history;
     g.frame=frame;
     g.dem=&dem;

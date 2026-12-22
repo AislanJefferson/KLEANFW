@@ -40,6 +40,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   `N+`; AM and USB now show `W` or `N`.
 - FM transmission always starts from the FM register set, also right after
   receiving AM or USB on another VFO.
+- **ACARS RX** 0.2.2 listens on the selected VFO when it is between 129 and
+  137 MHz, and on 131.550 MHz, the worldwide primary channel, otherwise. It was
+  fixed at 131.725 MHz, a European channel. Reinstall the app to get this.
 - **Spectrum (F+5)** in AM: with a 12.5k or 6.25k bandwidth, listening now uses
   the AM filter of the main screen (3.5 kHz, 3 kHz on a weak signal) instead of
   the FM one, which closed to 2 kHz on a weak signal.

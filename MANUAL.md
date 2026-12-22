@@ -1563,7 +1563,7 @@ O rádio tem **64 slots** na Flash externa, como o F4HWN v7. Instale os `.app` p
 | **APRS Edit** | Editor do perfil APRS (indicativo vazio = usa o `CllSgn`) |
 | **APRS DIGI** | Digipeater WIDE1-1 / WIDE2-1 |
 | **KISS TNC** | Usa o rádio como TNC para o APRSdroid via USB. Também passa frames U/S do AX.25 (modo conectado) |
-| **ACARS RX** | Recebe ACARS em 131,725 MHz (AM) |
+| **ACARS RX** | Recebe ACARS em AM: no VFO selecionado, se ele estiver entre 129 e 137 MHz; senão, em 131,550 MHz, o canal mundial. Na Europa também se usa 131,725 MHz |
 | **Beacon** | Transmissor de raposa/ARDF em CW. Abre em `READY` e só transmite depois de **MENU** |
 | **FoxHunt** | Caça de raposa por intensidade de sinal |
 | **EPIRB 406** | Decodifica beacons Cospas-Sarsat de 406 MHz. **7** abre a posição no QR Map na hora |
