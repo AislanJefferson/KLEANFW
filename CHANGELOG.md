@@ -26,6 +26,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - **Dual RX** and **Full RX** stopped alternating after closing ACARS RX, APRS
   RX, APRS DIGI, KISS TNC, Sonde MTS01 or EPIRB 406. The radio stayed on one
   channel until a signal there, a transmission or F+2.
+- **SetNFM**: confirming the menu keyed the transmitter for about 10 ms on the
+  VFO's frequency, without checking F Lock or TXLock.
 
 ### Added
 
