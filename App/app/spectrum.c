@@ -217,14 +217,12 @@ static AutoSensitivityProfile autoSensitivity = AUTO_SENS_NORMAL;
 #define LISTEN_SAMPLE_TICKS          32     // ~32 ms nominal between 1-SPI reads
 #define LISTEN_FULL_CHECK_SAMPLES    10     // CSS tail + UI refresh every 320 ticks
 #define LISTEN_FILTER_MARGIN_RSSI    16     // +8 dB risk band for wider REG_43
-#define LISTEN_POS_DELTA_RESYNC_RSSI 4      // 2 dB drop re-checks positive delta
 #define LISTEN_SHIFT_SAMPLES         3      // persistent change of listen RSSI
-#define LISTEN_TOLERANCE_START       2      // VFO: ignore changes under 1 dB...
+#define LISTEN_TOLERANCE_START       2      // ignore changes under 1 dB...
 #define LISTEN_TOLERANCE_STEP        2      // ...+1 dB per check that keeps RX...
 #define LISTEN_TOLERANCE_MAX         40     // ...up to 20 dB
-#define LISTEN_OFFSET_RSSI           5      // VFO: 2.5 dB less on the scan filter
-#define LISTEN_RECHECK_COUNT         40     // VFO: full checks of ~0.8 s, about 32 s
-#define LISTEN_DELTA_MAX             64     // MR and A-B: +/-32 dB offset
+#define LISTEN_OFFSET_RSSI           5      // 2.5 dB less on the scan filter
+#define LISTEN_RECHECK_COUNT         40     // full checks of ~0.8 s, about 32 s
 #define LISTEN_DELTA_UNSET           INT16_MIN
 
 typedef struct {
@@ -232,14 +230,15 @@ typedef struct {
     uint8_t  deepCount;
     uint8_t  checkCount;
     uint8_t  changedSamples;
-    uint8_t  tolerance;  // VFO: RSSI change that does not need a check
-    uint8_t  sinceCheck; // VFO: full checks since the last scan filter read
+    uint8_t  tolerance;  // RSSI change that does not need a check
+    uint8_t  sinceCheck; // full checks since the last scan filter read
     int16_t  scanDelta;
     uint16_t referenceRssi;
 } ListenState_t;
 
 static ListenState_t listen;
 static uint16_t autoNoiseFloor = RSSI_MAX_VALUE;
+static uint16_t bandNoise[BAND_N_ELEM]; // of the last calibration
 
 // EMA-smoothed RSSI for STILL display only.
 static uint16_t rssiSmoothed = 0;
@@ -979,13 +978,13 @@ static uint16_t ReadScanFilterRssi(uint16_t listenRssi)
     SetScanFilter();
     const uint16_t scanRssi = GetRssi();
 
-    // In VFO even a large adjacent signal must map back to the measured
-    // scan level on the next sample. Clipping the offset can hide a drop.
+    // Even a large adjacent signal must map back to the measured scan level
+    // on the next sample. Clipping the offset can hide a drop.
     const int delta = (int)scanRssi - listenRssi;
-    // Only VFO uses the tolerance. It widens with every check, so a signal
-    // whose level moves by itself soon stops asking for them. It starts over
-    // when the listen filter begins to read more than the scan filter: there
-    // may be a second signal, and the end of this one would move it little.
+    // The tolerance widens with every check, so a signal whose level moves by
+    // itself soon stops asking for them. It starts over when the listen filter
+    // begins to read more than the scan filter: there may be a second signal,
+    // and the end of this one would move it little.
     // The forced check does not widen it: in a long reception, even a much
     // weaker second signal would end up hiding the end.
     const bool wasOffset = listen.scanDelta <= -LISTEN_OFFSET_RSSI &&
@@ -995,7 +994,7 @@ static uint16_t ReadScanFilterRssi(uint16_t listenRssi)
     else if (listen.sinceCheck < LISTEN_RECHECK_COUNT)
         listen.tolerance = MIN(listen.tolerance + LISTEN_TOLERANCE_STEP, LISTEN_TOLERANCE_MAX);
     listen.sinceCheck = 0;
-    listen.scanDelta = IsVfoSweep() ? delta : clamp(delta, -LISTEN_DELTA_MAX, LISTEN_DELTA_MAX);
+    listen.scanDelta = delta;
     listen.referenceRssi = listenRssi;
     listen.changedSamples = 0;
     return scanRssi;
@@ -2846,7 +2845,6 @@ static void CalibrateSweep(void)
     if (sweepStats.count)
     {
         const uint16_t noise = NoiseEstimate(&sweepStats);
-        autoNoiseFloor = noise;
         // Leave room below the weakest bin, especially across MR bands.
         const int noiseDbm = Rssi2DBm(noise);
         const int floorDbm = MIN(noiseDbm - 5, Rssi2DBm(scanInfo.rssiMin) - 3);
@@ -2858,16 +2856,13 @@ static void CalibrateSweep(void)
         // A band over the line even at the highest margin counts as signals.
         // They never all are: the mean comes from the same reads.
         const uint16_t highest = noise + TRIGGER_MARGIN_MAX_RSSI;
-        uint16_t base = noise;
-        if (!IsVfoSweep())
+        uint16_t base = 0;
+        for (uint32_t i = 0; i < BAND_N_ELEM; ++i)
         {
-            base = 0;
-            for (uint32_t i = 0; i < BAND_N_ELEM; ++i)
-            {
-                const uint16_t bandNoise = NoiseEstimate(&bandStats[i]);
-                if (bandNoise > base && bandNoise < highest + LISTEN_OPEN_HYST_RSSI)
-                    base = bandNoise;
-            }
+            // VFO takes the mean of its window for every band.
+            bandNoise[i] = IsVfoSweep() ? noise : NoiseEstimate(&bandStats[i]);
+            if (bandNoise[i] > base && bandNoise[i] < highest + LISTEN_OPEN_HYST_RSSI)
+                base = bandNoise[i];
         }
         // Keep the margin even if the noise saturates the display scale.
         settings.rssiTriggerLevel = MIN(base + TRIGGER_MARGIN_RSSI, highest);
@@ -3031,45 +3026,44 @@ static void CloseListening(void)
 
 // Check for a change that the learned filter offset could be masking. Each
 // check is a REG_43 round trip with the audio open, heard as a tick.
-static bool NeedScanFilterCheck(uint16_t rssi, uint16_t estimated, uint16_t level, bool full)
+static bool NeedScanFilterCheck(uint16_t rssi, uint16_t estimated, uint16_t level)
 {
-    const bool unset = listen.scanDelta == LISTEN_DELTA_UNSET;
-    const bool nearLine = estimated < level + LISTEN_FILTER_MARGIN_RSSI;
-    const int drop = (int)listen.referenceRssi - rssi;
-    if (IsVfoSweep())
-    {
-        if (!listen.referenceRssi)
-        {
-            // The first listen sample may already be mostly adjacent-channel
-            // noise. Compare it to the peak confirmed before opening.
-            listen.referenceRssi = rssi;
-            listen.changedSamples = 0;
-            return nearLine || peak.rssi < level + LISTEN_FILTER_MARGIN_RSSI ||
-                   my_abs((int)peak.rssi - rssi) >= LISTEN_DEEP_DROP_RSSI;
-        }
-        // With a second signal on the listen filter, the end of this one can
-        // stay within the tolerance. The count bounds how long RX is held then.
-        if ((unset && nearLine) || listen.sinceCheck >= LISTEN_RECHECK_COUNT)
-            return true;
-        // Near the calibrated noise, what is left may be only the noise that
-        // the wider listen filter adds. Check on any persistent change.
-        const int limit = rssi < autoNoiseFloor + LISTEN_FILTER_MARGIN_RSSI ? 1 : listen.tolerance;
-        if (my_abs(drop) >= limit)
-            return ++listen.changedSamples >= LISTEN_SHIFT_SAMPLES;
-        // Follow slow changes.
-        listen.changedSamples = 0;
-        listen.referenceRssi -= (drop > 0) - (drop < 0);
+    // At steps of 15 kHz and up the scan filter (4 kHz) is wider than N and N+.
+    // What they read over the line, it reads too: a check would only tick.
+    // VFO keeps its checks, as tested on the radio.
+    if (!IsVfoSweep() && effectiveStep >= S_STEP_15_0kHz &&
+        settings.listenBw != BK4819_FILTER_BW_WIDE && listen.scanDelta <= 0) // or unset
         return false;
-    }
 
-    // Preserve MR and A-B resync on a drop into the filter risk band.
-    if (drop < 0)
+    const bool nearLine = estimated < level + LISTEN_FILTER_MARGIN_RSSI;
+    if (!listen.referenceRssi)
+    {
+        // The first listen sample may already be mostly adjacent-channel
+        // noise. Compare it to the peak confirmed before opening.
         listen.referenceRssi = rssi;
-    return nearLine &&
-           (effectiveStep < S_STEP_15_0kHz || settings.listenBw == BK4819_FILTER_BW_WIDE ||
-            listen.scanDelta > 0) &&
-           (unset || drop >= LISTEN_DEEP_DROP_RSSI ||
-            (full && listen.scanDelta > 0 && drop >= LISTEN_POS_DELTA_RESYNC_RSSI));
+        listen.changedSamples = 0;
+        return nearLine || peak.rssi < level + LISTEN_FILTER_MARGIN_RSSI ||
+               my_abs((int)peak.rssi - rssi) >= LISTEN_DEEP_DROP_RSSI;
+    }
+    // With a second signal on the listen filter, the end of this one can
+    // stay within the tolerance. The count bounds how long RX is held then.
+    if ((listen.scanDelta == LISTEN_DELTA_UNSET && nearLine) ||
+        listen.sinceCheck >= LISTEN_RECHECK_COUNT)
+        return true;
+    // Near the calibrated noise of this band, what is left may be only the
+    // noise that the wider listen filter adds. Check on any persistent change.
+    // In a list or range, a line below that level means that it was not noise,
+    // but a station alone in its band while calibrating.
+    const uint16_t noise = bandNoise[FREQUENCY_GetBand(fMeasure)];
+    const bool nearNoise = rssi < noise + LISTEN_FILTER_MARGIN_RSSI &&
+                           (level > noise || IsVfoSweep());
+    const int drop = (int)listen.referenceRssi - rssi;
+    if (my_abs(drop) >= (nearNoise ? 1 : listen.tolerance))
+        return ++listen.changedSamples >= LISTEN_SHIFT_SAMPLES;
+    // Follow slow changes.
+    listen.changedSamples = 0;
+    listen.referenceRssi -= (drop > 0) - (drop < 0);
+    return false;
 }
 
 static void UpdateListening()
@@ -3135,7 +3129,7 @@ static void UpdateListening()
                 evalRssi = MAX(0, (int)listenRssi + listen.scanDelta);
 
             if (evalRssi >= openLevel &&
-                NeedScanFilterCheck(listenRssi, evalRssi, openLevel, isFullCheck))
+                NeedScanFilterCheck(listenRssi, evalRssi, openLevel))
             {
                 evalRssi = ReadScanFilterRssi(listenRssi);
                 haveScanRssi = true;

@@ -19,6 +19,24 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   station ends, RX in VFO can stay open until the next check, up to about half
   a minute later. 0.4.6 closed it at once. Press `UP` or `DOWN` to go on with
   the sweep.
+- **Spectrum (F+5)** in MR and A–B now follows the same rule. Until now, if
+  another signal as strong as the station, or stronger, was inside the
+  listening filter when the station ended, RX could stay open for as long as
+  that signal lasted. It now closes at once or within about half a minute. In
+  the host simulation, at the same opening level, a moving station 14–20 dB
+  above the noise goes from 53–88 swaps in 30 s to 8–40, and a voice 11–14 dB
+  above it from 4–11 to 2–6.
+- In exchange, strong stations now tick in MR and A–B too, mostly in the first
+  seconds of each transmission, while RX learns how much they vary: 40 dB above
+  the noise, a voice goes from no swaps in 30 s to 2–3, and a moving station
+  from 1–2 to 9–16. A weak voice (about 15 dB) that ends with another signal of
+  the same level in the filter mostly closed at once, and can now be held for up
+  to about half a minute. With a 25 kHz step and the trigger lowered to put the
+  line 3 dB over the noise, a voice at 6 dB goes from 4–12 swaps to 25–32.
+- MR and A–B change little with a 12.5k or 6.25k listening filter and a sweep
+  step of 15 kHz or more. The sweep filter is the wider one there, so a check
+  would tell nothing, and another signal in the filter can still hold RX with
+  no time limit. MR uses the last step chosen in VFO or A–B, 25 kHz by default.
 - **Spectrum (F+5)**: MR lists and A–B ranges of up to 128 positions counted a
   signal already on the air twice while calibrating. With few channels this
   left the opening level too high until the next calibration: 28 dB above the
@@ -46,15 +64,15 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   be smaller than with a single band. A weak signal already on the only channel
   of a band counts as its noise and raises the level, up to that limit: lower
   it with `F`, or hold `MENU` to calibrate again once the channel is quiet.
-- The closing logic of MR and A–B is the same, but its line is now closer to
-  the noise: RX can take about 0.2 s to close after a signal, instead of 0.1 s
-  (host simulation).
+- The closing line of MR and A–B is now closer to the noise: RX can take about
+  0.2 s to close after a signal, instead of 0.1 s (host simulation).
 - MR and A–B peaks reach their measured height at the arrow, as in VFO.
 
 VFO opens at the same level as in 0.4.6. Tested on the host with ASan and UBSan
-and on the radio with the Fusion build.
+and on the radio with the Fusion build. The new listening rule of MR and A–B has
+not been tested on the radio yet.
 
-Image 120,796 / 120,832 bytes (+268 bytes vs 0.4.6, 36 bytes free); RAM
+Image 120,716 / 120,832 bytes (+188 bytes vs 0.4.6, 116 bytes free); RAM
 15,616 / 16,384 bytes (unchanged).
 
 ## KLEANFW 0.4.6 — 2026-12-21

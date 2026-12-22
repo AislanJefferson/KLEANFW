@@ -2229,12 +2229,36 @@ static void sample_listen(int delta_rssi)
     UpdateListening();
 }
 
-static void open_vfo_carrier(ScanStep step, BK4819_FilterBandwidth_t lbw, int delta_rssi)
+// Open RX on one of 16 positions in any kind of sweep, with the scan filter of
+// the step and the given listen filter.
+static void open_carrier(unsigned kind, ScanStep step, BK4819_FilterBandwidth_t lbw, int delta_rssi)
 {
     reset();
+    if (kind == SWEEP_RANGE)
+    {
+        gScanRangeStart = 14500000;
+        gScanRangeStop = gScanRangeStart + 15 * scanStepValues[step];
+    }
+    if (kind == SWEEP_MR)
+    {
+        // Each channel brings its own listen filter.
+        gSetting_set_nfm = lbw == BK4819_FILTER_BW_NARROWER;
+        for (unsigned i = 0; i < 16; ++i)
+        {
+            VFO_Info_t v;
+            RADIO_InitInfo(&v, i, 14500000 + 2500 * i);
+            v.SCANLIST_PARTICIPATION = 1;
+            v.CHANNEL_BANDWIDTH = lbw == BK4819_FILTER_BW_WIDE ? BANDWIDTH_WIDE : BANDWIDTH_NARROW;
+            SETTINGS_SaveChannel(i, 0, &v, 2);
+        }
+    }
     SetScanGeometry(step, STEPS_16);
-    CenterVfoScanWindowOn(14512500);
-    settings.listenBw = lbw;
+    if (kind == SWEEP_VFO)
+        CenterVfoScanWindowOn(14512500);
+    if (kind == SWEEP_MR)
+        ToggleSpectrumMode();
+    else
+        settings.listenBw = lbw;
     initialCalibrationPending = true;
     RearmRuntimeState();
     sweep();
@@ -2244,6 +2268,13 @@ static void open_vfo_carrier(ScanStep step, BK4819_FilterBandwidth_t lbw, int de
     for (unsigned i = 0; !isListening && i < 32; ++i)
         UpdateScan();
     assert(isListening && audio && tuned == carrier);
+    assert(settings.listenBw == lbw && effectiveStep == step);
+    assert(IsVfoSweep() == (kind == SWEEP_VFO) && spectrumChannelMode == (kind == SWEEP_MR));
+}
+
+static void open_vfo_carrier(ScanStep step, BK4819_FilterBandwidth_t lbw, int delta_rssi)
+{
+    open_carrier(SWEEP_VFO, step, lbw, delta_rssi);
 }
 
 // Listen samples that a masked end of transmission can take to be noticed.
@@ -2622,7 +2653,7 @@ static void test_adaptive_listen(void)
     listen_rssi_offset = 0;
 }
 
-static void test_vfo_filter_shift(void)
+static void test_filter_shift(unsigned kind)
 {
     // A change in the filter offset hides a small level drop (or even
     // raises the listen reading). The old offset would hold RX indefinitely.
@@ -2632,7 +2663,7 @@ static void test_vfo_filter_shift(void)
     for (unsigned b = 0; b < ARRAY_SIZE(offsets); ++b)
     for (int shift = -1; shift <= 1; shift += 2)
     {
-        open_vfo_carrier(S_STEP_25_0kHz, b ? BK4819_FILTER_BW_WIDE : BK4819_FILTER_BW_NARROW, 4);
+        open_carrier(kind, S_STEP_25_0kHz, b ? BK4819_FILTER_BW_WIDE : BK4819_FILTER_BW_NARROW, 4);
         listen_rssi_offset = offsets[b];
         for (unsigned i = 0; i < 5; ++i)
             sample_listen(4);
@@ -2650,7 +2681,7 @@ static void test_vfo_filter_shift(void)
 
     // After a strong signal, even the noise on the listen filter can be
     // above the former +8 dB resync band. A deep drop still needs two lows.
-    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 36);
+    open_carrier(kind, S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 36);
     sample_listen(36);
     listen_rssi_offset = 30;
     reset_spi_counters();
@@ -2664,7 +2695,7 @@ static void test_vfo_filter_shift(void)
 
     // A nearby signal may swamp the listen filter before its first sample.
     // Clipping the learned offset to 32 dB would hold this case above the line.
-    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 4);
+    open_carrier(kind, S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 4);
     listen_rssi_offset = 80;
     for (unsigned i = 0; i < 4; ++i)
         sample_listen(-2);
@@ -2672,7 +2703,7 @@ static void test_vfo_filter_shift(void)
 
     // Small shifts can also be hidden above the risk band before an offset
     // has been learned. A stable new reading must trigger a single check.
-    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 24);
+    open_carrier(kind, S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 24);
     sample_listen(24);
     listen_rssi_offset = 24;
     for (unsigned i = 0; i < 6 && isListening; ++i)
@@ -2680,7 +2711,7 @@ static void test_vfo_filter_shift(void)
     assert(!isListening);
 }
 
-static void test_vfo_listen_checks(void)
+static void test_listen_checks(unsigned kind)
 {
     // Each check swaps REG_43 with the audio open and is heard as a tick. A
     // signal whose level keeps moving must not ask for one after another,
@@ -2696,7 +2727,7 @@ static void test_vfo_listen_checks(void)
     for (unsigned m = 0; m < ARRAY_SIZE(moves); ++m)
     for (unsigned l = 0; l < ARRAY_SIZE(losses); ++l)
     {
-        open_vfo_carrier(S_STEP_12_5kHz, BK4819_FILTER_BW_WIDE, 40);
+        open_carrier(kind, S_STEP_12_5kHz, BK4819_FILTER_BW_WIDE, 40);
         reset_spi_counters();
         for (unsigned i = 0; i < 3 * LISTEN_RECHECK_COUNT * LISTEN_FULL_CHECK_SAMPLES; ++i)
             sample_filters(40 + moves[m][i % 10], 40 + losses[l] + moves[m][i % 10]);
@@ -2706,7 +2737,7 @@ static void test_vfo_listen_checks(void)
     }
 
     // A slow 10 dB fade asks for none, and a new reception counts from zero.
-    open_vfo_carrier(S_STEP_12_5kHz, BK4819_FILTER_BW_WIDE, 40);
+    open_carrier(kind, S_STEP_12_5kHz, BK4819_FILTER_BW_WIDE, 40);
     for (unsigned rx = 0; rx < 2; ++rx)
     {
         reset_spi_counters();
@@ -2727,7 +2758,7 @@ static void test_vfo_listen_checks(void)
     for (unsigned early = 0; early < 2; ++early)
     for (unsigned jitter = 0; jitter < 2; ++jitter)
     {
-        open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, levels[c][0]);
+        open_carrier(kind, S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, levels[c][0]);
         for (unsigned i = 0; i < 60; ++i)
         {
             const int j = jitter && i / 3 % 2;
@@ -2743,7 +2774,7 @@ static void test_vfo_listen_checks(void)
 
     // Minutes of a steady station do not widen the tolerance, so a second
     // signal 8 dB weaker does not hide its end.
-    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 40);
+    open_carrier(kind, S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 40);
     for (unsigned i = 0; i < 10 * LISTEN_RECHECK_COUNT * LISTEN_FULL_CHECK_SAMPLES; ++i)
         sample_filters(40, 40);
     for (unsigned i = 0; i < 30; ++i)
@@ -2754,7 +2785,7 @@ static void test_vfo_listen_checks(void)
     assert(!isListening && !audio && !green);
 
     // That hold is about half a minute on the radio, LCD transfers included.
-    open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 24);
+    open_carrier(kind, S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 24);
     for (unsigned i = 0; i < 60; ++i)
         sample_filters(24, 41 + i / 3 % 2);
     const uint32_t end = now_us;
@@ -2775,8 +2806,8 @@ static void test_vfo_listen_checks(void)
     // comes on time.
     for (unsigned period = 3; period <= 8; period += 5)
     {
-        open_vfo_carrier(S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 8);
-        settings.rssiTriggerLevel = autoNoiseFloor + 6 - LISTEN_OPEN_HYST_RSSI;
+        open_carrier(kind, S_STEP_5_0kHz, BK4819_FILTER_BW_WIDE, 8);
+        settings.rssiTriggerLevel = bandNoise[FREQUENCY_GetBand(carrier)] + 6 - LISTEN_OPEN_HYST_RSSI;
         const unsigned fall = 4 * (16 + 6);
         for (unsigned i = 0; i < fall + (period == 3 ? HELD_SAMPLES : 0) && isListening; ++i)
         {
@@ -2786,6 +2817,130 @@ static void test_vfo_listen_checks(void)
         }
         assert(!isListening && !audio && !green);
     }
+}
+
+// At steps of 15 kHz and up the scan filter is wider than N and N+ and reads
+// the same station. MR and A-B make no checks then, and still close at once.
+static void test_narrow_listen(void)
+{
+    for (unsigned kind = SWEEP_RANGE; kind < SWEEP_KINDS; ++kind)
+    for (unsigned bw = BK4819_FILTER_BW_NARROW; bw <= BK4819_FILTER_BW_NARROWER; ++bw)
+    {
+        for (unsigned step = S_STEP_15_0kHz; step <= S_STEP_25_0kHz; ++step)
+        for (unsigned wider = 0; wider < 2; ++wider)
+        {
+            open_carrier(kind, step, bw, 40);
+            if (wider)
+            {
+                // A station wider than the filter reads more on the scan
+                // filter. That offset is checked again until it is gone.
+                sample_filters(40, -10);
+                sample_filters(40, -10);
+                assert(isListening && listen.scanDelta == 50);
+                for (unsigned i = 0; i < LISTEN_SHIFT_SAMPLES; ++i)
+                    sample_filters(40, 40);
+                assert(isListening && !listen.scanDelta);
+            }
+            reset_spi_counters();
+            for (unsigned i = 0; i < 3 * LISTEN_RECHECK_COUNT * LISTEN_FULL_CHECK_SAMPLES; ++i)
+            {
+                const int move = i / 5 % 2 * 4; // 2 dB
+                sample_filters(40 + move, 38 + move);
+            }
+            assert(isListening && audio && !spi_reg43_writes);
+            sample_filters(-10, -12);
+            assert(isListening);
+            sample_filters(-10, -12);
+            assert(!isListening && !audio && !green);
+        }
+
+        // At smaller steps it is the narrower one, and a second signal can
+        // hide the end of the station only until the next check.
+        open_carrier(kind, S_STEP_12_5kHz, bw, 24);
+        for (unsigned i = 0; i < 60; ++i)
+            sample_filters(24, 41 + i / 3 % 2);
+        for (unsigned i = 0; i < HELD_SAMPLES && isListening; ++i)
+            sample_filters(-20, 40 + i / 3 % 2);
+        assert(!isListening && !audio && !green);
+    }
+}
+
+static void open_mixed_list_carrier(void)
+{
+    InitScanPosition();
+    for (unsigned i = 0; !isListening && i < 99; ++i)
+    {
+        if (newScanStart)
+            InitScanPosition();
+        newScanStart = false;
+        UpdateScan();
+    }
+    assert(isListening && audio && tuned == carrier);
+}
+
+// A voice whose level moves by 1 dB, for three recheck periods.
+static void listen_to_voice(int level)
+{
+    reset_spi_counters();
+    for (unsigned i = 0; i < 3 * LISTEN_RECHECK_COUNT * LISTEN_FULL_CHECK_SAMPLES; ++i)
+    {
+        const int voice = level + (i % 10 / 3 == 1 ? 2 : 0);
+        sample_filters(voice, voice);
+    }
+    assert(isListening && spi_reg43_writes / 2 <= 6);
+}
+
+static void test_mixed_list_listen(void)
+{
+    int8_t original[7];
+    memcpy(original, dBmCorrTable, sizeof(original));
+
+    // The line is lowered to 3 dB over the noisiest band. A station of that
+    // band, unsteady for a while, fades into the noise, and what the wider
+    // listen filter adds to it stays over the line. RX closes as the station
+    // falls below the line, however quiet the other band is.
+    for (int gap = 0; gap <= 15; gap += 5)
+    {
+        start_mixed_list(20, 2, gap);
+        calibrate();
+        settings.rssiTriggerLevel = raw + 2 * (RSSI_BIAS_DBM - 170 + gap) + 6 - LISTEN_OPEN_HYST_RSSI;
+        carrier = 14500000 + 1250 * 20;
+        carrier_raw = raw + 46;
+        open_mixed_list_carrier();
+        for (unsigned i = 0; i < 300; ++i)
+            sample_filters(40 + i / 4 % 3 * 4, 40 + i / 4 % 3 * 4);
+        for (unsigned i = 0; i < 4 * 46 + 8 && isListening; ++i)
+        {
+            const int scan = 40 - (int)i / 4;
+            sample_filters(scan, MAX(scan, 5) + i / 8 % 2);
+            assert(isListening || scan < 0);
+        }
+        assert(!isListening && !audio && !green);
+    }
+
+    // The line is lowered to 10 dB over the quieter band, which is only 2 dB
+    // over the noise of the other one. A voice on the quieter band is far from
+    // its own noise and does not ask for one check after another.
+    start_mixed_list(20, 6, 8);
+    calibrate();
+    settings.rssiTriggerLevel = raw + 2 * (RSSI_BIAS_DBM - 170) + 20 - LISTEN_OPEN_HYST_RSSI;
+    carrier = 43300000 + 1250 * 7;
+    carrier_raw = raw + 24;
+    open_mixed_list_carrier();
+    listen_to_voice(4);
+
+    // The only channel of a band was on the air while calibrating, so its
+    // level was taken for noise. The same goes once F brings the line below it.
+    start_mixed_list(20, 1, 0);
+    carrier = 14500000 + 1250 * 20;
+    carrier_raw = raw + 30;
+    calibrate();
+    assert(!isListening);
+    while (GetOpenLevel() > raw + 2 * (RSSI_BIAS_DBM - 170) + 20)
+        UpdateRssiTriggerLevel(false);
+    open_mixed_list_carrier();
+    listen_to_voice(10);
+    memcpy(dBmCorrTable, original, sizeof(original));
 }
 
 static void test_vfo_center_anchor(void)
@@ -2933,8 +3088,13 @@ int main(void)
     test_capture();
     test_vfo_bursts();
     test_adaptive_listen();
-    test_vfo_filter_shift();
-    test_vfo_listen_checks();
+    for (unsigned kind = 0; kind < SWEEP_KINDS; ++kind)
+    {
+        test_filter_shift(kind);
+        test_listen_checks(kind);
+    }
+    test_narrow_listen();
+    test_mixed_list_listen();
     test_display();
     test_graph_labels();
     test_scale_keys();
