@@ -1990,7 +1990,10 @@ static void app_finish_overlay(uint8_t slot)
     gCurrentVfo    = app_state.saved_current;
     RADIO_ConfigureSquelchAndOutputPower(gTxVfo);
     RADIO_SetupRegisters(true);
-    gScheduleDualWatch = true;   /* app_radio_tune() cancels the pending hop */
+    /* app_radio_tune() cancels a pending hop and nothing asks for it again.
+     * While the countdown runs (the RESPOND hold), the scheduler still will. */
+    if (gDualWatchCountdown_10ms == 0)
+        gScheduleDualWatch = true;
 
     /* The overlay held app code, not a valid config sector. */
     PY25Q16_InvalidateCache();
