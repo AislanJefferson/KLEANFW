@@ -1946,7 +1946,14 @@ static uint8_t app_prepare_overlay(uint8_t slot)
     gEeprom.RX_VFO = gEeprom.TX_VFO;
     gRxVfo         = gTxVfo;
     gCurrentVfo    = gTxVfo;
+
+    /* CTCSS and DCS only exist in FM: Search always gets the FM receiver.
+     * Nothing sets the demodulator again while an app is open. */
+    const ModulationMode_t modulation = gTxVfo->Modulation;
+    if ((h.flags & APP_FLAG_SHORTCUT_MASK) == (APP_SHORTCUT_SEARCH << APP_FLAG_SHORTCUT_SHIFT))
+        gTxVfo->Modulation = MODULATION_FM;
     RADIO_SetupRegisters(true);
+    gTxVfo->Modulation = modulation;
 
     /* Keep Armel's official API-3 KISS TNC binary/catalog identity intact,
      * but give it the same APRS Edit/TX shared receive target as APRS RX and

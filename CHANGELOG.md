@@ -19,6 +19,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   firmware forced FM on the frequency it opens. It now gets AM, as the app
   expects. The other apps do not change. Not confirmed yet with a real ACARS
   signal.
+- **Search** (F+4 and F+*): the app now always receives in FM, the only mode
+  with CTCSS and DCS. Opened from an AM VFO, it used the AM demodulator. No need
+  to reinstall it.
 
 ### Added
 

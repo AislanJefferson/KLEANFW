@@ -1389,6 +1389,7 @@ Requer o `Search.app`.
 - **F + 4**: busca a frequência de um transmissor próximo.
 - **F + \***: identifica o tom CTCSS (50 tons) ou código DCS (104 códigos) do sinal.
 - Os dois partem do canal exibido (inclusive C/D no Full Watch).
+- A busca sempre recebe em **FM**, mesmo com o VFO em AM ou USB: CTCSS e DCS só existem em FM.
 
 | Tecla | Função |
 |---|---|
