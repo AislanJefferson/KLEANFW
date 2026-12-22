@@ -36,6 +36,13 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   stayed on the old frequency until the next change, and so did a transmission.
   Both now follow the screen. As with a typed frequency, tones, offset and
   Reverse are turned off. The jump is still not saved.
+- **Spectrum (F+5)** in MR: when it was opened from a channel that is not in FM,
+  the graph could fall out of sight after `4` switched to a list of FM channels,
+  leaving only the strongest signals. The sweep kept the demodulator of the
+  channel it was opened from. MR now always sweeps in FM, as it already did from
+  an FM channel, and each channel is still heard in its own mode. The audio also
+  waits for that mode to be set, instead of opening just before. VFO and A–B
+  still sweep in the VFO's mode.
 
 ### Added
 

@@ -98,9 +98,11 @@ void BK4819_SetFrequency(uint32_t f)
     measurements++;
 }
 void BK4819_PickRXFilterPathBasedOnFrequency(uint32_t f) { vhf = f < 28000000; }
+static void check_mr_sweep(void);
 uint16_t BK4819_GetRSSI(void)
 {
     assert(vhf == (tuned < 28000000));
+    check_mr_sweep();
     spi_rssi_reads++;
     const uint32_t f = now_us - tune_us < lag_us ? previous_freq : tuned;
     int v = f == other_freq ? other_raw : (int)raw;
@@ -123,8 +125,17 @@ uint16_t BK4819_ReadRegister(BK4819_REGISTER_t reg)
         spi_int_reads++;
     return regs[reg];
 }
+// With the speaker on, a change of demodulator would be heard.
+static void check_silent_change(unsigned reg, uint16_t data)
+{
+    static const uint8_t demodulator[] = {0x2A, 0x2B, 0x2F, 0x31, 0x3D, 0x42, 0x54, 0x55, 0x73};
+    if (audio && regs[reg] != data)
+        for (unsigned i = 0; i < sizeof(demodulator); ++i)
+            assert(reg != demodulator[i]);
+}
 void BK4819_WriteRegister(BK4819_REGISTER_t reg, uint16_t data)
 {
+    check_silent_change(reg, data);
     if (reg == BK4819_REG_43)
         spi_reg43_writes++;
     if (reg == BK4819_REG_02)
@@ -159,7 +170,9 @@ void BK4819_EnterRaw(void) {}
 void BK4819_ExitBypass(void) {}
 void BK4819_SetRegValue(RegisterSpec spec, uint16_t value)
 {
-    regs[spec.num] = (regs[spec.num] & ~(spec.mask << spec.offset)) | (value << spec.offset);
+    const uint16_t data = (regs[spec.num] & ~(spec.mask << spec.offset)) | (value << spec.offset);
+    check_silent_change(spec.num, data);
+    regs[spec.num] = data;
 }
 // Only RADIO_SetupRegisters() and RADIO_SetTxParameters() reach these.
 void BK4819_SetupPowerAmplifier(const uint8_t bias, const uint32_t f) {}
@@ -211,8 +224,14 @@ KEY_Code_t KEYBOARD_Poll(void) { return matrix; }
 // Feed a key only when the foreground loop is ready to process it.
 static const KEY_Code_t *keys;
 static unsigned ticks, position, held;
+static void (*session)(void); // replaces the keys: called once, right after the entry
 void UART_ServiceCommands(void)
 {
+    if (session)
+    {
+        session();
+        return;
+    }
     assert(++ticks < 5000);
     matrix = KEY_INVALID;
     ptt = false;
@@ -1951,13 +1970,19 @@ static void check_demodulator(const Demodulator_t *d)
     assert(regs[0x28] == (0x0A40 | (gSetting_set_rxg ? 0x100 : 0)));             // noise gate
 }
 
-static void test_demodulators(void)
+// What check_demodulator() expects to find untouched.
+static void set_chip_defaults(void)
 {
-    reset();
     regs[0x31] = 0x2088;
     regs[0x28] = 0x0A40;
     regs[0x48] = 0xB3A0;
     regs[0x73] = 0x4681;
+}
+
+static void test_demodulators(void)
+{
+    reset();
+    set_chip_defaults();
     for (unsigned from = 0; from < ARRAY_SIZE(demodulators); ++from)
         for (unsigned to = 0; to < ARRAY_SIZE(demodulators); ++to)
         {
@@ -1977,6 +2002,184 @@ static void test_demodulators(void)
         }
     gSetting_set_rxg = true;
     gSetting_set_audio_fm = gSetting_set_audio_am = 0;
+}
+
+// MR sweeps a list with the FM receiver, whatever channel F+5 was pressed on,
+// and listens with the modulation of the channel it opened.
+static bool mr_session;
+static unsigned mr_reads;
+static void check_mr_sweep(void)
+{
+    if (!mr_session || !spectrumChannelMode || currentState != SPECTRUM || isListening)
+        return;
+    check_demodulator(&demodulators[0]); // FM, FLAT
+    assert(!audio && settings.modulationType == MODULATION_FM);
+    assert(regs[0x43] == (uint8_t)scanStepBWRegValues[effectiveStep]);
+    ++mr_reads;
+}
+
+// Channels 0-2 in list 1 (airband), 10-12 in list 2 (HAM): FM, AM and USB.
+static const Demodulator_t *const receivers[] = {&demodulators[0], &demodulators[5], &demodulators[9]};
+static uint32_t mr_frequency(unsigned list, unsigned i)
+{
+    return (list == 1 ? 11800000 : i == 1 ? 14500000 : 43300000) + 2500 * i;
+}
+
+static void sweep_mr_list(unsigned list)
+{
+    assert(spectrumChannelMode && spectrumList == list && scanInfo.measurementsCount == 3);
+    const unsigned reads = mr_reads;
+    for (unsigned i = 0; i < 400; ++i)
+        Tick();
+    assert(mr_reads > reads + 100 && !isListening && !initialCalibrationPending);
+}
+
+static void hear_mr_channel(unsigned list, unsigned i)
+{
+    carrier = mr_frequency(list, i);
+    for (unsigned t = 0; !isListening && t < 100; ++t)
+        Tick();
+    assert(isListening && audio && tuned == carrier && peak.i == i);
+    check_demodulator(receivers[i]);
+    assert(settings.modulationType == receivers[i]->modulation);
+}
+
+static void mr_receiver_session(void)
+{
+    session = NULL;
+    sweep_mr_list(1);
+    for (unsigned i = 0; i < ARRAY_SIZE(receivers); ++i)
+    {
+        // The signal ends.
+        hear_mr_channel(1, i);
+        carrier = 0;
+        for (unsigned t = 0; isListening && t < 200; ++t)
+            Tick();
+        sweep_mr_list(1);
+
+        // Seek with UP and DOWN, then SIDE1.
+        const KEY_Code_t leave[] = {KEY_UP, KEY_DOWN, KEY_SIDE1};
+        for (unsigned k = 0; k < ARRAY_SIZE(leave); ++k)
+        {
+            hear_mr_channel(1, i);
+            carrier = 0;
+            press(leave[k], 4);
+            sweep_mr_list(1);
+        }
+
+        // Long MENU, which also brings the excluded channel back; key 4 to the
+        // other list and back, with RX open and closed; VFO and back.
+        press(KEY_MENU, 48);
+        sweep_mr_list(1);
+        hear_mr_channel(1, i);
+        carrier = 0;
+        press(KEY_MENU, 48);
+        sweep_mr_list(1);
+        hear_mr_channel(1, i);
+        carrier = 0;
+        press(KEY_4, 4);
+        sweep_mr_list(2);
+        hear_mr_channel(2, i);
+        carrier = 0;
+        while (spectrumList != 1)
+            press(KEY_4, 4);
+        sweep_mr_list(1);
+        hear_mr_channel(1, i);
+        press(KEY_MENU, 4);
+        assert(!spectrumChannelMode && settings.modulationType == receivers[i]->modulation);
+        check_demodulator(receivers[i]);
+        carrier = 0;
+        press(KEY_MENU, 4);
+        while (spectrumList != 1)
+            press(KEY_4, 4);
+        sweep_mr_list(1);
+
+        // The fixed listen keeps the channel's receiver, open or closed.
+        for (unsigned closed = 0; closed < 2; ++closed)
+        {
+            hear_mr_channel(1, i);
+            press(KEY_PTT, 4);
+            check_demodulator(receivers[i]);
+            if (closed)
+                carrier = 0;
+            for (unsigned t = 0; t < 200; ++t)
+                Tick();
+            assert(currentState == STILL && isListening == !closed && audio == !closed);
+            check_demodulator(receivers[i]);
+            carrier = 0;
+            press(KEY_EXIT, 4);
+            sweep_mr_list(1);
+        }
+    }
+    carrier = 0;
+    press(KEY_EXIT, 4);
+    assert(!isInitialized && !audio);
+}
+
+// VFO and A-B sweep with the VFO's modulation: on entry, and again after key 0
+// changed it and long MENU reset it during a reception.
+static void vfo_receiver_session(void)
+{
+    session = NULL;
+    const Demodulator_t *own = receivers[gTxVfo->Modulation];
+    check_demodulator(own);
+    for (unsigned changes = 0; changes < 3; ++changes)
+    {
+        assert(!spectrumChannelMode && settings.modulationType == own->modulation);
+        for (unsigned i = 0; i < changes; ++i)
+            press(KEY_0, 4);
+        carrier = 14512500;
+        for (unsigned t = 0; !isListening && t < 400; ++t)
+            Tick();
+        assert(isListening && audio);
+        press(KEY_MENU, 48);
+        assert(!isListening && !audio);
+        check_demodulator(own);
+        carrier = 0;
+    }
+    press(KEY_EXIT, 4);
+}
+
+static void test_sweep_receiver(void)
+{
+    for (unsigned from = 0; from < ARRAY_SIZE(receivers); ++from)
+    for (unsigned range = 0; range < 2; ++range)
+    {
+        reset();
+        set_chip_defaults();
+        gTxVfo->Modulation = receivers[from]->modulation;
+        if (range)
+        {
+            gScanRangeStart = 14500000;
+            gScanRangeStop = 14550000;
+        }
+        session = vfo_receiver_session;
+        run(NULL);
+    }
+
+    for (unsigned from = 0; from < ARRAY_SIZE(receivers); ++from)
+    {
+        reset();
+        set_chip_defaults();
+        for (unsigned list = 1; list <= 2; ++list)
+            for (unsigned i = 0; i < ARRAY_SIZE(receivers); ++i)
+            {
+                VFO_Info_t v;
+                RADIO_InitInfo(&v, 10 * (list - 1) + i, mr_frequency(list, i));
+                v.SCANLIST_PARTICIPATION = list;
+                v.Modulation = receivers[i]->modulation;
+                SETTINGS_SaveChannel(v.CHANNEL_SAVE, 0, &v, 2);
+            }
+        gEeprom.ScreenChannel[0] = gEeprom.MrChannel[0] = from;
+        RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);
+        assert(gTxVfo->Modulation == receivers[from]->modulation);
+        mr_reads = 0;
+        mr_session = true;
+        session = mr_receiver_session;
+        run(NULL);
+        mr_session = false;
+        assert(mr_reads > 5000);
+    }
 }
 
 // The SetRxA choices share one byte and survive a power cycle.
@@ -3306,6 +3509,7 @@ int main(void)
     test_seek();
     test_channel_profile();
     test_demodulators();
+    test_sweep_receiver();
     test_profile_storage();
     test_main_filters();
     test_jump_to_1ghz();

@@ -1418,6 +1418,7 @@ Canais criados pela busca de frequência mantêm a potência que estava em uso, 
   - Se a lista não tiver nenhum canal para varrer (por exemplo, o único canal dela está excluído), o Spectrum passa para `ALL` e, se `ALL` também estiver vazia, para todos os canais (`OFF`).
   - No canto superior esquerdo aparecem a lista e o número de canais varridos, por exemplo `RPT 12`, `03 7`, `ALL 42` ou `OFF 60`.
   - Embaixo, `M:1` e `M:<n>` são a primeira e a última posição dentro da lista, não o número do canal. Uma lista com os canais 150–154 mostra `M:1` e `M:5`.
+  - A varredura mede todos os canais com o receptor em FM, seja qual for a modulação do canal em que o Spectrum foi aberto. A modulação de cada canal entra quando a escuta dele abre.
 - **Em VFO**, o gráfico mostra uma janela de 16 a 2.048 pontos. O deslocamento inicial com **UP/DOWN** corresponde ao passo de varredura multiplicado pela metade do número de pontos. Com 64 pontos e passo de 25 kHz, cada toque desloca a janela em 800 kHz. Na grade de **8,33 kHz**, o rádio arredonda o deslocamento para o múltiplo de 25 kHz mais próximo.
   - Com o passo de **8,33 kHz**, três intervalos completam exatamente 25 kHz. A varredura parte da borda esquerda, sem arredondar cada frequência para outro canal.
   - A borda direita indica a última frequência da grade. Com `350 En` desligado e passo de 25 kHz, a janela logo abaixo de 350 MHz inclui 349,975 MHz.
@@ -1477,7 +1478,7 @@ O Spectrum escuta sempre **sem scrambler**, mesmo que o canal ou VFO de onde ele
 | **PTT** | Para no pico e escuta. Sem pico ainda, não faz nada: logo depois do fim de uma recepção (até a meia varredura seguinte terminar, mesmo com a frequência do último pico na tela), depois do SIDE1 ou de um reinício da varredura |
 | **EXIT** | Sai. Em VFO salva o passo de varredura e o número de pontos (a flash só é gravada se um deles mudou); em MR não grava nada. O topo da escala e o nível de disparo não são salvos: eles são calibrados a cada entrada |
 
-Em MR, as teclas 1, 7, 2, 8, 5 e 0 ficam inativas: o gráfico mostra a lista inteira, sem uma faixa para deslocar ou digitar, e cada canal usa a própria modulação.
+Em MR, as teclas 1, 7, 2, 8, 5 e 0 ficam inativas: o gráfico mostra a lista inteira, sem uma faixa para deslocar ou digitar, e cada canal é ouvido na própria modulação.
 
 **Luz de fundo:** segue o `BLTime`. Qualquer tecla acende a luz e reinicia o tempo, e **EXIT** com a tela apagada só acende. Quando uma transmissão é encontrada, a luz acende e o tempo recomeça. O fim da transmissão não muda a luz. Com `BLTime = OFF` a luz fica no `BLMin`; com `ON` fica sempre acesa.
 - **Luz fixa (SIDE2):** o 1º toque deixa a luz sempre acesa e o 2º sempre apagada, mesmo com teclas e transmissões; o 3º volta ao `BLTime`. A barra de status mostra a lâmpada do **F+8** ao lado da bateria (cheia = acesa, vazia = apagada); com ela, um nome de canal de 10 letras perde a última. Com a luz apagada fixa, **EXIT** sai direto. Ao sair do Spectrum a luz fixa é cancelada, inclusive a que vinha do **F+8**.

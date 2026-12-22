@@ -113,7 +113,6 @@ static uint32_t spectrumDisplayFreq;
 static char spectrumDisplayName[12];
 static uint8_t spectrumDisplayModulation;
 static uint8_t spectrumDisplayListenBw;
-static uint8_t spectrumScanModulation;
 static uint8_t spectrumScanListenBw;
 // MR: set by key 6. The chosen listen bandwidth then replaces each channel's
 // own until EXIT or the long-MENU reset, as in VFO. Nothing is saved.
@@ -936,20 +935,6 @@ static void TuneToPeak(void)
     SetF(scanInfo.f);
 }
 
-static void RestoreSpectrumScanRf(void)
-{
-    // The fixed listen (STILL) keeps the channel's modulation/bandwidth when
-    // the squelch closes; leaving STILL restores them. A key-6 bandwidth stays.
-    if (!spectrumChannelMode || currentState == STILL)
-        return;
-
-    settings.modulationType = spectrumScanModulation;
-    if (!spectrumMrBwFixed)
-        settings.listenBw = spectrumScanListenBw;
-    RADIO_SetModulation(settings.modulationType);
-    SetScanFilter();
-}
-
 static uint16_t CalibrateRssi(int rawRssi)
 {
 #ifdef ENABLE_AM_FIX
@@ -1049,6 +1034,30 @@ static void ToggleRX(bool on)
     #endif
         SetScanFilter();
     }
+}
+
+// MR sweeps with the FM receiver, whatever channel Spectrum was opened from.
+// On the radio, opened from a non-FM one, an FM list fell below the graph.
+// TuneToPeak() loads the channel's own modulation to listen.
+static void SetSweepModulation(void)
+{
+    ToggleRX(false); // a change of demodulator must not be heard
+    settings.modulationType = spectrumChannelMode ? MODULATION_FM : gTxVfo->Modulation;
+    RADIO_SetModulation(settings.modulationType);
+}
+
+static void RestoreSpectrumScanRf(void)
+{
+    ToggleRX(false);
+    // The fixed listen (STILL) keeps the channel's modulation/bandwidth when
+    // the squelch closes; leaving STILL restores them. A key-6 bandwidth stays.
+    if (!spectrumChannelMode || currentState == STILL)
+        return;
+
+    if (!spectrumMrBwFixed)
+        settings.listenBw = spectrumScanListenBw;
+    SetSweepModulation();
+    SetScanFilter();
 }
 
 // Called only after the second PTT has physically been released, preventing
@@ -1366,13 +1375,12 @@ static void ResetSpectrumToDefaults()
 
     settings.listenBw = ListenBwFor(gTxVfo->CHANNEL_BANDWIDTH);
     spectrumMrBwFixed = false;
-    settings.modulationType = gTxVfo->Modulation;
     settings.rssiTriggerLevel = RSSI_MAX_VALUE;
 
     // Keep frequency/range unchanged; recompute move step from fresh scan params.
     SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
 
-    RADIO_SetModulation(settings.modulationType);
+    SetSweepModulation();
     SetListenFilter();
 
     scanStartFromLeft = true;
@@ -1514,7 +1522,6 @@ static void ResumeSweepInDirection(bool forward)
     // key's direction; UpdateScan opens the first channel over the open level.
     const uint16_t heard = (spectrumChannelMode && isListening) ? peak.i + 1 : 0;
 
-    ToggleRX(false);
     RestoreSpectrumScanRf();
     ResetPeak();
     StartSweep(forward);
@@ -1686,7 +1693,6 @@ static void Blacklist(void)
             rssiHistory[x] = 0;
     }
     ResetPeak();
-    ToggleRX(false);
     RestoreSpectrumScanRf();
     ResetScanStats();
     redrawScreen = true;
@@ -2950,13 +2956,13 @@ static void UpdateScan()
               ConfirmPeak(scanInfo.iSecond))))
         {
             UpdatePeakInfoForce();
-            ToggleRX(true);
             // Already on the peak. MR still needs the channel's modulation
-            // and bandwidth.
+            // and bandwidth, before the audio opens.
             if (spectrumChannelMode)
                 TuneToPeak();
             else
                 SelectPeakPosition();
+            ToggleRX(true);
             return;
         }
         UpdatePeakInfo();
@@ -3019,9 +3025,9 @@ static void UpdateStill()
     }
 }
 
-static void CloseListening(void)
+// noinline: inlined into its callers it costs 88 B more (measured).
+__attribute__((noinline)) static void CloseListening(void)
 {
-    ToggleRX(false);
     RestoreSpectrumScanRf();
     ResetScanStats();
     ResetPeak();
@@ -3312,7 +3318,6 @@ void APP_RunSpectrum()
     settings.listenBw = ListenBwFor(gTxVfo->CHANNEL_BANDWIDTH);
     spectrumScanListenBw = settings.listenBw;
     spectrumMrBwFixed = false;
-    spectrumScanModulation = gTxVfo->Modulation;
     spectrumDisplayModulation = gTxVfo->Modulation;
     currentState = previousState = SPECTRUM;
     monitorMode = false;
@@ -3363,13 +3368,12 @@ void APP_RunSpectrum()
     // channel's scrambler (RADIO_SetupRegisters -> RADIO_ApplyScramble).
     BK4819_DisableScramble();
 
-    // Always mute the radio on entry, even if the main screen reopened
-    // the speaker since the previous Spectrum session.
+    // Always mute the radio on entry (SetSweepModulation does), even if the
+    // main screen reopened the speaker since the previous Spectrum session.
     isListening = true;
     newScanStart = true;
     scanStartFromLeft = true;
-    ToggleRX(false);
-    RADIO_SetModulation(settings.modulationType = gTxVfo->Modulation);
+    SetSweepModulation();
 
     SetListenFilter();
 
