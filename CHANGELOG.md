@@ -24,14 +24,15 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   with CTCSS and DCS. Opened from an AM VFO, it used the AM demodulator. No need
   to reinstall it.
 - **Dual RX** and **Full RX** stopped alternating after closing ACARS RX, APRS
-  RX, APRS DIGI, KISS TNC, Sonde MTS01 or EPIRB 406. The radio stayed on one
-  channel until a signal there, a transmission or F+2.
+  RX, APRS TX, APRS DIGI, KISS TNC, Sonde MTS01 or EPIRB 406. The radio stayed on
+  one channel until a signal there, a transmission, F+2 or battery saving.
 - **SetNFM**: confirming the menu keyed the transmitter for about 10 ms on the
   VFO's frequency, without checking F Lock or TXLock.
 - **`*` in the menu**: pressing it while the radio was receiving on another VFO
-  made the firmware act as if the main VFO were on the air. In CROSS, the tone
-  search in RxCTCS and RxDCS now depends on the main VFO's mode, the one it
-  listens to.
+  made the firmware act as if the main VFO were on the air. In DUAL RX RESPOND,
+  the PTT then transmitted on the main VFO; it now answers on the VFO that was
+  receiving. In CROSS, the tone search in RxCTCS and RxDCS now depends on the
+  main VFO's mode, the one it listens to.
 - **F+1** on the 470 MHz band jumps to 1 GHz, but only on the screen: reception
   stayed on the old frequency until the next change, and so did a transmission.
   Both now follow the screen. As with a typed frequency, tones, offset and
