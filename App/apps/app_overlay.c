@@ -628,9 +628,9 @@ static void app_radio_tune(uint32_t frequency)
         FUNCTION_Select(FUNCTION_FOREGROUND);
     gDualWatchActive = false;
     gScheduleDualWatch = false;
+    /* AM in 108-137 MHz, FM elsewhere. ACARS RX needs the AM demodulator. */
     RADIO_InitInfo(&app_radio_vfo,
                    FREQ_CHANNEL_FIRST + FREQUENCY_GetBand(frequency), frequency);
-    app_radio_vfo.Modulation = MODULATION_FM;
     app_radio_vfo.CHANNEL_BANDWIDTH = BANDWIDTH_WIDE;
     /* HIGH, as radio_tune always gave; an app that transmits at another
      * level calls the official tx_power() afterwards. */

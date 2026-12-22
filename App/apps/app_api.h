@@ -400,10 +400,10 @@ typedef struct gogu_api {
                         uint8_t tone_type, bool single_frequency, uint16_t channel);
 
     /* Temporary private RF target.
-     * Builds a non-persistent FM wide VFO at frequency (x10 Hz) with HIGH
-     * output power; an app that transmits at another power calls the official
-     * tx_power() after it. The loader restores the user's selected Full
-     * Watch/A/B target when the app returns. */
+     * Builds a non-persistent wide VFO at frequency (x10 Hz), AM in 108-137 MHz
+     * and FM elsewhere, with HIGH output power; an app that transmits at another
+     * power calls the official tx_power() after it. The loader restores the
+     * user's selected Full Watch/A/B target when the app returns. */
     void (*radio_tune)(uint32_t frequency);
 
     /* Shared APRS profile receive target.

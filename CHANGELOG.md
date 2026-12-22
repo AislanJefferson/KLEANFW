@@ -15,6 +15,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   reception left the audio a little lower until the next signal: about 2 dB
   with the usual calibration (DAC gain 14 instead of 15), in every mode. The
   level now stays the same.
+- **ACARS RX**: the app listened with the FM demodulator settings, because the
+  firmware forced FM on the frequency it opens. It now gets AM, as the app
+  expects. The other apps do not change. Not confirmed yet with a real ACARS
+  signal.
 
 ## KLEANFW 0.4.7 — 2026-12-22
 
