@@ -613,7 +613,7 @@ SET_NFM_LIST = ["NARROW", "NARROWER"]
 
 # Set RxA value
 SET_RXA_FM_LIST = ["FLAT", "CLEAN", "MID", "BOOST", "MAX"]
-SET_RXA_AM_LIST = ["SHARP", "STOCK", "OPEN"]
+SET_RXA_AM_LIST = ["SHARP", "STOCK", "OPEN", "SOFT"]
 
 # Set KEY value
 SET_KEY_LIST = ["MENU", "KEY_UP", "KEY_DOWN", "KEY_EXIT", "KEY_STAR"]
@@ -2830,10 +2830,11 @@ class UVK5RadioEgzumer(chirp_common.CloneModeRadio):
         tmpsetrxaam = list_def(_mem.set_rxa_am, SET_RXA_AM_LIST, 0)
         val = RadioSettingValueList(SET_RXA_AM_LIST, SET_RXA_AM_LIST[tmpsetrxaam])
         SetRxAAMSetting = RadioSetting("set_rxa_am", "Set RxA (SetRxA) AM", val)
-        SetRxAAMSetting.set_doc('SetRxA: Set Rx FM Audio profile \n' + \
-                              '* TIGHT \n' + \
-                              '* CLEAN \n' + \
-                              '* OPEN')
+        SetRxAAMSetting.set_doc('SetRxA: Set Rx AM Audio profile \n' + \
+                              '* SHARP \n' + \
+                              '* STOCK \n' + \
+                              '* OPEN \n' + \
+                              '* SOFT')
 
         # Set_KEY f4hwn
         tmpsetkey = list_def(_mem.set_key, SET_KEY_LIST, 0)

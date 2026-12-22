@@ -912,7 +912,7 @@ void ACTION_MainOnly(void)
 void ACTION_RxA(void)
 {
     if(gRxVfo->Modulation == MODULATION_AM)
-        gSetting_set_audio_am = (gSetting_set_audio_am + 1) % 3;
+        gSetting_set_audio_am = (gSetting_set_audio_am + 1) % 4;
     else if (gRxVfo->Modulation == MODULATION_FM)
         gSetting_set_audio_fm = (gSetting_set_audio_fm + 1) % 5;
 

@@ -20,6 +20,13 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   expects. The other apps do not change. Not confirmed yet with a real ACARS
   signal.
 
+### Added
+
+- **SetRxA** in AM: new `SOFT` profile, with the register values of the
+  original UV-K1 firmware: less hiss and a duller voice than `SHARP`, which
+  stays the default. The profile also appears in the RxA side-key action and in
+  the CHIRP module. Going back to 0.4.7 or earlier turns `SOFT` into `SHARP`.
+
 ### Changed
 
 - **Spectrum (F+5)** in AM: with a 12.5k or 6.25k bandwidth, listening now uses

@@ -254,7 +254,7 @@ void SETTINGS_InitEEPROM(void)
     // 0xA000..0xA007
     #ifdef ENABLE_FEAT_F4HWN_AUDIO
         gSetting_set_audio_fm = ((Data[0] & 0x0F) < 5) ? (Data[0] & 0x0F) : 0;
-        gSetting_set_audio_am = (((Data[0] >> 4) & 0x0F) < 3) ? ((Data[0] >> 4) & 0x0F) : 0;
+        gSetting_set_audio_am = (((Data[0] >> 4) & 0x0F) < 4) ? ((Data[0] >> 4) & 0x0F) : 0;
     #endif
     gEeprom.SQUELCH_LEVEL        = (Data[1] < 10) ? Data[1] : 1;
     gEeprom.TX_TIMEOUT_TIMER     = (Data[2] > 4 && Data[2] < 180) ? Data[2] : 11;

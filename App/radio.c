@@ -104,12 +104,11 @@ const char gModulationStr[MODULATION_UKNOWN][4] = {
     {   //  | 0x2b || 0x2f || 0x54 || 0x55 |
         //
         // REG_2B RX bits: <10> HPF 300 Hz off, <9> LPF 3 kHz off, <8> de-emphasis off.
-        // All AM profiles turn de-emphasis off (it is an FM-only curve).
-        // The original UV-K1 firmware used REG_2B = 0x0400 (de-emphasis on),
-        // which none of these profiles reproduces.
+        // De-emphasis is an FM curve; only SOFT keeps it on, as the original
+        // UV-K1 firmware does.
         // REG_54/55: 300 Hz RX AF response coefficients in the register table,
-        // which gives only their default, 0x9009/0x31A9. SHARP and STOCK keep
-        // it and differ only in REG_2B.
+        // which gives only their default, 0x9009/0x31A9. All but OPEN keep it
+        // and differ only in REG_2B.
         static const uint16_t am_profiles[][4] = {
             // SHARP: HPF 300 Hz on, LPF 3 kHz off -> brighter, more hiss
             {0x0300, 0x9990, 0x9009, 0x31A9},
@@ -118,7 +117,11 @@ const char gModulationStr[MODULATION_UKNOWN][4] = {
             {0x0500, 0x9990, 0x9009, 0x31A9},
 
             // OPEN: same REG_2B as SHARP, with the experimental REG_54/55 pair
-            {0x0300, 0x9990, 0x8846, 0x38C0}
+            {0x0300, 0x9990, 0x8846, 0x38C0},
+
+            // SOFT: the original UV-K1 firmware's values. HPF 300 Hz off, LPF
+            // 3 kHz and de-emphasis on -> least hiss, duller voice
+            {0x0400, 0x9990, 0x9009, 0x31A9}
         };
 
         if (profile >= ARRAY_SIZE(am_profiles))

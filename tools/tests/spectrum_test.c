@@ -30,6 +30,7 @@ static bool GPIO_IsPttPressed(void) { return ptt; }
 #include "app/app.h"
 #include "app/dtmf.h"
 #include "audio.h"
+#include "ui/menu.h"
 #include "ui/ui.h"
 GUI_DisplayType_t gScreenToDisplay, gRequestDisplayScreen;
 BEEP_Type_t gBeepToPlay;
@@ -49,6 +50,8 @@ void GENERIC_Key_PTT(bool bKeyPressed) { assert(0); }
 void SCANNER_Start(bool singleFreq) { assert(0); }
 char DTMF_GetCharacter(const unsigned int code) { assert(0); return 0xFF; }
 void DTMF_Append(char Code) { assert(0); }
+bool DTMF_ValidateCodes(char *pCode, const unsigned int size) { return false; }
+const char Version[16] = "KLEANFW test";
 void BK4819_RX_TurnOn(void) {}
 void FUNCTION_Init(void) {}
 void FUNCTION_Select(FUNCTION_Type_t Function) {}
@@ -1913,6 +1916,7 @@ static const Demodulator_t demodulators[] = {
     {MODULATION_AM,  0, 0x6F5C, 0x7434, 0x0300, 0x9990, 0x9009, 0x31A9}, // SHARP
     {MODULATION_AM,  1, 0x6F5C, 0x7434, 0x0500, 0x9990, 0x9009, 0x31A9}, // STOCK
     {MODULATION_AM,  2, 0x6F5C, 0x7434, 0x0300, 0x9990, 0x8846, 0x38C0}, // OPEN
+    {MODULATION_AM,  3, 0x6F5C, 0x7434, 0x0400, 0x9990, 0x9009, 0x31A9}, // SOFT
     {MODULATION_USB, 0, 0x6B5A, 0x7400, 0x0000, 0x9890, 0x9009, 0x31A9},
 };
 
@@ -1958,6 +1962,25 @@ static void test_demodulators(void)
         }
     gSetting_set_rxg = true;
     gSetting_set_audio_fm = gSetting_set_audio_am = 0;
+}
+
+// The SetRxA choices share one byte and survive a power cycle.
+static void test_profile_storage(void)
+{
+    reset();
+    for (unsigned fm = 0; fm < 5; ++fm)
+        for (unsigned am = 0; am < ARRAY_SIZE(gSubMenu_SET_AUD_AM); ++am)
+        {
+            gSetting_set_audio_fm = fm;
+            gSetting_set_audio_am = am;
+            SETTINGS_SaveSettings();
+            gSetting_set_audio_fm = gSetting_set_audio_am = 0xFF;
+            SETTINGS_InitEEPROM();
+            assert(gSetting_set_audio_fm == fm && gSetting_set_audio_am == am);
+        }
+    flash[0xA000] = 0xFF; // erased: the defaults
+    SETTINGS_InitEEPROM();
+    assert(!gSetting_set_audio_fm && !gSetting_set_audio_am);
 }
 
 // The main screen's receive filter, by modulation, W/N and SetNFM.
@@ -3220,6 +3243,7 @@ int main(void)
     test_seek();
     test_channel_profile();
     test_demodulators();
+    test_profile_storage();
     test_main_filters();
     test_fixed_listen_filter();
     test_peak_height();

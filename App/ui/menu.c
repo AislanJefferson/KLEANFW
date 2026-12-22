@@ -463,7 +463,8 @@ const char gSubMenu_SCRAMBLER[][7] =
         {
             "SHARP",
             "STOCK",
-            "OPEN"
+            "OPEN",
+            "SOFT"
         };
     #endif
 

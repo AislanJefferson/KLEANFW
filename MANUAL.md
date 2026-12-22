@@ -793,7 +793,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | **MicBar** | OFF, ON | ON | Barra de áudio do microfone no TX |
 | **Beep** | OFF, ON | ON | Bipe das teclas |
 | **SetVol** | OFF, 01–63 | 58 | Volume de RX |
-| **SetRxA** | FM: FLAT, CLEAN, MID, BOOST, MAX · AM: SHARP, STOCK, OPEN · USB | FLAT / SHARP | Perfil de áudio de RX |
+| **SetRxA** | FM: FLAT, CLEAN, MID, BOOST, MAX · AM: SHARP, STOCK, OPEN, SOFT · USB | FLAT / SHARP | Perfil de áudio de RX |
 | **SetRxG** | OFF, ON | ON | Gate de áudio de RX |
 | **CllVol** | LOW, HIGH | HIGH | Nível do tom do CALLTX |
 
@@ -831,7 +831,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **O que faz**: aplica uma "equalização" ao áudio recebido. As opções dependem da modulação do VFO atual, que aparece no selo do canto.
 - **Opções**:
   - FM: `FLAT` (sem alteração), `CLEAN` (menos chiado), `MID`, `BOOST` (mais presença), `MAX`.
-  - AM: `SHARP`, `STOCK`, `OPEN`.
+  - AM: `SHARP` (corta os graves, som mais claro e mais chiado), `STOCK` (mantém os graves e corta acima de 3 kHz), `OPEN` (experimental), `SOFT` (o ajuste do firmware original do UV-K1: menos chiado e voz mais abafada).
   - USB: sem opções.
 - **Padrão**: FLAT (FM) e SHARP (AM).
 - **Quando mudar**: `CLEAN` em sinais com muito chiado; `BOOST`/`MAX` em ambientes barulhentos.
