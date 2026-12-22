@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #define DRIVER_GPIO_H
 static bool audio;
 static void GPIO_EnableAudioPath(void) { audio = true; }
@@ -142,13 +143,30 @@ void BK4819_SetFilterBandwidth(BK4819_FilterBandwidth_t bw, bool weak)
     spi_reg43_writes++;
     regs[0x43] = 0x100 + bw;
 }
-void BK4819_SetAF(BK4819_AF_Type_t af) {}
+static BK4819_AF_Type_t af_route;
+void BK4819_SetAF(BK4819_AF_Type_t af) { af_route = af; }
 void BK4819_InitAGC(bool am) {}
 void BK4819_SetAGC(bool on) {}
 void BK4819_EnterBypass(void) {}
 void BK4819_EnterRaw(void) {}
 void BK4819_ExitBypass(void) {}
-void BK4819_SetRegValue(RegisterSpec spec, uint16_t value) {}
+void BK4819_SetRegValue(RegisterSpec spec, uint16_t value)
+{
+    regs[spec.num] = (regs[spec.num] & ~(spec.mask << spec.offset)) | (value << spec.offset);
+}
+// Only RADIO_SetupRegisters() and RADIO_SetTxParameters() reach these.
+void BK4819_SetupPowerAmplifier(const uint8_t bias, const uint32_t f) {}
+void BK4819_SetupSquelch(uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint8_t e, uint8_t f) {}
+void BK4819_SetRxAudioGain(void) {}
+void BK4819_SetCTCSSFrequency(uint32_t f) {}
+void BK4819_SetTailDetection(const uint32_t f) {}
+void BK4819_SetCDCSSCodeWord(uint32_t code) {}
+void BK4819_EnableScramble(uint8_t type) {}
+void BK4819_SetCompander(const unsigned int mode) {}
+void BK4819_DisableVox(void) {}
+void BK4819_EnableDTMF(void) {}
+void BK4819_PrepareTransmit(void) {}
+void BK4819_ExitSubAu(void) {}
 bool SCANNER_IsScanning(void) { return false; }
 void APP_StartListening(FUNCTION_Type_t function) { assert(0); }
 
@@ -1870,6 +1888,96 @@ static void test_channel_profile(void)
     assert(settings.listenBw == BK4819_FILTER_BW_WIDE && regs[0x43] == filter);
 }
 
+// Every register RADIO_SetModulation() owns, by modulation and SetRxA profile.
+// Each state is entered from every other one: nothing may be left behind.
+typedef struct {
+    ModulationMode_t modulation;
+    uint8_t profile;
+    uint16_t r42, r2a, r2b, r2f, r54, r55;
+} Demodulator_t;
+
+static const Demodulator_t demodulators[] = {
+    {MODULATION_FM,  0, 0x6B5A, 0x7400, 0x0000, 0x9890, 0x9009, 0x3200}, // FLAT
+    {MODULATION_FM,  1, 0x6B5A, 0x7400, 0x0000, 0x9890, 0x9009, 0x33A9}, // CLEAN
+    {MODULATION_FM,  2, 0x6B5A, 0x7400, 0x0000, 0x9890, 0x9009, 0x3600}, // MID
+    {MODULATION_FM,  3, 0x6B5A, 0x7400, 0x0000, 0x9890, 0x8546, 0x3AF0}, // BOOST
+    {MODULATION_FM,  4, 0x6B5A, 0x7400, 0x0000, 0x9890, 0x8566, 0x3D00}, // MAX
+    {MODULATION_AM,  0, 0x6F5C, 0x7434, 0x0300, 0x9990, 0x9009, 0x31A9}, // SHARP
+    {MODULATION_AM,  1, 0x6F5C, 0x7434, 0x0500, 0x9990, 0x9009, 0x31A9}, // STOCK
+    {MODULATION_AM,  2, 0x6F5C, 0x7434, 0x0300, 0x9990, 0x8846, 0x38C0}, // OPEN
+    {MODULATION_USB, 0, 0x6B5A, 0x7400, 0x0000, 0x9890, 0x9009, 0x31A9},
+};
+
+static void set_demodulator(const Demodulator_t *d)
+{
+    if (d->modulation == MODULATION_FM)
+        gSetting_set_audio_fm = d->profile;
+    else
+        gSetting_set_audio_am = d->profile;
+    RADIO_SetModulation(d->modulation);
+}
+
+static void check_demodulator(const Demodulator_t *d)
+{
+    const bool am = d->modulation == MODULATION_AM;
+    const bool usb = d->modulation == MODULATION_USB;
+    assert(regs[0x31] == (0x2088 | am)); // the other bits belong to others
+    assert(regs[0x42] == d->r42 && regs[0x2A] == d->r2a);
+    assert(regs[0x2B] == d->r2b && regs[0x2F] == d->r2f);
+    assert(regs[0x54] == d->r54 && regs[0x55] == d->r55);
+    assert(regs[0x3D] == (usb ? 0 : 0x2AAB));
+    assert(af_route == (usb ? BK4819_AF_BASEBAND2 : BK4819_AF_FM));
+    assert(regs[0x73] == (0x4681 | (d->modulation == MODULATION_FM ? 0 : 0x10))); // AFC off
+    assert(regs[0x48] == 0xB3AF);                                                // DAC 0xF
+    assert(regs[0x28] == (0x0A40 | (gSetting_set_rxg ? 0x100 : 0)));             // noise gate
+}
+
+static void test_demodulators(void)
+{
+    reset();
+    regs[0x31] = 0x2088;
+    regs[0x28] = 0x0A40;
+    regs[0x48] = 0xB3A0;
+    regs[0x73] = 0x4681;
+    for (unsigned from = 0; from < ARRAY_SIZE(demodulators); ++from)
+        for (unsigned to = 0; to < ARRAY_SIZE(demodulators); ++to)
+        {
+            gSetting_set_rxg = (from ^ to) & 1;
+            set_demodulator(&demodulators[from]);
+            check_demodulator(&demodulators[from]);
+            set_demodulator(&demodulators[to]);
+            check_demodulator(&demodulators[to]);
+        }
+    gSetting_set_rxg = true;
+    gSetting_set_audio_fm = gSetting_set_audio_am = 0;
+}
+
+// The main screen's receive filter, by modulation, W/N and SetNFM.
+void __real_RADIO_SetupRegisters(bool foreground);
+static void test_main_filters(void)
+{
+    static const BK4819_FilterBandwidth_t filters[][3] = { // W, N, N with SetNFM
+        [MODULATION_FM]  = {BK4819_FILTER_BW_WIDE, BK4819_FILTER_BW_NARROW, BK4819_FILTER_BW_NARROWER},
+        [MODULATION_AM]  = {BK4819_FILTER_BW_WIDE, BK4819_FILTER_BW_AM, BK4819_FILTER_BW_AM},
+        [MODULATION_USB] = {BK4819_FILTER_BW_WIDE, BK4819_FILTER_BW_NARROW, BK4819_FILTER_BW_NARROWER},
+    };
+    // radio.c mutes the speaker through the real GPIO port.
+    void *const gpio = (void *)0x50000000;
+    assert(mmap(gpio, 0x2000, PROT_READ | PROT_WRITE,
+                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == gpio);
+    reset();
+    for (unsigned mod = 0; mod < ARRAY_SIZE(filters); ++mod)
+        for (unsigned w = 0; w < 3; ++w)
+        {
+            gRxVfo->Modulation = mod;
+            gRxVfo->CHANNEL_BANDWIDTH = w ? BANDWIDTH_NARROW : BANDWIDTH_WIDE;
+            gSetting_set_nfm = w == 2;
+            __real_RADIO_SetupRegisters(false);
+            assert(regs[0x43] == 0x100 + filters[mod][w]);
+        }
+    gSetting_set_nfm = false;
+}
+
 // PTT in MR with no reception: until RX opens, the fixed listen measures on
 // the sweep filter. The channel's wider one reads more noise.
 static void test_fixed_listen_filter(void)
@@ -3103,6 +3211,8 @@ int main(void)
     test_range_calibration();
     test_seek();
     test_channel_profile();
+    test_demodulators();
+    test_main_filters();
     test_fixed_listen_filter();
     test_peak_height();
     test_main_interface();

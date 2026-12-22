@@ -34,7 +34,7 @@ flags = ['-std=gnu11', '-funsigned-char', '-Wno-c23-extensions', '-DSQL_TONE=550
          '-DPY32F071x8', '-DPRINTF_INCLUDE_CONFIG_H']
 sources = ['tools/tests/spectrum_test.c', 'App/app/main.c',
            'App/app/chFrScanner.c', 'App/radio.c', 'App/settings.c', 'App/misc.c',
-           'App/frequencies.c', 'App/ui/helper.c', 'App/ui/inputbox.c', 'App/ui/main.c',
+           'App/frequencies.c', 'App/dcs.c', 'App/ui/helper.c', 'App/ui/inputbox.c', 'App/ui/main.c',
            'App/bitmaps.c', 'App/font.c', 'App/external/printf/printf.c']
 
 with tempfile.TemporaryDirectory(prefix='kleanfw-spectrum-') as tmp:
