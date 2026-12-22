@@ -1357,7 +1357,10 @@ void UI_MAIN_TimeSlice500ms(void)
 #endif
 
         if(FUNCTION_IsRx() && !CHFRSCANNER_HidingPriorityHop()) {
-            DisplayRSSIBar(true);
+            // Transfers to the LCD can be heard as clicks on a weak AM signal:
+            // refresh the meter every 2 s there, not every 500 ms.
+            if (gRxVfo->Modulation != MODULATION_AM || (gBatteryCheckCounter & 3) == 0)
+                DisplayRSSIBar(true);
         }
 #ifdef ENABLE_FEAT_F4HWN // Blink Green Led for white...
         else if(gSetting_set_eot > 0 && RxBlinkLed == 2)

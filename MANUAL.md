@@ -737,6 +737,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **O que faz**: escolhe o desenho das barras de sinal durante a recepção e da barra do microfone (`MicBar`) durante a transmissão. Só o desenho muda; a posição das barras é a mesma.
 - **Opções**: `TINY` (barras baixas, todas da mesma altura), `CLASSIC` (barras que crescem de altura, até 6 px).
 - **Padrão**: TINY.
+- **Atenção**: em AM, o medidor e a seta de RX da tela principal são atualizados a cada 2 s, e não a cada 0,5 s, para reduzir cliques no áudio de sinais fracos.
 
 #### `SetGUI`: estilo da tela principal
 
