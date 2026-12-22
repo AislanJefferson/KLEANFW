@@ -65,7 +65,8 @@ enum {
     VFO_CONFIGURE_NONE = 0,
     VFO_CONFIGURE,
     VFO_CONFIGURE_RELOAD,
-    VFO_CONFIGURE_SPECTRUM  // keep the exact peak on the immediate VFO reload
+    VFO_CONFIGURE_SPECTRUM, // keep the exact peak on the immediate VFO reload
+    VFO_CONFIGURE_IN_PLACE  // derive the RF state again from RAM, without a reload
 };
 
 enum AlarmState_t {

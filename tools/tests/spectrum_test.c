@@ -87,7 +87,8 @@ void PY25Q16_WriteBuffer(uint32_t addr, const void *p, uint32_t len, bool append
     memcpy(flash + addr, p, len);
 }
 void PY25Q16_Flush(void) {}
-void __wrap_RADIO_SetupRegisters(bool foreground) {}
+static unsigned register_setups;
+void __wrap_RADIO_SetupRegisters(bool foreground) { register_setups++; }
 void BK4819_SetFrequency(uint32_t f)
 {
     assert(ValidRx(f));
@@ -1997,6 +1998,52 @@ static void test_profile_storage(void)
     assert(!gSetting_set_audio_fm && !gSetting_set_audio_am);
 }
 
+// F+1 on the 470 MHz band: RX and TX go to 1 GHz, the selection stays and
+// nothing is saved.
+static void test_jump_to_1ghz(void)
+{
+    for (unsigned slot = 0; slot < 4; ++slot)
+        for (unsigned reverse = 0; reverse < 2; ++reverse)
+        {
+            reset();
+            gEeprom.DUAL_WATCH = DUAL_WATCH_FULL;
+            for (unsigned i = 0; i < 2; ++i)
+            {
+                memory(i + 40, 14512500, 1);
+                gEeprom.SCANLIST_PRIORITY_CH[i] = i + 40;
+            }
+            for (unsigned i = 0; i < slot; ++i)
+                assert(APP_FullWatchSelectNextTx());
+            VFO_Info_t *const v = gTxVfo;
+            RADIO_InitInfo(v, FREQ_CHANNEL_FIRST + BAND7_470MHz, 50000000);
+            v->freq_config_RX.CodeType = CODE_TYPE_CONTINUOUS_TONE;
+            v->FrequencyReverse = reverse;
+            v->TX_OFFSET_FREQUENCY_DIRECTION = reverse ? TX_OFFSET_FREQUENCY_DIRECTION_SUB : TX_OFFSET_FREQUENCY_DIRECTION_OFF;
+            v->TX_OFFSET_FREQUENCY = 500000;
+            RADIO_RefreshFrequencies(v);
+            static uint8_t before[sizeof(flash)];
+            memcpy(before, flash, sizeof(flash));
+            register_setups = 0;
+
+            gWasFKeyPressed = true;
+            MAIN_ProcessKeys(KEY_1, true, false);
+            MAIN_ProcessKeys(KEY_1, false, false);
+            finish_key();
+            assert(gTxVfo == v && gRxVfo == v && register_setups == 1); // retuned
+            assert(v->pRX->Frequency == 100000000 && v->pTX->Frequency == 100000000);
+            assert(v->pRX->CodeType == CODE_TYPE_OFF);
+            assert(gVfoConfigureMode == VFO_CONFIGURE_NONE);
+            assert(!memcmp(before, flash, sizeof(flash)));
+
+            // The next one leaves the band.
+            gWasFKeyPressed = true;
+            MAIN_ProcessKeys(KEY_1, true, false);
+            MAIN_ProcessKeys(KEY_1, false, false);
+            assert(gTxVfo->Band == BAND1_50MHz);
+        }
+    reset();
+}
+
 // The main screen's receive filter, by modulation, W/N and SetNFM.
 void __real_RADIO_SetupRegisters(bool foreground);
 static void test_main_filters(void)
@@ -3261,6 +3308,7 @@ int main(void)
     test_demodulators();
     test_profile_storage();
     test_main_filters();
+    test_jump_to_1ghz();
     test_fixed_listen_filter();
     test_peak_height();
     test_main_interface();

@@ -32,6 +32,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   made the firmware act as if the main VFO were on the air. In CROSS, the tone
   search in RxCTCS and RxDCS now depends on the main VFO's mode, the one it
   listens to.
+- **F+1** on the 470 MHz band jumps to 1 GHz, but only on the screen: reception
+  stayed on the old frequency until the next change, and so did a transmission.
+  Both now follow the screen. As with a typed frequency, tones, offset and
+  Reverse are turned off. The jump is still not saved.
 
 ### Added
 

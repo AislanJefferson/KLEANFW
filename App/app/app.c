@@ -3279,11 +3279,16 @@ Skip:
     }
 
     if (gVfoConfigureMode != VFO_CONFIGURE_NONE) {
+        if (gVfoConfigureMode == VFO_CONFIGURE_IN_PLACE
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
-        if (APP_FullWatchManualTxSelected()) {
+            || APP_FullWatchManualTxSelected()
+#endif
+        ) {
             /* The selected priority channel is a virtual VFO object, not one
              * of gEeprom.VfoInfo[]. Reapply derived RF state in place so a
-             * menu edit cannot fall back to the physical B VFO. */
+             * menu edit cannot fall back to the physical B VFO.
+             * VFO_CONFIGURE_IN_PLACE asks for the same on A or B, whose
+             * frequency is not in flash. */
             RADIO_SelectVfos();
             RADIO_RefreshFrequencies(gTxVfo);
             RADIO_ConfigureSquelchAndOutputPower(gTxVfo);
@@ -3294,9 +3299,7 @@ Skip:
                 gRequestDisplayScreen = DISPLAY_MAIN;
             gVfoConfigureMode = VFO_CONFIGURE_NONE;
             gFlagResetVfos = false;
-        } else
-#endif
-        {
+        } else {
             if (gFlagResetVfos) {
                 RADIO_ConfigureChannel(0, gVfoConfigureMode);
                 RADIO_ConfigureChannel(1, gVfoConfigureMode);

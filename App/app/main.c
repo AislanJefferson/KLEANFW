@@ -487,7 +487,9 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
 
 #ifdef ENABLE_WIDE_RX
             if(gTxVfo->Band == BAND7_470MHz && gTxVfo->pRX->Frequency < _1GHz_in_KHz) {
-                    gTxVfo->pRX->Frequency = _1GHz_in_KHz;
+                    // Not saved: the band keeps its stored frequency.
+                    RADIO_SetSimplexFrequency(gTxVfo, _1GHz_in_KHz);
+                    gVfoConfigureMode = VFO_CONFIGURE_IN_PLACE;
                     return;
             }
 #endif
