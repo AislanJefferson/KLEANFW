@@ -824,7 +824,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Opções**: `OFF` ou de 01 a 63.
 - **Padrão**: 58.
 - **Quando mudar**: diminua se o áudio distorce mesmo com o botão baixo. Aumente se, com o botão no máximo, ainda está baixo.
-- **Atenção**: o novo volume vale na hora, enquanto você ajusta.
+- **Atenção**: o novo volume vale quando você confirma com **MENU**.
 
 #### `SetRxA`: perfil de áudio de RX
 
@@ -1509,7 +1509,7 @@ Na escuta fixa, o ajuste fino e a troca de modulação preservam a janela do gr�
 - **Spectrum em VFO**: o rádio vai para o VFO (ou continua nele), mesmo que a frequência esteja salva num canal MR (nada do canal é aplicado). A frequência entra como se tivesse sido digitada, mas com a largura de banda da escuta do Spectrum: 25k vira **W**, 12,5k vira **N** e 6,25k vira **N+**. Como N+ é a opção global **SetNFM**, ela é ligada ou desligada para bater com o Spectrum, o que vale para todos os canais Narrow. Modulação, passo e potência são os do VFO. Tons, offset e reverse são zerados. Na transferência, o rádio conserva a frequência exata do pico ou do ajuste fino. Por exemplo, 145,123 MHz continua em 145,123 MHz mesmo com passo de 12,5 kHz. Ao recarregar o VFO depois, o rádio volta a aplicar o arredondamento normal.
 - Em **FULL RX RESPOND** e **MAIN TX FULL RX**, se **C ou D** estiver selecionado, o segundo **PTT** substitui o canal ou a frequência dessa posição na RAM. A, B e os valores de `PriCh1` e `PriCh2` ficam preservados.
 
-A largura de banda de escuta começa igual à do VFO ou canal ativo ao apertar F+5 (W = 25k, N = 12,5k, N com SetNFM = 6,25k), e o filtro é o mesmo que o rádio usa nesses modos.
+A largura de banda de escuta começa igual à do VFO ou canal ativo ao apertar F+5 (W = 25k, N = 12,5k, N com SetNFM = 6,25k). O filtro é o mesmo da tela principal, exceto em AM com `N`: a tela principal usa um filtro próprio de AM, de 3,5 kHz, e o Spectrum usa o de 12,5k ou 6,25k.
 
 ---
 

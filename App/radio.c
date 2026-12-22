@@ -107,8 +107,9 @@ const char gModulationStr[MODULATION_UKNOWN][4] = {
         // All AM profiles turn de-emphasis off (it is an FM-only curve).
         // The original UV-K1 firmware used REG_2B = 0x0400 (de-emphasis on),
         // which none of these profiles reproduces.
-        // REG_54/55 meaning is undocumented; SHARP and STOCK share the stock
-        // values and differ only in REG_2B.
+        // REG_54/55: 300 Hz RX AF response coefficients in the register table,
+        // which gives only their default, 0x9009/0x31A9. SHARP and STOCK keep
+        // it and differ only in REG_2B.
         static const uint16_t am_profiles[][4] = {
             // SHARP: HPF 300 Hz on, LPF 3 kHz off -> brighter, more hiss
             {0x0300, 0x9990, 0x9009, 0x31A9},
