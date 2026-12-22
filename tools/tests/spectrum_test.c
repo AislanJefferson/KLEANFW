@@ -1880,7 +1880,15 @@ static void test_channel_profile(void)
     calibrate();
     assert(isListening && tuned == carrier && settings.modulationType == MODULATION_AM);
     assert(settings.listenBw == BK4819_FILTER_BW_NARROW);
-    assert(regs[0x43] == 0x100 + BK4819_FILTER_BW_NARROW);
+    assert(regs[0x43] == 0x100 + BK4819_FILTER_BW_AM); // as on the main screen
+    // Key 6 during the reception: 6.25k, 25k and 12.5k again.
+    static const uint8_t filters[] = {BK4819_FILTER_BW_AM, BK4819_FILTER_BW_WIDE, BK4819_FILTER_BW_AM};
+    for (unsigned i = 0; i < ARRAY_SIZE(filters); ++i)
+    {
+        press(KEY_6, 4);
+        assert(isListening && regs[0x43] == 0x100 + filters[i]);
+    }
+    spectrumMrBwFixed = false;
     carrier = 0;
     for (unsigned i = 0; isListening && i < 200; ++i)
         Tick();

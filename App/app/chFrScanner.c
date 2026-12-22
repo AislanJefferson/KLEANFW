@@ -534,18 +534,7 @@ static void ScanFastApplyChannelShape(ModulationMode_t modulation)
     if (modulationChanged)
         RADIO_SetModulation(modulation);
 
-    if (modulation == MODULATION_AM)
-    {
-        BK4819_SetFilterBandwidth(RADIO_GetAMFilterBandwidth(gRxVfo), true);
-    }
-    else
-    {
-#ifdef ENABLE_AM_FIX
-        BK4819_SetFilterBandwidth(BK4819_FILTER_BW_WIDE, true);
-#else
-        BK4819_SetFilterBandwidth(BK4819_FILTER_BW_WIDE, false);
-#endif
-    }
+    RADIO_SetRxFilter(modulation, BK4819_FILTER_BW_WIDE);
 
     if (modulationChanged)
     {

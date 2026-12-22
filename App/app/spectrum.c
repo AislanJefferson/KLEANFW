@@ -908,6 +908,12 @@ static void SetScanFilter(void)
     BK4819_WriteRegister(BK4819_REG_43, (uint8_t)scanStepBWRegValues[effectiveStep]);
 }
 
+// The filter the main screen uses for this modulation and bandwidth.
+static void SetListenFilter(void)
+{
+    RADIO_SetRxFilter(settings.modulationType, settings.listenBw);
+}
+
 static void SelectPeakPosition(void)
 {
     scanInfo.f = peak.f;
@@ -925,7 +931,7 @@ static void TuneToPeak(void)
         if (!spectrumMrBwFixed)
             settings.listenBw = spectrumDisplayListenBw;
         RADIO_SetModulation(settings.modulationType);
-        BK4819_SetFilterBandwidth(settings.listenBw, false);
+        SetListenFilter();
     }
     SetF(scanInfo.f);
 }
@@ -1029,11 +1035,11 @@ static void ToggleRX(bool on)
         listen.checkCount = 1;
     #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
         listenT = 25;
-        BK4819_SetFilterBandwidth(settings.listenBw, false);
+        SetListenFilter();
         setTailFoundInterrupt();
     #else
         listenT = 1000;
-        BK4819_SetFilterBandwidth(settings.listenBw, false);
+        SetListenFilter();
     #endif
     }
     else
@@ -1367,7 +1373,7 @@ static void ResetSpectrumToDefaults()
     SetScanGeometry(S_STEP_25_0kHz, STEPS_64);
 
     RADIO_SetModulation(settings.modulationType);
-    BK4819_SetFilterBandwidth(settings.listenBw, false);
+    SetListenFilter();
 
     scanStartFromLeft = true;
 
@@ -1598,7 +1604,7 @@ static void ToggleListeningBW()
     }
     if (isListening)
     {
-        BK4819_SetFilterBandwidth(settings.listenBw, false);
+        SetListenFilter();
         ResetListenTolerance();
     }
     redrawScreen = true;
@@ -3181,7 +3187,7 @@ static void UpdateListening()
             return;
         }
         if (haveScanRssi)
-            BK4819_SetFilterBandwidth(settings.listenBw, false);
+            SetListenFilter();
     }
 
     if (isFullCheck)
@@ -3365,7 +3371,7 @@ void APP_RunSpectrum()
     ToggleRX(false);
     RADIO_SetModulation(settings.modulationType = gTxVfo->Modulation);
 
-    BK4819_SetFilterBandwidth(settings.listenBw, false);
+    SetListenFilter();
 
     // Keep F4HWN runtime scaling; MR mode has already been forced to manual.
     initialCalibrationPending = true;

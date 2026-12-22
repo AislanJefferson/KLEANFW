@@ -172,7 +172,9 @@ void     RADIO_ApplyScramble(const VFO_Info_t *pVfo, bool tx);
 #ifdef ENABLE_NOAA
     void RADIO_ConfigureNOAA(void);
 #endif
-BK4819_FilterBandwidth_t RADIO_GetAMFilterBandwidth(const VFO_Info_t *pVfo);
+/* The only path from a modulation and a width (W, N or N+) to the RX filter,
+ * for the main screen, the fast scan and Spectrum alike. */
+void     RADIO_SetRxFilter(ModulationMode_t modulation, BK4819_FilterBandwidth_t bw);
 /* FM filter a VFO really uses: its W/N (N is N+ with SetNFM), except that a
  * HOP channel always runs Wide, so both ends of a HOP link match. Only a TX
  * setup (tx) defers to the Messenger narrow-lock (FSK frame on HOP). */

@@ -20,6 +20,12 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   expects. The other apps do not change. Not confirmed yet with a real ACARS
   signal.
 
+### Changed
+
+- **Spectrum (F+5)** in AM: with a 12.5k or 6.25k bandwidth, listening now uses
+  the AM filter of the main screen (3.5 kHz, 3 kHz on a weak signal) instead of
+  the FM one, which closed to 2 kHz on a weak signal.
+
 ## KLEANFW 0.4.7 — 2026-12-22
 
 Spectrum (F+5): far fewer ticks while listening in VFO, and MR lists and A–B

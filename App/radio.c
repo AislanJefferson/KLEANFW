@@ -803,10 +803,13 @@ void RADIO_SelectVfos(void)
     RADIO_SelectCurrentVfo();
 }
 
-BK4819_FilterBandwidth_t RADIO_GetAMFilterBandwidth(const VFO_Info_t *pVfo)
+void RADIO_SetRxFilter(ModulationMode_t modulation, BK4819_FilterBandwidth_t bw)
 {
     // On BK4829, AM "wide" intentionally reuses the wider RF filter preset.
-    return (pVfo->CHANNEL_BANDWIDTH == BANDWIDTH_WIDE) ? BK4819_FILTER_BW_WIDE : BK4819_FILTER_BW_AM;
+    if (modulation == MODULATION_AM && bw != BK4819_FILTER_BW_WIDE)
+        bw = BK4819_FILTER_BW_AM;
+
+    BK4819_SetFilterBandwidth(bw, false);
 }
 
 BK4819_FilterBandwidth_t RADIO_GetFmBandwidth(const VFO_Info_t *pVfo, bool tx)
@@ -854,35 +857,13 @@ void RADIO_ApplyScramble(const VFO_Info_t *pVfo, bool tx)
 
 void RADIO_SetupRegisters(bool switchToForeground)
 {
-    BK4819_FilterBandwidth_t Bandwidth = RADIO_GetFmBandwidth(gRxVfo, false);
-
     AUDIO_AudioPathOff();
 
     gEnableSpeaker = false;
 
     BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, false);
 
-    if (gRxVfo->Modulation == MODULATION_AM)
-        BK4819_SetFilterBandwidth(RADIO_GetAMFilterBandwidth(gRxVfo), true);
-    else
-    {
-        switch (Bandwidth)
-        {
-            default:
-                Bandwidth = BK4819_FILTER_BW_WIDE;
-                [[fallthrough]];
-            case BK4819_FILTER_BW_WIDE:
-            case BK4819_FILTER_BW_NARROW:
-            case BK4819_FILTER_BW_NARROWER:
-#ifdef ENABLE_AM_FIX
-                BK4819_SetFilterBandwidth(Bandwidth,
-                    gRxVfo->Modulation == MODULATION_AM && gSetting_AM_fix);
-#else
-                BK4819_SetFilterBandwidth(Bandwidth, false);
-#endif
-                break;
-        }
-    }
+    RADIO_SetRxFilter(gRxVfo->Modulation, RADIO_GetFmBandwidth(gRxVfo, false));
 
     BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, false);
 
@@ -1255,7 +1236,7 @@ void RADIO_SetModulation(ModulationMode_t modulation)
                 BK4819_WriteRegister(0x55, 0x31a9);
             #endif
 
-            BK4819_SetFilterBandwidth(RADIO_GetAMFilterBandwidth(gRxVfo), true);
+            RADIO_SetRxFilter(modulation, gRxVfo->CHANNEL_BANDWIDTH);
             break;
         }
 

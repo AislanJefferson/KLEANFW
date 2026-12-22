@@ -944,18 +944,8 @@ void ACTION_Wn(void)
 
     pVfo->CHANNEL_BANDWIDTH = !pVfo->CHANNEL_BANDWIDTH;
 
-    if (pVfo->Modulation == MODULATION_AM)
-    {
-        BK4819_SetFilterBandwidth(RADIO_GetAMFilterBandwidth(pVfo), true);
-        return;
-    }
-
     // RX and TX alike: N is N+ with SetNFM
-    #ifdef ENABLE_AM_FIX
-        BK4819_SetFilterBandwidth(RADIO_GetFmBandwidth(pVfo, false), true);
-    #else
-        BK4819_SetFilterBandwidth(RADIO_GetFmBandwidth(pVfo, false), false);
-    #endif
+    RADIO_SetRxFilter(pVfo->Modulation, RADIO_GetFmBandwidth(pVfo, false));
 }
 
 void ACTION_BackLight(void)
