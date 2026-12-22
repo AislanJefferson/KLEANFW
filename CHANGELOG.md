@@ -22,9 +22,17 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   matches the last grid point and `8` can undo a `2` pan increment. Spectrum
   rechecks the VFO filter offset when the listening level shifts, so stale
   compensation is less likely to hold RX open.
+- **Spectrum (F+5)** in VFO, MR and A–B: the graph now stops below the scan
+  step and listening bandwidth. With the scale top at its lowest (`9`), or
+  with a strong signal near a corner, it was drawn over that text. The graph
+  is 27 rows high at every scale (was 32), and the dotted opening line is no
+  longer cut beside the text when it is at the top. -112 bytes.
 
-The Spectrum changes passed host tests with ASan and UBSan. All Spectrum
-test builds, including the complete build, were tested on the radio.
+The Spectrum changes passed host tests with ASan and UBSan and were tested on
+the radio.
+
+Image 120,516 / 120,832 bytes (-28 bytes vs 0.4.5, 316 bytes free); RAM
+15,616 / 16,384 bytes unchanged.
 
 ## KLEANFW 0.4.5 — 2026-12-21
 

@@ -45,7 +45,7 @@
 #include <string.h>
 
 static const uint8_t DrawingEndY  = 40;
-static const uint8_t DrawingTopY  =  8;  // Reserve top 8px for frequency display (gFrameBuffer[0])
+static const uint8_t DrawingTopY  = 13;  // Below the scan step and bandwidth text (y 7..11) and a blank row
 
 static const uint8_t U8RssiMap[] = {
     121,

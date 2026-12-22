@@ -1702,8 +1702,8 @@ uint8_t Rssi2Y(uint16_t rssi)
 {
     // Reserve DrawingEndY for the bottom axis. Mapping the weakest value to
     // the preceding row keeps the crest visible instead of merging it with
-    // the axis/ticks. The top still cannot overdraw the frequency display in
-    // gFrameBuffer[0] (pixels 0-7).
+    // the axis/ticks. The strongest one stops at DrawingTopY, below the text,
+    // also with the scale top at its lowest (key 9).
     return SPECTRUM_GRAPH_BOTTOM_Y -
            Rssi2PX(rssi, 0, SPECTRUM_GRAPH_BOTTOM_Y - DrawingTopY);
 }
@@ -2121,36 +2121,14 @@ static bool SpectrumColumnAtOrAboveY(const uint8_t *topY, uint8_t x, uint8_t y)
     return false;
 }
 
-static uint8_t GetScanStepTextWidth()
-{
-    return (sprintf(NULL, "%u", GetScanStep() / 100) + 4) * 4; // "%u.%02uk", 4 px advance per char
-}
-
-static uint8_t GetBwTextWidth()
-{
-    return (strlen(bwOptions[settings.listenBw]) * 4) + 4; // 4 px advance per char
-}
-
 static void DrawRssiTriggerLevel(const uint8_t *topY)
 {
     if (settings.rssiTriggerLevel == RSSI_MAX_VALUE || monitorMode)
         return;
-    // MR mode: one-row "<list> <count>" label on the left (up to 8 chars,
-    // 4 px each) and, on the right, room for the widest bandwidth label
-    // ("12.5k"), since it shows the peak channel's bandwidth while sweeping.
-    uint8_t leftTextX = 34;
-    uint8_t rightTextX = 106;
-    if (!spectrumChannelMode)
-    {
-        leftTextX = GetScanStepTextWidth() + 2;
-        rightTextX = 128 - GetBwTextWidth() - 2;
-    }
     uint8_t y = Rssi2Y(GetOpenLevel());
     for (uint8_t x = 0; x < 128; x += 2)
     {
         if (SpectrumColumnAtOrAboveY(topY, x, y))
-            continue;
-        if (y <= 12 && (x < leftTextX || x >= rightTextX))
             continue;
         if (gFrameBuffer[y / 8][x] & (1 << (y % 8)))
             continue;

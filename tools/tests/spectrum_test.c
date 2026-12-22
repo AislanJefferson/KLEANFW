@@ -1321,6 +1321,82 @@ static void test_display(void)
     }
 }
 
+// Text rows (y 0..11) and the blank row below them, free of graph pixels.
+static void check_text_rows(uint8_t text[2][LCD_WIDTH])
+{
+    assert(!memcmp(gFrameBuffer[0], text[0], LCD_WIDTH));
+    for (unsigned x = 0; x < LCD_WIDTH; ++x)
+        assert(!((gFrameBuffer[1][x] ^ text[1][x]) & 0x1f));
+}
+
+// Key 9 held to its limit sends every column to the top of the graph, which
+// must still stop below the scan step and listen bandwidth text.
+static void test_graph_labels(void)
+{
+    enum { VFO, RANGE, MR, MODES };
+    for (unsigned mode = VFO; mode < MODES; ++mode)
+    for (unsigned step = 0; step < (mode == MR ? 1 : ARRAY_SIZE(scanStepValues)); ++step)
+    for (unsigned bw = BK4819_FILTER_BW_WIDE; bw <= BK4819_FILTER_BW_NARROWER; ++bw)
+    {
+        reset();
+        if (mode == RANGE)
+        {
+            // Up to 50001 points: no step is promoted.
+            gScanRangeStart = 14500000;
+            gScanRangeStop = 14550000;
+        }
+        if (mode == MR)
+        {
+            for (unsigned i = 0; i < 16; ++i)
+                memory(i, 14500000 + 2500 * i, 1);
+            ToggleSpectrumMode();
+        }
+        else
+        {
+            SetScanGeometry(step, STEPS_128);
+            assert(effectiveStep == step);
+            RearmRuntimeState();
+        }
+        assert(spectrumChannelMode == (mode == MR));
+        sweep();
+        for (unsigned i = 0; i < bw; ++i)
+            press(KEY_6, 4);
+        assert(!bw || settings.listenBw == bw);
+
+        // Reference: the text alone, without samples or trigger line.
+        uint8_t text[2][LCD_WIDTH], left = 0, right = 0, below = 0;
+        memset(rssiHistory, 0, sizeof(rssiHistory));
+        settings.rssiTriggerLevel = RSSI_MAX_VALUE;
+        Render();
+        memcpy(text, gFrameBuffer, sizeof(text));
+        for (unsigned x = 0; x < LCD_WIDTH; ++x)
+        {
+            left |= x < 28 ? text[1][x] : 0;
+            right |= x >= 108 ? text[1][x] : 0;
+            below |= text[1][x] & 0xf0;
+        }
+        assert(right && (left == 0) == (mode == MR) && !below);
+
+        press(KEY_9, 64);
+        assert(settings.dbMax == settings.dbMin + 10);
+        for (unsigned i = 0; i < ARRAY_SIZE(rssiHistory); ++i)
+            rssiHistory[i] = dbm2rssi(settings.dbMax);
+        Render();
+        check_text_rows(text);
+        for (unsigned x = 0; x < LCD_WIDTH; ++x)
+            assert(gFrameBuffer[1][x] & 0x20); // y 13
+
+        // The trigger line at the top crosses the whole screen, also below
+        // the text.
+        memset(rssiHistory, 0, sizeof(rssiHistory));
+        assert(settings.rssiTriggerLevel == dbm2rssi(settings.dbMax));
+        Render();
+        check_text_rows(text);
+        for (unsigned x = 0; x < LCD_WIDTH; ++x)
+            assert(((gFrameBuffer[1][x] & 0x20) == 0) == (x & 1));
+    }
+}
+
 static void test_seek(void)
 {
     reset();
@@ -2229,6 +2305,7 @@ int main(void)
     test_adaptive_listen();
     test_vfo_filter_shift();
     test_display();
+    test_graph_labels();
     test_seek();
     test_main_interface();
     test_airband();
