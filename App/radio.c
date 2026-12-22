@@ -1064,6 +1064,10 @@ void RADIO_SetupRegisters(bool switchToForeground)
     }
 #endif
 
+// RADIO_SetModulation() left the AM register block in the chip. Kept in RAM: the
+// register table does not document REG_31<0>, so do not rely on reading it back.
+static bool sAmRegisters;
+
 static void RADIO_SetTxParametersEx(bool fm)
 {
     BK4819_FilterBandwidth_t Bandwidth = RADIO_GetFmBandwidth(gCurrentVfo, true);
@@ -1081,7 +1085,7 @@ static void RADIO_SetTxParametersEx(bool fm)
 
     /* RADIO_PrepareTX() can take over from another VFO without setting the chip
      * up again. After AM or USB, go back to the FM registers before TX. */
-    if (BK4819_ReadRegister(BK4819_REG_31) & 1u)
+    if (sAmRegisters)
         RADIO_SetModulation(MODULATION_FM);
 
     switch (Bandwidth)
@@ -1228,6 +1232,7 @@ void RADIO_SetModulation(ModulationMode_t modulation)
     //
 
     uint16_t uVar1 = BK4819_ReadRegister(0x31);
+    sAmRegisters = modulation != MODULATION_FM;
 
     switch (modulation)
     {

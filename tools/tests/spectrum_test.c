@@ -111,8 +111,11 @@ uint16_t BK4819_GetRSSI(void)
         v += listen_rssi_offset;
     return (uint16_t)clamp(v, 0, 511);
 }
+static bool hide_am_bit; // a chip that does not give REG_31<0> back
 uint16_t BK4819_ReadRegister(BK4819_REGISTER_t reg)
 {
+    if (reg == BK4819_REG_31 && hide_am_bit)
+        return regs[reg] & ~1u;
     if (reg == BK4819_REG_63)
         spi_glitch_reads++;
     else if (reg == BK4819_REG_0C)
@@ -1962,7 +1965,9 @@ static void test_demodulators(void)
             check_demodulator(&demodulators[from]);
             // TX can start on another VFO with no other setup in between.
             gSetting_set_audio_fm = demodulators[to].profile % 5;
+            hide_am_bit = to & 1;
             RADIO_SetTxParameters();
+            hide_am_bit = false;
             check_demodulator(demodulators[from].modulation == MODULATION_FM
                               ? &demodulators[from] : &demodulators[gSetting_set_audio_fm]);
             assert(regs[0x43] == 0x100 + BK4819_FILTER_BW_WIDE);
