@@ -21,6 +21,16 @@ typedef struct {
      * and the RSSI sparkline skips the sample.  Found() clears it on a real
      * reception; every place that sets gScanStateDir = SCAN_OFF clears it. */
     bool   PriorityHop;
+    uint8_t  InitialCrossBand;  // CROSS_BAND_RX_TX, held OFF during the scan
+    uint16_t NextMrChannel;
+    /* A memory channel or a frequency, as the kind of scan. */
+    uint32_t Initial;
+    uint32_t LastFound;
+    uint32_t LastFoundOld;
+#ifdef ENABLE_SCAN_RANGES
+    uint32_t RangeStart;        // 0 = no A-B range
+    uint32_t RangeStop;
+#endif
 } ScanState_t;
 
 extern ScanState_t       gScanState;
@@ -28,6 +38,13 @@ extern ScanState_t       gScanState;
 #define gScanKeepResult  gScanState.KeepResult
 #define gScanPauseMode   gScanState.PauseMode
 #define gScanPriorityHop gScanState.PriorityHop
+#define gNextMrChannel   gScanState.NextMrChannel
+#define initialCROSS_BAND_RX_TX gScanState.InitialCrossBand
+#define initialFrqOrChan      gScanState.Initial
+#define lastFoundFrqOrChan    gScanState.LastFound
+#define lastFoundFrqOrChanOld gScanState.LastFoundOld
+#define gScanRangeStart  gScanState.RangeStart
+#define gScanRangeStop   gScanState.RangeStop
 
 /* A ScPri hop is hidden only while a scan runs, so a flag left set by a
  * future path that ends the scan cannot freeze the screen. */
@@ -37,8 +54,6 @@ static inline bool CHFRSCANNER_HidingPriorityHop(void)
 }
 
 #ifdef ENABLE_SCAN_RANGES
-extern uint32_t          gScanRangeStart;
-extern uint32_t          gScanRangeStop;
 #if defined(ENABLE_FEAT_F4HWN_SCAN_SUBAUDIBLE) && ENABLE_FEAT_F4HWN_SCAN_SUBAUDIBLE
 extern DCS_CodeType_t    gScanRangeCssType;
 extern uint8_t           gScanRangeCssCode;
@@ -68,11 +83,6 @@ uint8_t CHFRSCANNER_GetScanRssiSparklineLevel(uint8_t index);
 
 #if defined(ENABLE_FEAT_F4HWN_RESUME_STATE) || defined(ENABLE_SCAN_RANGES)
     void CHFRSCANNER_ScanRange(void);
-#endif
-
-#ifdef ENABLE_FEAT_F4HWN
-    extern uint32_t lastFoundFrqOrChan;
-    extern uint32_t lastFoundFrqOrChanOld;
 #endif
 
 #endif

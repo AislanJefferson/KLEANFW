@@ -22,9 +22,6 @@
 ScanState_t       gScanState;
 
 #ifdef ENABLE_SCAN_RANGES
-uint32_t          gScanRangeStart;
-uint32_t          gScanRangeStop;
-
 #if defined(ENABLE_FEAT_F4HWN_SCAN_SUBAUDIBLE) && ENABLE_FEAT_F4HWN_SCAN_SUBAUDIBLE
 DCS_CodeType_t    gScanRangeCssType  = CODE_TYPE_OFF;
 uint8_t           gScanRangeCssCode  = 0xFF;
@@ -58,15 +55,6 @@ typedef enum {
 } scan_next_chan_t;
 
 scan_next_chan_t    currentScanList;
-uint32_t            initialFrqOrChan;
-uint8_t             initialCROSS_BAND_RX_TX;
-
-#ifndef ENABLE_FEAT_F4HWN
-    uint32_t lastFoundFrqOrChan;
-#else
-    uint32_t lastFoundFrqOrChan;
-    uint32_t lastFoundFrqOrChanOld;
-#endif
 
 static void NextFreqChannel(void);
 static void NextMemChannel(void);
@@ -292,12 +280,22 @@ typedef enum {
     SCAN_FAST_CANDIDATE
 } scan_fast_result_t;
 
-static uint16_t scanFastReg30;
-static uint16_t scanFastNoiseFloor   = SCAN_FAST_RSSI_MAX;
-static uint32_t scanFastPrevFrequency;
-static bool     scanFastLastFullTuneCandidate;
-static VFO_Info_t scanFastDisplayVfo;
-static bool       scanFastDisplayVfoValid;
+// One struct for the same reason as gScanState. ScanFastResetState() sets it
+// at the start of every scan.
+static struct {
+    uint16_t   Reg30;
+    uint16_t   NoiseFloor;
+    uint32_t   PrevFrequency;
+    bool       LastFullTuneCandidate;
+    bool       DisplayVfoValid;
+    VFO_Info_t DisplayVfo;
+} scanFast;
+#define scanFastReg30                 scanFast.Reg30
+#define scanFastNoiseFloor            scanFast.NoiseFloor
+#define scanFastPrevFrequency         scanFast.PrevFrequency
+#define scanFastLastFullTuneCandidate scanFast.LastFullTuneCandidate
+#define scanFastDisplayVfoValid       scanFast.DisplayVfoValid
+#define scanFastDisplayVfo            scanFast.DisplayVfo
 #ifdef ENABLE_FEAT_F4HWN_SCAN_RSSI
 static uint16_t scanRssiSparkline[CHFRSCANNER_RSSI_SPARKLINE_WIDTH];
 static uint8_t  scanRssiSparklineWrite;

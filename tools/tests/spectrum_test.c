@@ -600,7 +600,6 @@ static void test_handoff(void)
 
 static void test_entry(void)
 {
-    extern uint32_t initialFrqOrChan;
     reset();
     gScanStateDir = SCAN_FWD;
     gScanKeepResult = true;
