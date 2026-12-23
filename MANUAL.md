@@ -410,7 +410,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
   - `WIDE`;
   - `NARROW`: 12,5 kHz, ou 6,25 kHz se `SetNFM = NARROWER`.
 - **Padrão**: WIDE.
-- **Quando mudar**: use a mesma largura dos outros rádios da conversa. Com largura diferente, a voz fica baixa e distorcida (larga demais) ou estoura (estreita demais).
+- **Quando mudar**: use a mesma largura dos outros rádios da conversa. Um rádio em WIDE ouve um sinal NARROW sem distorcer, só mais baixo e com um pouco mais de ruído; um rádio em NARROW distorce um sinal WIDE. Nos canais GMRS/FRS, use NARROW (seção 21.3).
 - **Atenção**:
   - A tabela completa de filtros está na seção 13. A ação lateral **WIDE NARROW** troca a largura temporariamente.
   - Num canal com `Scramb = HOP` (em FM), o rádio usa sempre **WIDE** no TX e no RX, e a tela mostra `W`. O valor de `W/N` continua gravado e volta a valer quando o HOP é desligado (seção 12.3).
@@ -1744,6 +1744,7 @@ O acesso dura até o próximo boot normal.
 | **UNLOCK ALL** | Todas as bandas suportadas. Exige **três confirmações** (aparece `READ MANUAL`) |
 
 - STOCK cobre 2 m, 1,25 m e 70 cm, faixas de radioamador: transmitir nelas exige licença (COER).
+- **GMRS/FRS em NARROW**: nesses canais a Anatel limita a largura ocupada a 12,5 kHz (Ato 14448, item 15.1.4), e o padrão do rádio é WIDE. Programe-os com `W/N = NARROW`: o firmware não faz isso sozinho.
 - O firmware não limita a potência. A regra da Anatel é escrita para rádios homologados de uso geral: você é responsável por cumprir as normas.
 - Planos antigos (FCC, CE, PMR446 etc.) foram removidos. O valor do antigo BRASIL é carregado como GMRS/FRS; qualquer outro valor desconhecido, como STOCK.
 
@@ -1900,7 +1901,7 @@ O módulo CHIRP é licenciado pela GNU GPL v2 ou posterior (`LICENSE-GPL-2.0.txt
 ### 27.2 Alcance e qualidade de áudio
 
 - **Squelch**: `Sql` baixo (1–2) ouve sinais fracos; aumente se houver ruído.
-- **Narrow** em todos os rádios do grupo evita distorção e sobremodulação.
+- **A mesma largura (`W/N`)** em todos os rádios do grupo evita voz baixa ou distorcida (seção 13).
 - `SetRxA`: experimente **CLEAN** ou **MID** para inteligibilidade; **BOOST/MAX** em ambiente ruidoso.
 - `Mic`: ajuste com o `MicBar` ligado; o áudio não deve encostar no fim da barra.
 - `STE = ON` e `RP STE` removem o ruído de cauda.
