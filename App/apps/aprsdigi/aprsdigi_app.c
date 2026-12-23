@@ -468,7 +468,7 @@ static bool makeOwn(const app_api_t *A,const uint8_t *profile){
     if(magic==APRS_PROFILE_MAGIC&&configured>=1u&&configured<=APRS_CALL_MAX){
         memcpy(raw,profile+APRS_PROFILE_CALL,configured);
         raw[configured]='\0';
-    }else A->boot_callsign(raw,sizeof raw);
+    }else A->my_call(raw,sizeof raw);
     uint8_t n=0;
     while(raw[n]){
         if(n>=6u||!callChar((uint8_t)raw[n])||raw[n]==' ') return false;

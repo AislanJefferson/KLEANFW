@@ -500,7 +500,7 @@ void app_main(const app_api_t *api){
     /* Locks, holds and the F2A keying mode start zeroed (.bss). */
     g.beaconIdle=IDLE_DEF; g.beaconTx=TX_DEF; g.foxFox=FOX_CALL_MOE; g.calSteps=CAL_DEFAULT;
     g.prevKey=APP_KEY_INVALID; g.power=POWER_NONE;
-    A->boot_callsign(g.foxCall,sizeof(g.foxCall));
+    A->my_call(g.foxCall,sizeof(g.foxCall));
     loadConfig();
     g.xtalBase=A->bk_read(REG_XTAL);
     g.hasPower=API_HAS_TX_POWER(A);

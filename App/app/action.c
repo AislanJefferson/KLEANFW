@@ -705,9 +705,7 @@ void ACTION_FM(void)
     gMonitor = false;
     CHFRSCANNER_Cancel();
 
-    if (APP_LaunchOverlayShortcut(gEeprom.FM_IsMrMode
-                                  ? APP_SHORTCUT_FM_MEMORY
-                                  : APP_SHORTCUT_FM) != APP_OK)
+    if (APP_LaunchFm() != APP_OK)
         gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
     gFlagReconfigureVfos = true;
     /* The overlay is modal: EXIT/F+0 must return to the screen which opened

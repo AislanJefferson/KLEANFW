@@ -44,6 +44,7 @@
 
 #include "app/app.h"
 #include "app/dtmf.h"
+#include "apps/app_overlay.h"
 
 #include "driver/backlight.h"
 #include "driver/bk4819.h"
@@ -118,6 +119,9 @@ void Main(void)
     BOARD_ADC_GetBatteryInfo(&gBatteryCurrentVoltage, &gBatteryCurrent);
 
     SETTINGS_InitEEPROM();
+#ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
+    APP_ConvertSlots();
+#endif
 
 #ifdef ENABLE_GOGUFW_CRYPTO
     CRYPTO_Reload();

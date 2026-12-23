@@ -241,7 +241,7 @@ static void build(void){
     uint8_t n=g.callLen;
     if(n) memcpy(call,g.call,n);
     else {
-        A->boot_callsign(call,sizeof call);
+        A->my_call(call,sizeof call);
         while(call[n]) n++;
     }
     if(!n || n>CALL_MAX) return;                      /* flen stays 0: no TX        */

@@ -1056,7 +1056,7 @@ void UART_HandleCommand(uint32_t Port)
 #endif
 
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
-        case 0x0730: /* app slot info */
+        case 0x0730: /* app slot info: header + logical App Index order */
         {
             if (pUART_Command->Header.Size < 1u) break;
             gSerialConfigCountDown_500ms = 12;
@@ -1068,17 +1068,20 @@ void UART_HandleCommand(uint32_t Port)
                 Header_t Header;
                 uint8_t Slot, Status;
                 uint8_t Hdr[sizeof(app_header_t)];
+                uint8_t Order;
             } Reply;
             Reply.Header.ID = 0x0731;
-            Reply.Header.Size = 2u + sizeof(app_header_t);
+            Reply.Header.Size = 3u + sizeof(app_header_t);
             Reply.Slot = slot;
             Reply.Status = status;
             memcpy(Reply.Hdr, &hdr, sizeof(hdr));
+            Reply.Order = APP_SlotOrder(slot);
             SendReply(Port, &Reply, sizeof(Reply));
             break;
         }
 
-        case 0x0732: /* erase app slot: Data[1] 0 preserves the app's config, 1 replaces the exact slot */
+        case 0x0732: /* erase app slot: Data[1] 0 preserves the app's config, 1 replaces the exact
+                        slot, 2 erases the pages the slot's map lists (written just before) */
         {
             if (pUART_Command->Header.Size < 6u) break;
             gSerialConfigCountDown_500ms = 12;
@@ -1091,8 +1094,10 @@ void UART_HandleCommand(uint32_t Port)
             uint8_t status;
             if (ts != mb_port_timestamp(Port))
                 status = APP_ERR_AUTH;
-            else if (flags > 1u)
+            else if (flags > 2u)
                 status = APP_ERR_SIZE;
+            else if (flags == 2u)
+                status = APP_SlotErasePages(slot);
             else
                 status = APP_SlotErase(slot, flags == 0u);
             struct __attribute__((packed)) { Header_t Header; uint8_t Slot, Status; } Reply;
@@ -1104,7 +1109,7 @@ void UART_HandleCommand(uint32_t Port)
             break;
         }
 
-        case 0x0734: /* write app slot chunk */
+        case 0x0734: /* write app slot chunk at a logical offset (pre-erased) */
         {
             if (pUART_Command->Header.Size < 12u) break;
             gSerialConfigCountDown_500ms = 12;
@@ -1144,8 +1149,9 @@ void UART_HandleCommand(uint32_t Port)
             gSerialConfigCountDown_500ms = 12;
             const uint8_t slot = pUART_Command->Data[0];
             const uint8_t status = APP_ValidateSlot(slot, NULL);
-            if (status == APP_OK)
-                APP_NotifySlotChanged();
+            (void)APP_SlotEnsureOrder(slot);
+            /* Also when refused: an incompatible app is installed and listed all the same. */
+            APP_NotifySlotChanged();
             struct __attribute__((packed)) { Header_t Header; uint8_t Slot, Status; } Reply;
             Reply.Header.ID = 0x0737;
             Reply.Header.Size = 2;
@@ -1155,8 +1161,32 @@ void UART_HandleCommand(uint32_t Port)
             break;
         }
 
-        case 0x0760: /* app slot read, bounded to one 8 KiB slot: UV Studio
-                        reads the source slot with it to move/reorder an app */
+        case 0x076A: /* set one slot's 0-based logical App Index order */
+        {
+            if (pUART_Command->Header.Size != 6u) break;
+            gSerialConfigCountDown_500ms = 12;
+            const uint8_t slot = pUART_Command->Data[0];
+            const uint8_t order = pUART_Command->Data[1];
+            const uint32_t ts = (uint32_t)pUART_Command->Data[2]
+                              | ((uint32_t)pUART_Command->Data[3] << 8)
+                              | ((uint32_t)pUART_Command->Data[4] << 16)
+                              | ((uint32_t)pUART_Command->Data[5] << 24);
+            const uint8_t status = ts == mb_port_timestamp(Port)
+                ? APP_SlotSetOrder(slot, order)
+                : APP_ERR_AUTH;
+            if (status == APP_OK)
+                APP_NotifySlotChanged();
+            struct __attribute__((packed)) { Header_t Header; uint8_t Slot, Status, Order; } Reply;
+            Reply.Header.ID = 0x076B;
+            Reply.Header.Size = 3;
+            Reply.Slot = slot;
+            Reply.Status = status;
+            Reply.Order = order;
+            SendReply(Port, &Reply, sizeof(Reply));
+            break;
+        }
+
+        case 0x0760: /* app slot read at a logical offset, through the slot's page map */
         {
             if (pUART_Command->Header.Size != 12u) break;
             gSerialConfigCountDown_500ms = 12;

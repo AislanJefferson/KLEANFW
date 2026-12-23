@@ -4,6 +4,10 @@
 #include <stdint.h>
 #include "app_overlay.h"
 
+/* Optional descriptor at asset offset zero.  An app carrying it uses the
+ * existing cfg_load/cfg_save callbacks to edit one bounded asset block owned
+ * by an installed app, including itself. Writes remain deferred until the
+ * running app exits. */
 #define APP_CONFIG_PROXY_MAGIC 0x31505843u /* "CXP1" */
 #define APP_CONFIG_PROXY_MAX   122u
 #define APP_CONFIG_LOCAL_MAX   16u

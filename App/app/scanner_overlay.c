@@ -87,8 +87,7 @@ bool SCANNER_OverlaySave(uint32_t frequency, uint16_t tone, uint8_t toneType,
 
 void SCANNER_Start(bool single)
 {
-    const uint8_t shortcut = single ? APP_SHORTCUT_SEARCH_TONE : APP_SHORTCUT_SEARCH_FREQ;
-    if (APP_LaunchOverlayShortcut(shortcut) != APP_OK)
+    if (APP_LaunchSearch(single ? APP_SEARCH_TONE : APP_SEARCH_FREQ) != APP_OK)
         gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
 }
 void SCANNER_Stop(void) {}

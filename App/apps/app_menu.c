@@ -53,7 +53,7 @@ static void app_status_bar(uint8_t selected, uint8_t total)
 }
 
 /* Fixed selection capsule around the primary information (the app name).
- * Slot number stays in the normal font; size is plain 3x5 metadata. */
+ * List position stays in the normal font; size is plain 3x5 metadata. */
 #define APP_NAME_BOX_START 19u
 #define APP_NAME_BOX_END   102u
 #define APP_NAME_TEXT_X    21u
@@ -141,21 +141,6 @@ static KEY_Code_t app_get_key(void)
     }
 }
 
-void APP_WaitKeyRelease(void)
-{
-    uint8_t stable = 0;
-    while (stable < 10u)
-    {
-        if (!GPIO_IsPttPressed() && KEYBOARD_Poll() == KEY_INVALID)
-            stable++;
-        else
-            stable = 0;
-        SYSTEM_DelayMs(10);
-        APP_ModalBacklightTick(true);
-        APP_ModalRadioService();
-    }
-}
-
 static void app_copy(char *dst, uint8_t cap, const char *src, uint8_t src_cap)
 {
     uint8_t n = 0;
@@ -167,28 +152,29 @@ static void app_copy(char *dst, uint8_t cap, const char *src, uint8_t src_cap)
     dst[n] = '\0';
 }
 
-/* Code payload rounded up to 0.1 KiB, never understating occupied space. */
+/* Code payload rounded up, never understating the space it takes: to 0.1 KiB
+ * below 10 KiB ("4.0KB"), to whole KiB from there ("12KB"). The size in the
+ * header of a refused app can be anything: capped to keep three digits. */
 static void app_format_size(char out[6], uint32_t bytes)
 {
-    if (bytes > APP_OVERLAY_MAX)
-    {
-        memcpy(out, "--KB", 5u);
-        return;
+    if (bytes >> 19)
+        bytes = 0x7FFFFu;
+    const uint32_t tenths = (bytes * 10u + 1023u) >> 10;
+    char *p;
+    if (tenths >= 100u)
+        p = APP_AppendU32(out, (bytes + 1023u) >> 10);
+    else
+    {   /* tenths + 100 = "1xy", shown "x.y" */
+        p = APP_AppendU32(out, tenths + 100u);
+        out[0] = out[1];
+        out[1] = '.';
     }
-
-    const uint16_t tenths = (uint16_t)((bytes * 10u + 1023u) / 1024u);
-    out[0] = (char)('0' + tenths / 10u);
-    out[1] = '.';
-    out[2] = (char)('0' + tenths % 10u);
-    out[3] = 'K';
-    out[4] = 'B';
-    out[5] = '\0';
+    memcpy(p, "KB", 3u);
 }
 
 /* A launch failed: name the app and keep the compact standard chrome. */
-static void app_show_error(const app_header_t *header, uint8_t rc)
+static void app_show_error(const app_header_t *header)
 {
-    (void)rc;
     char nm[19];
     app_copy(nm, sizeof(nm), header->name, APP_NAME_LEN);
 
@@ -204,25 +190,20 @@ static void app_show_error(const app_header_t *header, uint8_t rc)
     app_get_key();   /* blocking: dismiss on any key */
 }
 
-/* Four visible slots between the standard top and bottom separators. */
+/* Four visible apps between the standard top and bottom separators. */
 #define APP_MENU_ROWS 4u
-#define APP_MENU_SLOT_COUNT APP_SLOT_COUNT
 
-_Static_assert(APP_MENU_SLOT_COUNT <= APP_SLOT_COUNT,
-               "APP_MENU_SLOT_COUNT exceeds the physical app slot count");
-_Static_assert(APP_MENU_SLOT_COUNT <= UINT8_MAX,
-               "app menu slot indexes exceed uint8_t");
+_Static_assert(APP_SLOT_COUNT < 100u,
+               "the position and the counter have two digits");
 
-static uint8_t app_scan_slots(uint8_t slots[APP_MENU_SLOT_COUNT])
+/* The slots of the installed apps in their App Index order, without the gaps. */
+static uint8_t app_scan_slots(uint8_t slots[APP_SLOT_COUNT])
 {
     uint8_t count = 0u;
-    for (uint8_t slot = 0; slot < APP_MENU_SLOT_COUNT; slot++)
-    {
-        app_header_t hdr;
-        if (APP_SlotInfo(slot, &hdr) == APP_OK &&
-            (hdr.flags & APP_FLAG_COMMITTED))
-            slots[count++] = slot;
-    }
+    APP_ListSlots(slots);
+    for (uint8_t order = 0; order < APP_SLOT_COUNT; order++)
+        if (slots[order] != APP_ORDER_NONE)
+            slots[count++] = slots[order];
     return count;
 }
 
@@ -240,13 +221,13 @@ void APP_MenuOpen(void)
     gKeyReading1 = KEY_INVALID;
 #endif
 
-    /* Apps are installed from UV Studio (0x073x) into physical slots 0..N-1.
-     * The compact selector lists committed slots only. */
+    /* Slots are header pages of the app pool; the selector only shows the
+     * logical order UV Studio gives the apps, whatever pages each takes. */
     uint8_t slot_revision = APP_SlotRevision();
-    uint8_t slots[APP_MENU_SLOT_COUNT];
+    uint8_t slots[APP_SLOT_COUNT];
     uint8_t count = app_scan_slots(slots);
 
-    /* Remember the physical slot and scrolling window across menu openings. */
+    /* Remember the position and the scrolling window across menu openings. */
     static uint8_t sel = 0;
     static uint8_t top = 0;             /* first visible row of the scrolling window */
     static bool show_version = false;
@@ -292,7 +273,7 @@ void APP_MenuOpen(void)
             char name[14];
             char meta[6];
             const uint8_t slot = slots[index];
-            const uint8_t visible_number = (uint8_t)(slot + 1u);
+            const uint8_t visible_number = (uint8_t)(index + 1u);
             const uint8_t y = UI_GOGU_CONTENT_ROW_Y((uint8_t)(index - top));
 
             number[0] = (char)('0' + visible_number / 10u);
@@ -344,12 +325,14 @@ void APP_MenuOpen(void)
                 break;
             case KEY_MENU:
             {
-                const uint8_t slot = slots[sel];
+                const uint8_t rc = APP_LaunchOverlay(slots[sel]);  /* runs until the app exits */
+                /* The last app of a hand-off chain, not always the selected one:
+                 * a target that failed is named, and the app that ended the
+                 * chain picks the screen to return to. */
                 app_header_t hdr;
-                APP_SlotInfo(slot, &hdr);
-                const uint8_t rc = APP_LaunchOverlay(slot);  /* runs until the app exits */
-                if (rc != APP_OK)
-                    app_show_error(&hdr, rc);               /* no longer silent */
+                APP_SlotInfo(gAppLastSlot, &hdr);
+                if (rc != APP_OK && rc != APP_CHAIN_ABORTED)
+                    app_show_error(&hdr);                   /* no longer silent */
                 APP_WaitKeyRelease();
                 /* Radio apps (BEAM, ...) hand back straight to the radio screen. */
                 if (rc == APP_OK && ((hdr.flags & APP_FLAG_EXIT_TO_MAIN) || gAppVfoExit)) {
