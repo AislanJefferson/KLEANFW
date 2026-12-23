@@ -1369,9 +1369,11 @@ static uint8_t app_tx_state(void)
  * the power amplifier off. */
 static void app_tx_prepare(void)
 {
-    RADIO_PrepareTx();                      /* PA_ENABLE stays off */
+    const uint8_t bias = gCurrentVfo->TXP_CalculatedSetting;
     if (RADIO_IsTxBlocked(gCurrentVfo))
-        BK4819_SetupPowerAmplifier(0, 0);   /* and no PA bias      */
+        gCurrentVfo->TXP_CalculatedSetting = 0u;
+    RADIO_PrepareTx();                      /* PA_ENABLE stays off */
+    gCurrentVfo->TXP_CalculatedSetting = bias;
 }
 static void app_tx_set_params(void)
 {
