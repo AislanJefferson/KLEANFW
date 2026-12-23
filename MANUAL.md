@@ -1065,6 +1065,7 @@ Configure em **Keys → F1Shrt, F1Long, F2Shrt, F2Long, M Long** (ou pelo CHIRP)
 |---|---|
 | **MENU** curto ou **PTT** | Para e fica no sinal encontrado |
 | **EXIT** curto | Para e volta ao ponto de partida |
+| Abrir o **Messenger** ou o **HEARD** | Para. Com um sinal ou uma mensagem no ar, fica ali mesmo e não corta a recepção. Sem sinal, faz como **MENU**: fica no último sinal encontrado ou, se não achou nenhum, no ponto de partida |
 | **EXIT** segurado | Para e apaga a faixa de scan |
 | **F+1**, **F+3** ou **VFO MEM** no scan de memórias | Para e leva ao VFO o canal encontrado, ou o de partida se nenhum foi encontrado |
 | As mesmas teclas no scan de frequência; **F+2**, segurar **9**, **VFO A VFO B**, **RX MODE** e **MAIN ONLY** em qualquer scan | Para como **EXIT** e depois faz a função da tecla |

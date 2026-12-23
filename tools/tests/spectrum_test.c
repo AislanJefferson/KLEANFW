@@ -53,7 +53,8 @@ const char Version[16] = "KLEANFW test";
 void BK4819_RX_TurnOn(void) {}
 void FUNCTION_Init(void) {}
 void FUNCTION_Select(FUNCTION_Type_t Function) {}
-bool FUNCTION_IsRx(void) { return false; }
+static bool receiving;
+bool FUNCTION_IsRx(void) { return receiving; }
 
 void finish_key(void);
 static KEY_Code_t matrix = KEY_INVALID;
@@ -2505,6 +2506,64 @@ static void test_settings_during_scan(void)
     reset();
 }
 
+// The three ways a scan ends: EXIT at the start, MENU on the last signal found
+// and another screen in place, if something is on the air.
+static void test_end_of_scan(void)
+{
+    enum { EXIT, MENU, LEAVE, WAYS };
+    enum { NOTHING_FOUND, FOUND, RECEIVING, PEEKING, STATES };
+    for (unsigned i = 0; i < WAYS * STATES * KINDS; ++i)
+    {
+        const unsigned way = i % WAYS, state = i / WAYS % STATES, kind = i / (WAYS * STATES);
+        const uint32_t start = scan_setup(kind, 0, false);
+        gEeprom.CROSS_BAND_RX_TX = CROSS_BAND_CHAN_B;
+        SETTINGS_SaveVfoIndices();
+        gScheduleVfoSave = true;
+        SETTINGS_SaveVfoIndicesFlush();
+        CHFRSCANNER_Start(true, SCAN_FWD);
+        assert(gEeprom.CROSS_BAND_RX_TX == CROSS_BAND_OFF);
+        uint32_t last = start;
+        if (state != NOTHING_FOUND)
+        {
+            CHFRSCANNER_Found();
+            last = gRxVfo->freq_config_RX.Frequency;
+            CHFRSCANNER_ContinueScanning();
+        }
+        const uint32_t at = gRxVfo->freq_config_RX.Frequency;
+        const uint16_t channel = gRxVfo->CHANNEL_SAVE;
+        assert(at != start && at != last);
+        receiving = state >= RECEIVING;
+        // A fast scan peeks with the audio DAC off, and only tunes.
+        regs[0x30] = state == PEEKING ? 0xBDF1 : 0xBFF1;
+        gRxVfo->SCRAMBLING_TYPE = 3; // by its key: a memory channel does not store it
+        register_setups = 0;
+        const VFO_Info_t before = *gRxVfo;
+
+        way == EXIT ? CHFRSCANNER_Cancel() : way == MENU ? CHFRSCANNER_Stop() : CHFRSCANNER_Leave();
+        const bool in_place = way == LEAVE && state == RECEIVING;
+        const uint32_t end = in_place ? at : way == EXIT ? start : last;
+        assert(gScanStateDir == SCAN_OFF && gEeprom.CROSS_BAND_RX_TX == CROSS_BAND_CHAN_B);
+        assert(register_setups == !in_place && gRxVfo->freq_config_RX.Frequency == end);
+        assert(gRxVfo->freq_config_TX.Frequency == end - (kind == MEMORY ? 0 : 60000));
+        if (in_place)
+            assert(!memcmp(&before, gRxVfo, sizeof(before)) && gEeprom.ScreenChannel[0] == channel);
+        CHFRSCANNER_Leave(); // no scan: nothing to do
+        assert(register_setups == !in_place);
+
+        // The next power on: the same channel or frequency.
+        gScheduleVfoSave = true;
+        SETTINGS_SaveVfoIndicesFlush();
+        uint16_t indices[6];
+        memcpy(indices, flash + 0xA010, sizeof(indices));
+        assert(!memcmp(indices, (uint16_t[]){gEeprom.ScreenChannel[0], gEeprom.MrChannel[0], gEeprom.FreqChannel[0]}, 6));
+        assert(gEeprom.ScreenChannel[0] == gRxVfo->CHANNEL_SAVE);
+        RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);
+        assert(gRxVfo->freq_config_RX.Frequency == end);
+    }
+    receiving = false;
+    reset();
+}
+
 // The main screen's receive filter, by modulation, W/N and SetNFM.
 void __real_RADIO_SetupRegisters(bool foreground);
 static void test_main_filters(void)
@@ -3774,6 +3833,7 @@ int main(void)
     test_keys_during_scan();
     test_skip_during_scan();
     test_settings_during_scan();
+    test_end_of_scan();
     test_fixed_listen_filter();
     test_peak_height();
     test_main_interface();

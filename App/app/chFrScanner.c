@@ -953,8 +953,18 @@ void CHFRSCANNER_Found(void)
     gScanKeepResult = true;
 }
 
-void CHFRSCANNER_Stop(void)
+/* Ends the scan on the last signal found, or where it started. In place it
+ * ends right where it is and leaves the receiver alone, so what is being
+ * received there goes on. */
+static void ScanEnd(bool inPlace)
 {
+    /* A fast scan only peeks at most channels, with the audio DAC off: the
+     * receiver is not set up to stay on those. */
+    if (inPlace)
+        inPlace = BK4819_ReadRegister(BK4819_REG_30) & BK4819_REG_30_ENABLE_AF_DAC;
+    if (inPlace)
+        CHFRSCANNER_Found();
+
     if(initialCROSS_BAND_RX_TX != CROSS_BAND_OFF) {
         gEeprom.CROSS_BAND_RX_TX = initialCROSS_BAND_RX_TX;
         initialCROSS_BAND_RX_TX = CROSS_BAND_OFF;
@@ -967,24 +977,28 @@ void CHFRSCANNER_Stop(void)
 #endif
 
     const uint32_t chFr = gScanKeepResult ? lastFoundFrqOrChan : initialFrqOrChan;
-    const bool channelChanged = chFr != initialFrqOrChan;
-    if (IS_MR_CHANNEL(gNextMrChannel)) {
-        gEeprom.MrChannel[gEeprom.RX_VFO]     = chFr;
-        gEeprom.ScreenChannel[gEeprom.RX_VFO] = chFr;
-        RADIO_ConfigureChannel(gEeprom.RX_VFO, VFO_CONFIGURE_RELOAD);
+    const bool memory = IS_MR_CHANNEL(gNextMrChannel);
+    if (!inPlace) {
+        if (memory) {
+            gEeprom.MrChannel[gEeprom.RX_VFO]     = chFr;
+            gEeprom.ScreenChannel[gEeprom.RX_VFO] = chFr;
+            RADIO_ConfigureChannel(gEeprom.RX_VFO, VFO_CONFIGURE_RELOAD);
+        }
+        else {
+            gRxVfo->freq_config_RX.Frequency = chFr;
+            RADIO_ApplyOffset(gRxVfo);
+            RADIO_ConfigureSquelchAndOutputPower(gRxVfo);
+        }
+        RADIO_SetupRegisters(true);
+    }
 
-        if(channelChanged) {
+    if (chFr != initialFrqOrChan) {
+        if (memory) {
             SETTINGS_SaveVfoIndices();
             gUpdateStatus = true;
         }
-    }
-    else {
-        gRxVfo->freq_config_RX.Frequency = chFr;
-        RADIO_ApplyOffset(gRxVfo);
-        RADIO_ConfigureSquelchAndOutputPower(gRxVfo);
-        if(channelChanged) {
+        else
             SETTINGS_SaveChannel(gRxVfo->CHANNEL_SAVE, gEeprom.RX_VFO, gRxVfo, 1);
-        }
     }
 
     #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
@@ -992,8 +1006,13 @@ void CHFRSCANNER_Stop(void)
         SETTINGS_WriteCurrentState();
     #endif
 
-    RADIO_SetupRegisters(true);
     gUpdateDisplay = true;
+}
+
+// Ends the scan on the last signal found, or where it started: MENU and PTT.
+void CHFRSCANNER_Stop(void)
+{
+    ScanEnd(false);
 }
 
 // Ends a running scan as EXIT does, back where it started. For the keys that
@@ -1004,7 +1023,19 @@ void CHFRSCANNER_Cancel(void)
     if (gScanStateDir == SCAN_OFF)
         return;
     gScanKeepResult = false;
-    CHFRSCANNER_Stop();
+    ScanEnd(false);
+}
+
+// Ends a running scan because another screen or an app takes over: in place
+// if there is something on the air, so that opening it cuts nothing.
+void CHFRSCANNER_Leave(void)
+{
+    if (gScanStateDir != SCAN_OFF)
+        ScanEnd(FUNCTION_IsRx()
+#ifdef ENABLE_MESSENGER
+                || MSG_RF_TransactionActive()
+#endif
+                );
 }
 
 static void NextFreqChannel(void)

@@ -129,8 +129,7 @@ void GUI_SelectNextDisplay(GUI_DisplayType_t Display)
         gInputBoxIndex       = 0;
         gIsInSubMenu         = false;
         gCssBackgroundScan   = false;
-        gScanStateDir        = SCAN_OFF;
-        gScanPriorityHop     = false;
+        CHFRSCANNER_Leave();
         #ifdef ENABLE_FMRADIO_EMBEDDED
             gFM_ScanState    = FM_SCAN_OFF;
         #endif

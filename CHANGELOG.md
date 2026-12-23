@@ -57,6 +57,12 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   COMPANDER RX no longer drops the signal it had stopped on. And changing the
   modulation or the scrambler while an A–B range passes 108 to 137 MHz no longer
   turns off the VFO's repeater offset.
+- **Messenger and HEARD opened during a scan** (F+MENU or a side key) left the
+  radio on whatever the scan was passing: with a memory scan started on 147.300,
+  the next transmission went out on 146.525. CROSS BAND, which a scan holds off,
+  stayed off too. The scan now ends properly. With a signal or a message on the
+  air it ends right there, without cutting it. Otherwise it ends as MENU does, on
+  the last signal it found or, if none, where it started.
 - **Holding MENU** with a plain VFO scan stopped on a signal took the frequency
   for a channel number. It wrote to an invalid address, which could freeze the
   radio, or on a few frequencies (145.500 MHz is one) left an unrelated memory
