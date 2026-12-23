@@ -38,10 +38,16 @@ void PY25Q16_Tick10ms(void);
 void PY25Q16_FlushSoon(void);
 
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
-/* The 4 KiB sector cache, reused as the overlay-app execution workspace. */
+/* The 4 KiB sector cache, reused as the overlay-app execution workspace: the
+ * pending sector is committed and forgotten before the buffer is handed over. */
 uint8_t *PY25Q16_OverlayBuffer(void);
 /* Program an aligned shared-flash sector from the overlay/cache buffer. */
 void PY25Q16_WriteOverlaySector(uint32_t Address);
+/* Erase a sector or program erased bytes in place, by physical address: no bank
+ * mapping and no sector cache, which holds the code of the running app. For the
+ * app pool only, that no pending write of the cache can cover. */
+void PY25Q16_SectorErasePhysical(uint32_t Address);
+void PY25Q16_WriteBufferPhysical(uint32_t Address, const void *pBuffer, uint32_t Size);
 #endif
 
 #ifdef ENABLE_FEAT_F4HWN_MULTIBOOT

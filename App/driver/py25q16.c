@@ -52,6 +52,14 @@ static uint8_t SectorCache[SECTOR_SIZE];
 static uint8_t BlackHole[4] __attribute__((aligned(4)));
 static volatile bool TC_Flag;
 
+/* Compiler barrier around each DMA transfer. The DMA reads or writes the
+ * buffer behind the compiler's back, and the TC_Flag wait is only a volatile
+ * load: it does not order plain memory accesses. Without a barrier, cross-file
+ * optimisation (LTO) may leave stores to the buffer pending after the DMA has
+ * started, or reuse buffer values read before the transfer ended. Emits no
+ * instruction. */
+#define DMA_BARRIER() __COMPILER_BARRIER()
+
 /* Write-back: a change that needs an erase stays in SectorCache and is
  * committed by one erase+program when another sector is touched, before a
  * reset/bank switch, or after FLUSH_IDLE_10MS without further writes. A burst
@@ -197,6 +205,7 @@ static void SPI_ReadBuf(uint8_t *Buf, uint32_t Size)
     LL_DMA_SetPeriphAddress(DMA1, CHANNEL_WR, LL_SPI_DMA_GetRegAddr(SPIx));
     LL_DMA_SetDataLength(DMA1, CHANNEL_WR, Size);
 
+    DMA_BARRIER();      // earlier CPU stores to Buf land before the DMA overwrites it
     TC_Flag = false;
     LL_DMA_EnableIT_TC(DMA1, CHANNEL_RD);
     LL_DMA_EnableChannel(DMA1, CHANNEL_RD);
@@ -208,6 +217,7 @@ static void SPI_ReadBuf(uint8_t *Buf, uint32_t Size)
 
     while (!TC_Flag)
         ;
+    DMA_BARRIER();      // Buf now holds the DMA data: read it from memory
 }
 
 static void SPI_WriteBuf(const uint8_t *Buf, uint32_t Size)
@@ -246,6 +256,7 @@ static void SPI_WriteBuf(const uint8_t *Buf, uint32_t Size)
     LL_DMA_SetPeriphAddress(DMA1, CHANNEL_WR, LL_SPI_DMA_GetRegAddr(SPIx));
     LL_DMA_SetDataLength(DMA1, CHANNEL_WR, Size);
 
+    DMA_BARRIER();      // Buf is complete in memory before the DMA reads it
     TC_Flag = false;
     LL_DMA_EnableIT_TC(DMA1, CHANNEL_RD);
     LL_DMA_EnableChannel(DMA1, CHANNEL_RD);
@@ -257,6 +268,7 @@ static void SPI_WriteBuf(const uint8_t *Buf, uint32_t Size)
 
     while (!TC_Flag)
         ;
+    DMA_BARRIER();      // the caller may change Buf once the DMA has read it
 }
 
 static uint8_t SPI_WriteByte(uint8_t Value)
@@ -466,9 +478,11 @@ void PY25Q16_InvalidateCache(void)
 }
 
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
+/* The caller may fill the buffer at once: with the sector still remembered, a
+ * later write to it would take those bytes for the sector's. */
 uint8_t *PY25Q16_OverlayBuffer(void)
 {
-    PY25Q16_Flush();
+    PY25Q16_InvalidateCache();
     return SectorCache;
 }
 
@@ -476,6 +490,16 @@ void PY25Q16_WriteOverlaySector(uint32_t Address)
 {
     SectorErase(Address);
     SectorProgram(Address, SectorCache, SECTOR_SIZE);
+}
+
+void PY25Q16_SectorErasePhysical(uint32_t Address)
+{
+    SectorErase(Address);
+}
+
+void PY25Q16_WriteBufferPhysical(uint32_t Address, const void *pBuffer, uint32_t Size)
+{
+    SectorProgram(Address, pBuffer, Size);
 }
 #endif
 
