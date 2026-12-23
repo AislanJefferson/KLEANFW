@@ -122,6 +122,12 @@ _Static_assert(sizeof(app_map_t) == 4u + 2u * APP_MAP_MAX &&
 _Static_assert(APP_MAP_MAX <= 0xFFu && APP_POOL_PAGES <= 0xFFFFu &&
                APP_LOG_SECTORS_MAX == APP_FLAG_LOG_MASK >> APP_FLAG_LOG_SHIFT,
                "map counts are bytes, pages 16-bit, the log field holds the maximum");
+_Static_assert(sizeof(app_leaf_dir_t) == 20u && sizeof(app_leaf_t) == 12u &&
+               offsetof(app_leaf_dir_t, root_off) == 8u &&
+               offsetof(app_leaf_dir_t, win_off) == 12u &&
+               offsetof(app_leaf_dir_t, count) == 16u &&
+               offsetof(app_leaf_t, crc32) == 8u && APP_LEAF_MAX < APP_LEAF_NONE,
+               "FLV2 layout must match pack_app.py");
 
 enum {
     APP_AVAILABLE_CAPS = APP_CAP_CFG_PROXY
@@ -155,6 +161,11 @@ static struct {
     bool gogu_ext_allowed;
     uint8_t pending_kind;  /* staged for the radio: 0 = nothing, 1 = BEAM, 2 = memory */
     uint8_t asset_sector;  /* logical sector of the running app's first asset sector */
+    /* Paged app (API level 5): the leaf in the window (APP_LEAF_NONE: none
+     * usable), and below what app_leaf_open() checked at launch. leaf_count 0:
+     * not a paged app. */
+    uint8_t leaf_cur;
+    uint8_t leaf_count;
     uint8_t launch_shortcut;
     uint8_t slot_revision;
     uint8_t saved_rx_vfo;
@@ -183,8 +194,11 @@ static struct {
 #endif
     uint16_t loaded_entry_off;
     uint16_t asset_size;
+    uint16_t leaf_win_off;
+    uint16_t leaf_win_size;
     uint16_t cfg_target_offset;
     uint16_t pending_channel;
+    uint32_t leaf_code_size;
     uint32_t cfg_target_magic;
 #ifdef APP_SERIAL
     uint32_t serial_read_total;
@@ -946,6 +960,52 @@ static uint16_t app_asset_read(uint16_t offset, void *buf, uint16_t len)
                     p, left, APP_SPAN_READ) ? len : 0u;
 }
 
+/* ---- API level 5: paged apps ----
+ * The window lies in the overlay, like the rest of the app: reading the code
+ * area (through the app's page map) into it bypasses the sector cache, which
+ * holds nothing while an app runs.
+ * app_leaf_open() checked the directory at launch; each entry is bounded
+ * again here, against the code area and the window. */
+static bool app_leaf_load(uint8_t id)
+{
+    if (id >= app_state.leaf_count)
+        return false;
+    if (id == app_state.leaf_cur)
+        return true;
+
+    uint8_t *const win = PY25Q16_OverlayBuffer() + app_state.leaf_win_off;
+    const uint32_t win_size = app_state.leaf_win_size;
+    /* Called from the window: the copy would overwrite its caller. */
+    const uint8_t *const ret = (const uint8_t *)__builtin_return_address(0);
+    if (ret >= win && ret < win + win_size)
+        return false;
+
+    const uint8_t slot = app_state.run_slot;
+    app_leaf_t leaf;
+    if (!app_span(slot, APP_CODE_OFFSET + sizeof(app_leaf_dir_t) + (uint32_t)id * sizeof(leaf),
+                  &leaf, sizeof(leaf), APP_SPAN_READ) ||
+        leaf.size == 0u || leaf.size > win_size ||
+        leaf.off > app_state.leaf_code_size ||
+        leaf.size > app_state.leaf_code_size - leaf.off)
+        return false;
+
+    app_state.leaf_cur = APP_LEAF_NONE;   /* until the copy is verified */
+    if (!app_span(slot, APP_CODE_OFFSET + leaf.off, win, leaf.size, APP_SPAN_READ) ||
+        MB_Crc32Bytes(win, leaf.size) != leaf.crc32)
+        return false;
+
+    /* A branch past the leaf meets udf #0 (HardFault), not what the previous
+     * leaf left there. win_off and win_size are even (app_leaf_open). */
+    for (uint16_t *p = (uint16_t *)(win + ((leaf.size + 1u) & ~1u));
+         p < (uint16_t *)(win + win_size); p++)
+        *p = 0xDE00u;
+
+    __DSB();
+    __ISB();
+    app_state.leaf_cur = id;
+    return true;
+}
+
 /* Official F4HWN API 3 services. */
 char *APP_AppendU32(char *dst, uint32_t u)
 {
@@ -1703,8 +1763,13 @@ static uint8_t app_read_validated_header(uint8_t slot, app_header_t *h)
     const uint8_t rc = APP_SlotInfo(slot, h);
     if (rc != APP_OK)
         return rc;
+    /* A paged app runs a root of at most APP_OVERLAY_MAX bytes; its code area
+     * can take the whole map (checked further by app_leaf_open at launch). */
+    const bool paged = (h->flags & APP_FLAG_PAGED) != 0u;
+    const uint32_t code_max = paged ? APP_MAP_MAX * APP_SECTOR_SIZE : APP_OVERLAY_MAX;
     if (h->abi_major != APP_ABI_MAJOR || h->api_min == 0u ||
-        h->api_min > APP_API_LEVEL)           return APP_ERR_ABI;
+        h->api_min > APP_API_LEVEL ||
+        (paged && h->api_min < APP_API_LEAVES)) return APP_ERR_ABI;
     if (!(h->flags & APP_FLAG_COMMITTED))     return APP_ERR_NOT_COMMITTED;
     if (h->required_caps & ~APP_AVAILABLE_CAPS) return APP_ERR_CAP;
     /* Pre-3.3 GOGU apps used private tail fields inside app_api_t. Refuse them
@@ -1712,7 +1777,7 @@ static uint8_t app_read_validated_header(uint8_t slot, app_header_t *h)
     if (!(h->required_caps & APP_CAP_GOGU_EXT2))
         for (uint8_t i = 0; i + 5u <= APP_VERSION_LEN; i++)
             if (!memcmp(h->version + i, "-gogu", 5u)) return APP_ERR_ABI;
-    if (h->code_size < 2u || h->code_size > APP_OVERLAY_MAX ||
+    if (h->code_size < 2u || h->code_size > code_max ||
         (uint32_t)h->entry_off > h->code_size - 2u ||   /* leave room for a 2-byte Thumb insn */
         (h->entry_off & 1u) != 0u ||                   /* entry must be Thumb-aligned (even) */
         app_code_sectors(h) + app_asset_sectors(h->asset_size) +
@@ -2103,6 +2168,7 @@ static const app_api_t app_api = {
     .mr               = app_mr,
     .tx_power         = app_tx_power,
     .gps_position     = app_gps_position,
+    .leaf_load        = app_leaf_load,
 };
 
 static const gogu_api_t gogu_api = {
@@ -2124,6 +2190,33 @@ static const gogu_api_t gogu_api = {
     .text_editor=app_text_editor_service,
     .key_state=app_key_state,
 };
+
+/* A paged app at launch: check its whole code area in the flash, sector by
+ * sector through its map, then its directory against that area and the
+ * overlay; on success fill *dir with the root to load and arm leaf_load(). */
+static bool app_leaf_open(uint8_t slot, const app_header_t *h, app_leaf_dir_t *dir)
+{
+    uint32_t crc = 0u;
+    if (!app_span(slot, APP_CODE_OFFSET, dir, sizeof(*dir), APP_SPAN_READ) ||
+        !app_span(slot, APP_CODE_OFFSET, &crc, h->code_size, APP_SPAN_CRC) ||
+        crc != h->code_crc32 || dir->magic != APP_LEAF_MAGIC || dir->count > APP_LEAF_MAX)
+        return false;
+
+    const uint32_t table_end = sizeof(*dir) + (uint32_t)dir->count * sizeof(app_leaf_t);
+    if (dir->root_off < table_end || dir->root_off > h->code_size ||
+        dir->root_size < 2u || dir->root_size > h->code_size - dir->root_off ||
+        (uint32_t)h->entry_off > dir->root_size - 2u ||
+        dir->win_off < dir->root_size || dir->win_off > APP_OVERLAY_MAX ||
+        dir->win_size > APP_OVERLAY_MAX - dir->win_off ||
+        ((dir->win_off | dir->win_size) & 3u) != 0u)
+        return false;
+
+    app_state.leaf_count     = dir->count;
+    app_state.leaf_win_off   = dir->win_off;
+    app_state.leaf_win_size  = dir->win_size;
+    app_state.leaf_code_size = h->code_size;
+    return true;
+}
 
 /* Preparation and cleanup deliberately live in separate non-inlined calls.
  * This keeps their headers/proxy temporaries off the stack while app code is
@@ -2151,7 +2244,8 @@ static uint8_t app_prepare_overlay(uint8_t slot)
      * that does not know the asset area (older UV Studio) is refused here
      * instead of handing the app unprogrammed flash. Then the code, loaded
      * straight in and verified in RAM before it is trusted; zeroing first
-     * leaves the app's .bss clean. */
+     * leaves the app's .bss clean. A plain app loads its whole code; a paged
+     * app (API level 5) only its root, once its code area checks out. */
     uint8_t *const ws = app_header_page(slot);
     const app_map_t *const map = app_map_ok(slot, ws);
     const uint32_t code_sectors = app_code_sectors(&h);
@@ -2161,9 +2255,15 @@ static uint8_t app_prepare_overlay(uint8_t slot)
                             APP_LOG_SECTORS(h.flags) &&
               (!h.asset_size || (app_assets_crc(slot, ws, &asset_crc) &&
                                  asset_crc == h.asset_crc));
+    app_leaf_dir_t root = { .root_crc32 = h.code_crc32, .root_size = (uint16_t)h.code_size };
+    app_state.leaf_count = 0u;
+    app_state.leaf_cur   = APP_LEAF_NONE;
+    if (ok && (h.flags & APP_FLAG_PAGED))
+        ok = app_leaf_open(slot, &h, &root);
     memset(ws, 0, APP_OVERLAY_MAX);
-    ok = ok && app_span(slot, APP_CODE_OFFSET, ws, h.code_size, APP_SPAN_READ) &&
-         MB_Crc32Bytes(ws, h.code_size) == h.code_crc32;
+    ok = ok && app_span(slot, APP_CODE_OFFSET + root.root_off, ws, root.root_size,
+                        APP_SPAN_READ) &&
+         MB_Crc32Bytes(ws, root.root_size) == root.root_crc32;
     if (!ok)
         return APP_ERR_CRC;
 
