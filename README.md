@@ -160,10 +160,10 @@ default HOP sequence.
   KLEANFW and the same CryKey on both ends.
 - **HOP** needs KLEANFW 0.2.0 or newer on every radio.
 - **Apps** use the official F4HWN API 5, so the apps of F4HWN v8 and v7 work.
-  The exceptions: AirCopy, Beam, PMR446 and Scan406 are refused with
-  `CHECK APP/FIRMWARE`, F4HWN's all-in-one APRS closes at once (use KLEANFW's
-  own APRS apps) and RFLog opens empty. The apps built on the KLEANFW extension
-  need builds from 0.3.0 or newer; older ones show `CHECK APP/FIRMWARE`.
+  The exceptions: AirCopy is refused with `CHECK APP/FIRMWARE`, F4HWN's
+  all-in-one APRS closes at once (use KLEANFW's own APRS apps) and RFLog opens
+  empty. The apps built on the KLEANFW extension need builds from 0.3.0 or
+  newer; older ones show `CHECK APP/FIRMWARE`.
 - **Apps already installed** with 0.4.7 or older keep working, with their
   settings. Only the ones in the last positions (49 to 64) have to be installed
   again.

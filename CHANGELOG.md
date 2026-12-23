@@ -114,10 +114,16 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   in the same memory pool as F4HWN v8: up to 96 apps, each taking only the 4 KiB
   pages it needs. UV Studio shows the v8.0.0 catalog, with the new Spectrum, one
   Sonde app for M10, M20, MRZ and RS41, Bad Apple, and POCSAG RX and ACARS RX
-  with a history that survives EXIT and power off. Of the 51 official apps, 45
-  work. AirCopy, Beam, PMR446 and Scan406 are refused with `CHECK APP/FIRMWARE`,
-  the all-in-one APRS closes at once (KLEANFW has its own APRS apps), and RFLog
-  opens empty, because the firmware does not keep that log.
+  with a history that survives EXIT and power off. Of the 51 official apps, 48
+  work. AirCopy is refused with `CHECK APP/FIRMWARE`, the all-in-one APRS closes
+  at once (KLEANFW has its own APRS apps), and RFLog opens empty, because the
+  firmware does not keep that log.
+- **Beam, PMR446 and Scan406**, which older versions refused. Beam sends the
+  channel on the screen to another radio, with KLEANFW or F4HWN, on 434.5 MHz.
+  Where F Lock does not allow that frequency it shows `TX DISABLE` and nothing
+  goes out. PMR446 receives with any plan and transmits only with `UNLOCK ALL`.
+  F4HWN's EPIRB 406 can open Sig Finder on 121.5 MHz (`8`) or 243 MHz (`9`), and
+  the radio gets its VFO back afterwards.
 - **Apps installed with 0.4.7 or older** keep working, with their settings. The
   first power-on finds them without erasing anything, and going back to 0.4.7
   finds them too. Only the ones in positions 49 to 64 have to be installed

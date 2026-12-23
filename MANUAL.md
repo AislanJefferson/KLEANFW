@@ -79,7 +79,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 | `KLEANFW_X.Y.Z_chirp_module.py` | Módulo CHIRP da mesma versão |
 | `FM-Search-Apps.zip` | `FMVFO.app` + `FMMemory.app` (rádio FM, os **dois** são obrigatórios) e `Search.app` (necessário para F+4 e F+\*) |
 | `SHA256SUMS.txt` | Somas de verificação dos arquivos |
-| `Apps.zip` | Pacote de apps compatíveis (todos os do código, menos o Beam) |
+| `Apps.zip` | Pacote de apps compatíveis (todos os do código) |
 
 ### 2.2 Passo a passo
 
@@ -1575,6 +1575,7 @@ O rádio guarda **até 96 apps** na Flash externa, numa área de 768 KiB dividid
 | **APRS DIGI** | Digipeater WIDE1-1 / WIDE2-1 |
 | **KISS TNC** | Usa o rádio como TNC para o APRSdroid via USB. Também passa frames U/S do AX.25 (modo conectado) |
 | **ACARS RX** | Recebe ACARS em AM: no VFO selecionado, se ele estiver entre 129 e 137 MHz; senão, em 131,550 MHz, o canal mundial. Na Europa também se usa 131,725 MHz |
+| **Beam** | Envia o canal da tela para outro rádio (seção 19.3) |
 | **Beacon** | Transmissor de raposa/ARDF em CW. Abre em `READY` e só transmite depois de **MENU** |
 | **FoxHunt** | Caça de raposa por intensidade de sinal |
 | **EPIRB 406** | Decodifica beacons Cospas-Sarsat de 406 MHz. **7** abre a posição no QR Map na hora |
@@ -1595,11 +1596,14 @@ O KLEANFW oferece a mesma interface de apps do F4HWN v8 (API 5), e o UV Studio m
 
 | App oficial | No KLEANFW |
 |---|---|
-| **AirCopy**, **Beam**, **PMR446**, **Scan406** | Recusados com `CHECK APP/FIRMWARE`: precisam de recursos que não estão neste firmware |
+| **AirCopy** | Recusado com `CHECK APP/FIRMWARE`: precisa de recursos que não estão neste firmware |
 | **APRS** (o que junta tudo num app) | Fecha sozinho. Use os apps APRS RX, TX, Edit e DIGI do KLEANFW |
 | **RFLog** | Abre vazio, porque o KLEANFW não mantém esse registro |
 
 - **F Lock** e **TXLock** valem para qualquer app, mesmo que ele não os consulte: fora do permitido, o amplificador do rádio não liga.
+- **Beam**: passa um canal de um rádio para outro em 434,5 MHz, entre KLEANFW e F4HWN v8 também. No rádio que recebe, aperte **UP** (`BEAM RX`) e **MENU**; no que envia, **MENU**. Quando aparecer `RECEIVED`, saia com **EXIT** para gravar: o canal vai para a primeira memória livre e já fica na tela, com `TXLock` OFF. É um canal por vez; para receber outro, abra o Beam de novo. Se o F Lock não permitir 434,5 MHz (`GMRS/FRS` e `DISABLE ALL`), o Beam mostra `TX DISABLE` e nada é transmitido.
+- **PMR446**: recebe com qualquer F Lock, mas só transmite com `UNLOCK ALL`.
+- **EPIRB 406** oficial: **8** e **9**, com **MENU** para confirmar, abrem o **Sig Finder** em 121,5 ou 243 MHz. Ao sair do Sig Finder, o EPIRB 406 volta e o VFO fica como estava; se o rádio estava numa memória, ele termina no modo VFO, com os dados dela. O EPIRB 406 do KLEANFW não tem essas teclas.
 - **F+4** e **F+\*** abrem sempre o **Search** do KLEANFW, mesmo com o RFLog ou o Beam oficiais instalados.
 - **F+0** abre os apps de FM do KLEANFW. Sem eles, abre o **BroadcastFM** oficial, se estiver instalado.
 - **Indicativo**: os apps que transmitem indicativo (Beacon, KISS TNC, CW Mem e, com o indicativo do perfil vazio, APRS TX e APRS DIGI) usam o que foi definido no **CW Mem Edit** oficial, até 10 caracteres. Sem ele, usam o `CllSgn` do Messenger e, por último, a mensagem de boot. O `UVK1` de fábrica não conta como indicativo. O CW Mem Edit não altera o `CllSgn`.
@@ -1979,7 +1983,7 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | Início da fala cortado no HOP | Mic mudo durante os dois bursts do início | Espere cerca de 1 s após o PTT |
 | F+0 só dá bipe duplo | Faltam `FMVFO.app` / `FMMemory.app` | Instale os dois |
 | F+4 / F+\* só dão bipe duplo | Falta `Search.app` | Instale-o |
-| `APP ERROR` ao abrir um app | App da API antiga, danificado ou que precisa de um recurso ausente (ex.: Beam) | Instale a versão compatível; veja as exceções na seção 19.3 |
+| `APP ERROR` ao abrir um app | App da API antiga, danificado ou que precisa de um recurso ausente (ex.: AirCopy) | Instale a versão compatível; veja as exceções na seção 19.3 |
 | Faltam apps depois de atualizar | Estavam nas posições 49 a 64 da versão anterior | Reinstale-os (seção 19.4) |
 | Setas invertidas | `SetNav` | Ajuste no menu oculto |
 | Não acho o HEARD | Sem atalho de teclado | Atribua a ação HEARD a uma tecla lateral |

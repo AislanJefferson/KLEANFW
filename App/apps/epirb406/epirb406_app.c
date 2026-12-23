@@ -385,8 +385,8 @@ _Static_assert(offsetof(dec406_info_t,lonS)==offsetof(dec406_info_t,latS)+4u &&
 /* Key 7, at once (no confirmation, as in APRS RX and the sonde apps): the
  * selected position to QR Map, exactly as decoded (centi-arcseconds), then the
  * beacon ID as its label. Not installed: the resident handoff() has closed the
- * capture before looking the app up, so it is opened again. KLEANFW has no
- * vfo_stage, so F4HWN's keys 8 / 9 (homing with Sig Finder) are left out. */
+ * capture before looking the app up, so it is opened again. F4HWN's keys 8 / 9
+ * (homing with Sig Finder) are left out: KLEANFW had no vfo_stage up to v0.4.7. */
 __attribute__((noinline)) static void handoff(void){
     const app_api_t *A=g.A;
     dec406_info_t *in=&g.history[g.cur]->info;
