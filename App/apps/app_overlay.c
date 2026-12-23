@@ -373,6 +373,25 @@ static uint32_t app_stack_free_min(void)
 
     return (uint32_t)(p - bottom);
 }
+
+/* The F Lock byte has F4HWN's numbers for the apps: PMR446 reads it to decide
+ * whether 446 MHz is allowed, and would take KLEANFW's STOCK (11) for F4HWN's
+ * default plan, which allows it. GB is the plan inside STOCK: 144-148 and
+ * 430-440 MHz. */
+static void app_storage_read(uint32_t address, void *buffer, uint32_t size)
+{
+    static const uint8_t plan[F_LOCK_LEN] = {
+        [F_LOCK_STOCK] = 4u,                /* F_LOCK_GB            */
+        [F_LOCK_FRS]   = 8u,                /* F_LOCK_GMRS_FRS_MURS */
+        [F_LOCK_ALL]   = F_LOCK_STORED_ALL,
+        [F_LOCK_NONE]  = F_LOCK_STORED_NONE,
+    };
+    const uint32_t at = 0x00A150u - address;
+
+    PY25Q16_ReadBuffer(address, buffer, size);
+    if (at < size)
+        ((uint8_t *)buffer)[at] = plan[gSetting_F_LOCK];
+}
 #endif
 static void    app_led(bool on)        { BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, on); }
 
@@ -1345,10 +1364,36 @@ static uint8_t app_tx_state(void)
     if (gTxVfo->Modulation != MODULATION_FM) return 1;
     return 0;
 }
+/* F Lock and TXLock hold whatever an app does. It should ask tx_state() first,
+ * and F4HWN's Beam does not: its sequence then runs to the end as usual, with
+ * the power amplifier off. */
+static void app_tx_prepare(void)
+{
+    RADIO_PrepareTx();                      /* PA_ENABLE stays off */
+    if (RADIO_IsTxBlocked(gCurrentVfo))
+        BK4819_SetupPowerAmplifier(0, 0);   /* and no PA bias      */
+}
+static void app_tx_set_params(void)
+{
+    if (RADIO_IsTxBlocked(gCurrentVfo))
+        app_tx_prepare();
+    else
+        RADIO_SetTxParameters();
+}
 static void     app_tx_tone(uint16_t hz) { BK4819_TransmitTone(false, hz); }
 static void     app_tx_mute(bool on)     { if (on) BK4819_EnterTxMute(); else BK4819_ExitTxMute(); }
 static void     app_tx_end(void)         { BK4819_ToggleGpioOut(BK4819_GPIO1_PIN29_PA_ENABLE, false); RADIO_SetupRegisters(true); }
-static void     app_tx_carrier(bool on)  { BK4819_ToggleGpioOut(BK4819_GPIO1_PIN29_PA_ENABLE, on); }
+/* An app may tune away from its VFO between tx_prepare() and here (PMR446): the
+ * frequency the chip is on is the one that counts. */
+static void app_tx_carrier(bool on)
+{
+    if (on) {
+        const uint32_t f = (uint32_t)BK4819_ReadRegister(BK4819_REG_39) << 16 |
+                           BK4819_ReadRegister(BK4819_REG_38);
+        on = !gCurrentVfo->TX_LOCK && !TX_freq_check(f);
+    }
+    BK4819_ToggleGpioOut(BK4819_GPIO1_PIN29_PA_ENABLE, on);
+}
 static uint32_t app_tx_freq(void)
 {
     return gTxVfo == &app_radio_vfo
@@ -2623,7 +2668,7 @@ static const app_api_t app_api = {
     .audio_scope      = UI_DisplayAudioScopeOverlay,
     .status_line      = gStatusLine,
     .tx_state         = app_tx_state,
-    .tx_set_params    = RADIO_SetTxParameters,
+    .tx_set_params    = app_tx_set_params,
     .tx_tone          = app_tx_tone,
     .tx_mute          = app_tx_mute,
     .tx_end           = app_tx_end,
@@ -2668,7 +2713,7 @@ static const app_api_t app_api = {
     .sys_battery_voltage = &gBatteryVoltageAverage,
     .sys_battery_type    = &gEeprom.BATTERY_TYPE,
     .sys_battery_percent = BATTERY_VoltsToPercent,
-    .sys_storage_read    = PY25Q16_ReadBuffer,
+    .sys_storage_read    = app_storage_read,
     .sys_stack_free_now  = app_stack_free_now,
     .sys_stack_free_min  = app_stack_free_min,
 #endif
@@ -2681,7 +2726,7 @@ static const app_api_t app_api = {
     .append_u32       = APP_AppendU32,
     .handoff          = app_handoff,
     .handoff_read     = app_handoff_read,
-    .tx_prepare       = RADIO_PrepareTx,
+    .tx_prepare       = app_tx_prepare,
 #ifdef APP_SERIAL
     .serial_read      = app_serial_read,
     .serial_write     = app_serial_write,
