@@ -2513,7 +2513,7 @@ static void test_settings_during_scan(void)
 static void test_end_of_scan(void)
 {
     enum { EXIT, MENU, LEAVE, WAYS };
-    enum { NOTHING_FOUND, FOUND, RECEIVING, PEEKING, STATES };
+    enum { NOTHING_FOUND, FOUND, RECEIVING, PEEKING, MONITORING, STATES };
     for (unsigned i = 0; i < WAYS * STATES * KINDS; ++i)
     {
         const unsigned way = i % WAYS, state = i / WAYS % STATES, kind = i / (WAYS * STATES);
@@ -2537,9 +2537,20 @@ static void test_end_of_scan(void)
         const uint16_t channel = gRxVfo->CHANNEL_SAVE;
         assert(at != start && at != last);
         receiving = state >= RECEIVING;
-        // A fast scan peeks with the audio DAC off, and only tunes.
-        regs[0x30] = state == PEEKING ? 0xBDF1 : 0xBFF1;
         gRxVfo->SCRAMBLING_TYPE = 3; // by its key: a memory channel does not store it
+        if (state >= PEEKING)
+        {
+            // A fast scan takes only this much of a channel: the rest is of another one.
+            // "Receiving" is then an interrupt of the channel before, or MONITOR.
+            gScanPeeked = true;
+            gRxVfo->freq_config_TX.Frequency = 14400000;
+            gRxVfo->TX_OFFSET_FREQUENCY_DIRECTION ^= kind == MEMORY;
+            if (state == MONITORING)
+            {
+                CHFRSCANNER_Found(); // as APP_StartListening() does
+                last = at;
+            }
+        }
         register_setups = 0;
         const VFO_Info_t before = *gRxVfo;
 

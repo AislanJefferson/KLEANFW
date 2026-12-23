@@ -22,6 +22,11 @@ typedef struct {
      * reception; every place that sets gScanStateDir = SCAN_OFF clears it. */
     bool   PriorityHop;
     uint8_t  InitialCrossBand;  // CROSS_BAND_RX_TX, held OFF during the scan
+    /* A fast scan has only peeked at the channel: the VFO has its number and
+     * frequency, but the rest of it, and the filter and tone in the receiver,
+     * are those of the last channel tuned.  MONITOR and a key's beep turn the
+     * audio on and change nothing else. */
+    bool     Peeked;
     uint16_t NextMrChannel;
     /* A memory channel or a frequency, as the kind of scan. */
     uint32_t Initial;
@@ -40,6 +45,7 @@ extern ScanState_t       gScanState;
 #define gScanPriorityHop gScanState.PriorityHop
 #define gNextMrChannel   gScanState.NextMrChannel
 #define initialCROSS_BAND_RX_TX gScanState.InitialCrossBand
+#define gScanPeeked      gScanState.Peeked
 #define initialFrqOrChan      gScanState.Initial
 #define lastFoundFrqOrChan    gScanState.LastFound
 #define lastFoundFrqOrChanOld gScanState.LastFoundOld

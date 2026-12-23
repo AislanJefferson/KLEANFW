@@ -756,6 +756,7 @@ void CHFRSCANNER_Start(const bool storeBackupSettings, const int8_t scan_directi
 #endif
 
     gScanPriorityHop = false;
+    gScanPeeked      = false;
 
     if (IS_MR_CHANNEL(gNextMrChannel))
     {
@@ -872,6 +873,7 @@ void CHFRSCANNER_ContinueScanning(void)
             ScanRssiSparklinePushCurrent();
         }
 #endif
+        gScanPeeked = false;
         IS_FREQ_CHANNEL(gNextMrChannel) ? NextFreqChannel() : NextMemChannel();
     }
 
@@ -963,10 +965,11 @@ void CHFRSCANNER_Found(void)
  * received there goes on. */
 static void ScanEnd(bool inPlace)
 {
-    /* A fast scan only peeks at most channels, with the audio DAC off: the
-     * receiver is not set up to stay on those. */
-    if (inPlace)
-        inPlace = BK4819_ReadRegister(BK4819_REG_30) & BK4819_REG_30_ENABLE_AF_DAC;
+    /* Not on a channel that it only peeked at: that one is not set up, and a
+     * late squelch interrupt there comes from the channel before. MONITOR has
+     * already made its channel the last one found. */
+    if (gScanPeeked)
+        inPlace = false;
     if (inPlace)
         CHFRSCANNER_Found();
 
@@ -1060,6 +1063,7 @@ static void NextFreqChannel(void)
             if (fastResult == SCAN_FAST_QUIET_BATCH)
             {
                 scanFastLastFullTuneCandidate = false;
+                gScanPeeked = true;
                 gScanPauseDelayIn_10ms = 1;
                 gUpdateDisplay = true;
                 return;
@@ -1229,6 +1233,7 @@ static void NextMemChannel(void)
 
     if (ScanFastEnabled() && !MemChannelFastPrecheck(gNextMrChannel))
     {
+        gScanPeeked = true;
         gScanPauseDelayIn_10ms = 1;
         gUpdateDisplay = true;
         AdvanceMemScanList(enabled);
