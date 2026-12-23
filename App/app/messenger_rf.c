@@ -69,6 +69,7 @@
 #define MSG_RF_REPEAT_GAP_MS            100u   /* short gap between repeated FSK frames */
 #define MSG_RF_RANGE_WAIT_PONG_TICKS    1200u  /* 12 s same-channel PONG listen lock */
 #define MSG_RF_SQL_CLOSE_CONFIRM_TICKS     3u  /* 30 ms fallback for an unseen SQL_FOUND */
+#define MSG_RF_SQL_REOPEN_TICKS           12u  /* 120 ms: longer than the squelch takes to open after a restart */
 #define MSG_RF_FSK_SYNC_HOLD_TICKS        200u  /* 2 s Messenger-only DW hold; covers WAKE -> TEXT */
 #define MSG_RF_SCAN_CARRIER_HOLD_TICKS     25u  /* 250 ms idle bridge from a missed WAKE to TEXT */
 
@@ -1009,26 +1010,31 @@ void MSG_RF_ServiceSquelchClose(void)
 {
     /* The closing of the squelch (SQL_FOUND) can go unseen while REG_0C
      * already reports that the channel is idle:
+     * - In RECEIVE with the FSK sidecar armed, which can occasionally hide it
+     *   after an analog/repeater tail.
      * - In INCOMING: a beep turns the receiver off, and the squelch of a
      *   signal that ends meanwhile closes without an interrupt.  The green
      *   LED would stay on until the next signal.
      * - In RECEIVE during a scan, which gets there from such an INCOMING and
      *   would never leave it.
-     * - In RECEIVE with the FSK sidecar armed, which can occasionally hide it
-     *   after an analog/repeater tail.
      * Otherwise the stock state machine alone decides when RX ends.
      * Confirm that state for 30 ms, outside an FSK capture, then feed only the
-     * missing close state back to the stock receive state machine.
+     * missing close state back to the stock receive state machine.  In the last
+     * two cases the receiver may have just restarted with the signal still
+     * there: wait for longer than a stop of the normal scan (90 ms), in which
+     * the chip has the time to open the squelch.
      * HandleReceive() remains responsible for closing audio and rebuilding RX;
      * do not restore speaker state or reset BK4829 here. */
-    if ((gCurrentFunction == FUNCTION_INCOMING ||
-         (gCurrentFunction == FUNCTION_RECEIVE &&
-          (s_sidecar_armed || gScanStateDir != SCAN_OFF))) &&
+    const bool receiving = gCurrentFunction == FUNCTION_RECEIVE;
+    const uint8_t confirm = (receiving && s_sidecar_armed) ? MSG_RF_SQL_CLOSE_CONFIRM_TICKS
+                                                           : MSG_RF_SQL_REOPEN_TICKS;
+    if ((receiving ? (s_sidecar_armed || gScanStateDir != SCAN_OFF)
+                   : gCurrentFunction == FUNCTION_INCOMING) &&
         g_SquelchLost &&
         !s_rx_capture_active &&
         s_rx_stale_ticks == 0u &&
         (BK4819_ReadRegister(BK4819_REG_0C) & (1u << 1)) == 0u) {
-        if (++s_sql_close_confirm_ticks >= MSG_RF_SQL_CLOSE_CONFIRM_TICKS) {
+        if (++s_sql_close_confirm_ticks >= confirm) {
             s_sql_close_confirm_ticks = 0u;
             g_SquelchLost = false;
             BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, false);
