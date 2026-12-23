@@ -51,7 +51,9 @@ target_sources(App INTERFACE
     ui/welcome.c
     "version.c"
     main.c
-    external/printf/printf.c
+    # sprintf(): the compact formatter in release images; debug builds also
+    # print to a console, with the full library.
+    $<IF:$<CONFIG:Debug>,${CMAKE_CURRENT_SOURCE_DIR}/external/printf/printf.c,${CMAKE_CURRENT_SOURCE_DIR}/helper/format.c>
 )
 
 if(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
