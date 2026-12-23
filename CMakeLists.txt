@@ -90,7 +90,7 @@ if(ENABLE_FEAT_F4HWN_MULTIBOOT_OVERLAY)
         "${CMAKE_SOURCE_DIR}/App/driver/mb_flash.c"
         # Restore the default passes disabled in the Release flags so the
         # audited RAM stub code stays unchanged.
-        PROPERTIES COMPILE_OPTIONS "-fno-lto;-ftree-ch;-fssa-phiopt"
+        PROPERTIES COMPILE_OPTIONS "-fno-lto;-ftree-ch;-fssa-phiopt;-fdata-sections;-ffunction-sections;-ftree-loop-ivcanon;-ftree-tail-merge"
     )
 endif()
 

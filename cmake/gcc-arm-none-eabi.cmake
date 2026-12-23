@@ -48,10 +48,15 @@ set(CMAKE_C_FLAGS_DEBUG "-O0 -g3")
 # Measured size win with ARM GCC; retain RF regression testing when changed.
 # -fno-tree-ch / -fno-ssa-phiopt only disable two optimization passes (loop
 # header copying, PHI optimization): measured -276 B on the Fusion image.
+# Without a section of their own, variables are reached from a shared base
+# address (GCC section anchors, off under -fdata-sections) instead of one
+# literal each. With that, -fno-tree-loop-ivcanon and -fno-tree-tail-merge
+# save too: measured -1,328 B for the four, and the bit-banged BK4829 SPI
+# gets 0.4 to 0.6% faster.
 # Not used: -fno-move-loop-invariants (-348 B) makes the bit-banged BK4829
-# SPI ~1% slower per Spectrum scan step. Every pass disabled here is
+# SPI ~1% slower per Spectrum scan step. Everything disabled here is
 # re-enabled for mb_flash.c (CMakeLists.txt).
-set(CMAKE_C_FLAGS_RELEASE "-Oz -g0 -fno-inline-small-functions -fno-tree-ch -fno-ssa-phiopt -flto-partition=one")
+set(CMAKE_C_FLAGS_RELEASE "-Oz -g0 -fno-inline-small-functions -fno-tree-ch -fno-ssa-phiopt -flto-partition=one -fno-data-sections -fno-function-sections -fno-tree-loop-ivcanon -fno-tree-tail-merge")
 set(CMAKE_CXX_FLAGS_DEBUG "-O0 -g3")
 set(CMAKE_CXX_FLAGS_RELEASE "-Os -g0")
 set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -fno-rtti -fno-exceptions -fno-threadsafe-statics")
