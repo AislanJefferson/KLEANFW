@@ -199,6 +199,8 @@ void CHFRSCANNER_UpdateCssDetection(void)
 {
     if (!gScanRangeStart || !FUNCTION_IsRx())
     {
+        if (gScanRangeCssType != CODE_TYPE_OFF)
+            gUpdateDisplay = true; // the tone is still on the screen
         gScanRangeCssType    = CODE_TYPE_OFF;
         gScanRangeCssCode    = 0xFF;
         scanRangeCssCandidate = 0xFF;

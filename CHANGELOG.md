@@ -49,6 +49,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - **F+9** and the CALLTX action transmitted the call melody during a scan, on
   the frequency the scan was passing. The radio now refuses with the double beep
   and transmits nothing, as it already did while receiving.
+- **A–B range scan**: when EXIT, MENU or PTT ended it on a signal, the line with
+  the signal's CTCSS or DCS stayed on the screen until the next key or signal. It
+  now goes away with the scan.
 - **Spectrum (F+5)** in MR: when it was opened from a channel that is not in FM,
   the graph could fall out of sight after `4` switched to a list of FM channels,
   leaving only the strongest signals. The sweep kept the demodulator of the
