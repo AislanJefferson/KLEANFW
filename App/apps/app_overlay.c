@@ -166,6 +166,7 @@ static struct {
      * not a paged app. */
     uint8_t leaf_cur;
     uint8_t leaf_count;
+    uint8_t log_sectors;   /* log sectors past the running app's asset sectors */
     uint8_t launch_shortcut;
     uint8_t slot_revision;
     uint8_t saved_rx_vfo;
@@ -1787,6 +1788,265 @@ static uint8_t app_read_validated_header(uint8_t slot, app_header_t *h)
     return APP_OK;
 }
 
+/* ---- API level 5: the record log ----
+ * Two parts, shown as one list, newest first: the app's queue, records it
+ * keeps in its own RAM (app_log_queue_t, newest first), then the log proper,
+ * in the log sectors of the running app (APP_FLAG_LOG: the sectors past its
+ * code and its assets, APP_LOG_SECTORS_MAX at most). FLUSH moves the queue to
+ * the log, oldest first. Without a log sector the queue is all there is, and
+ * FLUSH leaves it as it is.
+ *
+ * The log sectors make a ring, written in their order. A log sector starts
+ * with its generation, programmed right after its erase: the sector with the
+ * highest generation is the newest, the ones before it in the ring are older,
+ * and full. Then come the records, one after the other, each in a place of
+ * its own size: a start word (this power-on's tag in the upper 24 bits, the
+ * bytes stored in the low byte), an end word, the bytes stored (rounded up to
+ * 4). Those are the whole record, or with APP_LOG_LEN_AT, the record up to its
+ * length byte and the bytes that byte counts. The start word is programmed
+ * first, so the place after the last one started is always blank and the walk
+ * from the first record finds every place; then the record; the end word (0)
+ * last, so a record a switch-off cut short reads as lost. When the next record
+ * does not fit in the newest sector, it erases the next one in the ring, which
+ * becomes the newest: the records it held, the oldest, are dropped. Every
+ * erase and program goes straight to the flash (the *Physical driver calls,
+ * which leave the cache alone), never through the sector cache the app runs
+ * from. The pool lies above the config banks, where physical and mapped
+ * addresses are the same. */
+#define APP_LOG_TAG_SIZE  8u
+#define APP_LOG_FREE      0xFFFFFFFFu   /* an erased word */
+
+_Static_assert(APP_LOG_REC_MAX <= 0xFFu,
+               "the bytes stored must fit the start word's low byte");
+
+typedef struct {
+    uint32_t start;    /* app_log_boot's upper 24 bits | the bytes stored */
+    uint32_t done;     /* 0 once the record is complete                   */
+} app_log_tag_t;
+
+/* Zeroed at each launch and OPEN: nothing open (size 0), no queue, no log. */
+static struct {
+    void *const *queue;    /* the app's queue (OPEN), or NULL               */
+    uint8_t *queued;       /* its count, kept by the app                    */
+    uint32_t cur;          /* the newest sector's address; 0: none written  */
+    uint32_t gen;          /* its generation                                */
+    uint16_t used;         /* its bytes used: where its next record goes    */
+    uint16_t held;         /* records in the log, every sector              */
+    uint16_t count[APP_LOG_SECTORS_MAX];   /* records in each log sector    */
+    uint8_t  size;         /* record bytes; 0: not open                     */
+    uint8_t  len_at;       /* offset of the length byte + 1; 0: whole records */
+    uint8_t  first;        /* logical sector of the first log sector        */
+    uint8_t  sectors;      /* log sectors: 0 (no log) to APP_LOG_SECTORS_MAX */
+    uint8_t  newest;       /* the newest log sector, 0-based                */
+} app_log;
+
+/* This power-on's tag, in the upper 24 bits: a record that carries it was
+ * written since, so the ticks_ms values in it count from the same origin.
+ * Drawn at the first OPEN, from the generator each launch mixes with RSSI
+ * noise; never 0, and bit 31 clear: a start word is never an erased word. */
+static uint32_t app_log_boot;
+
+static uint32_t app_log_queued(void)
+{
+    return app_log.queued ? *app_log.queued : 0u;
+}
+
+/* Address of log sector i (0-based); 0 when the map lacks it, which the map
+ * check at launch rules out. */
+static uint32_t app_log_sector(uint32_t i)
+{
+    return app_sector_addr(app_state.run_slot, app_log.first + i);
+}
+
+/* Walks the records of a sector from its first one, n at most: returns how
+ * many it passed, and in *off the offset of the place past them. A start
+ * word that is no record's (left by an erase a switch-off cut short) ends the
+ * walk with the sector taken as full. */
+static uint32_t app_log_walk(uint32_t sector, uint32_t n, uint32_t *off)
+{
+    uint32_t i = 0u, o = 4u;
+    while (i < n && o + APP_LOG_TAG_SIZE < APP_SECTOR_SIZE) {
+        uint32_t w;
+        PY25Q16_ReadBuffer(sector + o, &w, sizeof(w));
+        if (w == APP_LOG_FREE)
+            break;
+        w &= 0xFFu;
+        if (!w || w > app_log.size) {
+            o = APP_SECTOR_SIZE;
+            break;
+        }
+        o += APP_LOG_TAG_SIZE + ((w + 3u) & ~3u);
+        i++;
+    }
+    *off = o;
+    return i;
+}
+
+static int32_t app_log_open(uint32_t arg, const app_log_queue_t *q)
+{
+    const uint32_t size = arg & 0xFFFFu;
+    memset(&app_log, 0, sizeof(app_log));
+    if (!size || size > APP_LOG_REC_MAX || (arg >> 16) > size)
+        return APP_LOG_BAD_ARG;
+    app_log.size   = (uint8_t)size;
+    app_log.len_at = (uint8_t)(arg >> 16);
+    if (q) {
+        app_log.queue  = q->rec;
+        app_log.queued = q->count;
+    }
+    if (!app_log_boot)
+        app_log_boot = (app_rand32() >> 1) | 0x100u;
+
+    /* The log sectors follow the code and the assets (the header and the map
+     * were checked at launch). */
+    if (!app_state.log_sectors)
+        return APP_LOG_NO_AREA;
+    app_log.first   = (uint8_t)(app_state.asset_sector +
+                                app_asset_sectors(app_state.asset_size));
+    app_log.sectors = app_state.log_sectors;
+
+    /* Count the records of every sector; the newest one, the highest
+     * generation, also gives the place of the next record. */
+    for (uint32_t i = 0u; i < app_log.sectors; i++) {
+        const uint32_t sector = app_log_sector(i);
+        uint32_t gen = APP_LOG_FREE;
+        if (sector)
+            PY25Q16_ReadBuffer(sector, &gen, sizeof(gen));
+        if (gen == APP_LOG_FREE)
+            continue;
+        uint32_t off;
+        app_log.count[i] = (uint16_t)app_log_walk(sector, APP_SECTOR_SIZE, &off);
+        app_log.held = (uint16_t)(app_log.held + app_log.count[i]);
+        if (!app_log.cur || gen > app_log.gen) {
+            app_log.cur    = sector;
+            app_log.gen    = gen;
+            app_log.newest = (uint8_t)i;
+            app_log.used   = (uint16_t)off;
+        }
+    }
+    return 0;
+}
+
+static int32_t app_log_read(uint32_t back, void *rec)
+{
+    const uint32_t queued = app_log_queued();
+    if (back < queued) {
+        memcpy(rec, app_log.queue[back], app_log.size);
+        return (int32_t)app_log.size + APP_LOG_THIS_BOOT;
+    }
+    back -= queued;
+    int32_t rc = APP_LOG_BAD_ARG;
+    uint32_t len = 0u;
+    if (back < app_log.held) {
+        /* The newest sector's records, then back along the ring. */
+        uint32_t i = app_log.newest;
+        while (back >= app_log.count[i]) {
+            back -= app_log.count[i];
+            i = (i ? i : app_log.sectors) - 1u;
+        }
+        const uint32_t sector = app_log_sector(i);
+        uint32_t off;
+        app_log_walk(sector, app_log.count[i] - 1u - back, &off);
+        app_log_tag_t tag;
+        PY25Q16_ReadBuffer(sector + off, &tag, sizeof(tag));
+        const uint32_t n = tag.start & 0xFFu;
+        rc = APP_LOG_LOST;
+        if (tag.done == 0u && n <= app_log.size) {
+            len = n;
+            PY25Q16_ReadBuffer(sector + off + APP_LOG_TAG_SIZE, rec, len);
+            rc = (int32_t)len +
+                 (((tag.start ^ app_log_boot) & ~0xFFu) ? 0 : APP_LOG_THIS_BOOT);
+        }
+    }
+    memset((uint8_t *)rec + len, 0, app_log.size - len);
+    return rc;
+}
+
+/* The queue to the log, its oldest record first. When a record does not fit
+ * in the newest sector (or none was written yet), it starts the next one in
+ * the ring: erased (35 ms typically, 300 ms at worst), then given the next
+ * generation. */
+static void app_log_flush(void)
+{
+    if (!app_log.sectors)
+        return;
+    while (app_log_queued()) {
+        const uint8_t *rec = app_log.queue[*app_log.queued - 1u];
+        /* The bytes stored, rounded up to 4 within the record: an app may
+         * keep a mark in the byte past an empty tail. */
+        uint32_t len = app_log.len_at ? app_log.len_at + rec[app_log.len_at - 1u]
+                                      : app_log.size;
+        len = (len + 3u) & ~3u;
+        if (len > app_log.size)
+            len = app_log.size;
+        const uint32_t place = APP_LOG_TAG_SIZE + ((len + 3u) & ~3u);
+        if (!app_log.cur || app_log.used + place > APP_SECTOR_SIZE) {
+            uint32_t i = 0u;
+            if (app_log.cur && app_log.newest + 1u < app_log.sectors)
+                i = app_log.newest + 1u;
+            const uint32_t sector = app_log_sector(i);
+            if (!sector)
+                return;
+            app_log.held = (uint16_t)(app_log.held - app_log.count[i]);
+            app_log.count[i] = 0u;
+            app_log.gen++;
+            PY25Q16_SectorErasePhysical(sector);
+            PY25Q16_WriteBufferPhysical(sector, &app_log.gen, sizeof(app_log.gen));
+            app_log.cur    = sector;
+            app_log.newest = (uint8_t)i;
+            app_log.used   = 4u;
+        }
+        const uint32_t addr = app_log.cur + app_log.used;
+        const app_log_tag_t tag = { (app_log_boot & ~0xFFu) | len, 0u };
+        PY25Q16_WriteBufferPhysical(addr, &tag.start, sizeof(tag.start));
+        PY25Q16_WriteBufferPhysical(addr + APP_LOG_TAG_SIZE, rec, len);
+        PY25Q16_WriteBufferPhysical(addr + 4u, &tag.done, sizeof(tag.done));
+        app_log.count[app_log.newest]++;
+        app_log.held++;
+        app_log.used = (uint16_t)(app_log.used + place);
+        (*app_log.queued)--;
+    }
+}
+
+static void app_log_clear(void)
+{
+    if (app_log.queued)
+        *app_log.queued = 0u;
+    for (uint32_t i = 0u; i < app_log.sectors; i++) {
+        const uint32_t sector = app_log_sector(i);
+        if (sector)
+            PY25Q16_SectorErasePhysical(sector);
+        app_log.count[i] = 0u;
+    }
+    app_log.cur  = 0u;
+    app_log.held = 0u;
+}
+
+static int32_t app_rec_log(uint8_t op, uint32_t arg, void *rec)
+{
+    switch (op) {
+    case APP_LOG_OPEN: {
+        const int32_t rc = app_log_open(arg, rec);
+        if (rc < 0)
+            return rc;
+        break;
+    }
+    case APP_LOG_COUNT:
+        break;
+    case APP_LOG_READ:
+        return app_log_read(arg, rec);
+    case APP_LOG_FLUSH:
+        app_log_flush();
+        break;
+    case APP_LOG_CLEAR:
+        app_log_clear();
+        break;
+    default:
+        return APP_LOG_BAD_ARG;
+    }
+    return (int32_t)(app_log_queued() + app_log.held);
+}
+
 /* Resolve the bounded cross-app configuration descriptor used by current
  * upstream APRS Edit/TX; an app may name itself. A recognized but invalid
  * descriptor stays read-only and never falls back to the editor's own config
@@ -2053,7 +2313,8 @@ static uint8_t app_launched_by(void) { return app_state.launch_shortcut; }
 /* All services are immutable.  Keeping the table in flash avoids rebuilding a
  * roughly quarter-kilobyte automatic object on every launch and removes that
  * object from the launcher's stack frame.  Callbacks must also obey the ABI's
- * no-external-flash-write rule while entry() is running. */
+ * no-external-flash-write rule while entry() is running; rec_log writes without
+ * the sector cache, which is what that rule is for. */
 static const app_api_t app_api = {
     .abi_major        = APP_ABI_MAJOR,
     .api_level        = APP_API_LEVEL,
@@ -2169,6 +2430,7 @@ static const app_api_t app_api = {
     .tx_power         = app_tx_power,
     .gps_position     = app_gps_position,
     .leaf_load        = app_leaf_load,
+    .rec_log          = app_rec_log,
 };
 
 static const gogu_api_t gogu_api = {
@@ -2258,6 +2520,7 @@ static uint8_t app_prepare_overlay(uint8_t slot)
     app_leaf_dir_t root = { .root_crc32 = h.code_crc32, .root_size = (uint16_t)h.code_size };
     app_state.leaf_count = 0u;
     app_state.leaf_cur   = APP_LEAF_NONE;
+    memset(&app_log, 0, sizeof(app_log));   /* no record log until this app opens its own */
     if (ok && (h.flags & APP_FLAG_PAGED))
         ok = app_leaf_open(slot, &h, &root);
     memset(ws, 0, APP_OVERLAY_MAX);
@@ -2274,6 +2537,7 @@ static uint8_t app_prepare_overlay(uint8_t slot)
     app_state.run_slot     = slot;   /* for cfg_load / cfg_save / asset_read */
     app_state.asset_size   = h.asset_size;
     app_state.asset_sector = (uint8_t)(1u + code_sectors);
+    app_state.log_sectors  = (uint8_t)APP_LOG_SECTORS(h.flags);
     app_state.gogu_ext_allowed = (h.required_caps & APP_CAP_GOGU_EXT2) != 0u;
     app_state.loaded_entry_off = h.entry_off;
     app_state.cfg_len      = 0;
