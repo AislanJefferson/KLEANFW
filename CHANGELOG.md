@@ -63,6 +63,12 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   stayed off too. The scan now ends properly. With a signal or a message on the
   air it ends right there, without cutting it. Otherwise it ends as MENU does, on
   the last signal it found or, if none, where it started.
+- **CROSS BAND after a scan**: EXIT, or MENU and PTT when nothing had been found,
+  put the mode back but left the radio listening to the VFO it had scanned. The
+  other VFO, the one this mode receives on, was not heard again until you
+  transmitted or changed a channel or a setting. The radio now goes back to it as
+  the scan ends. After MENU or PTT on a signal it still stays on that signal, until
+  you do one of these.
 - **A message arriving during a scan** was often lost when MENU, PTT or the held
   `*` ended the scan or changed its list: the radio retuned, and the key's beep
   turned the receiver off for about 0.2 s. Once a message is recognised, MENU,

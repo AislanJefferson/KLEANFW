@@ -2558,10 +2558,14 @@ static void test_end_of_scan(void)
         const bool in_place = way == LEAVE && state == RECEIVING;
         const uint32_t end = in_place ? at : way == EXIT ? start : last;
         assert(gScanStateDir == SCAN_OFF && gEeprom.CROSS_BAND_RX_TX == CROSS_BAND_CHAN_B);
-        assert(register_setups == !in_place && gRxVfo->freq_config_RX.Frequency == end);
-        assert(gRxVfo->freq_config_TX.Frequency == end - (kind == MEMORY ? 0 : 60000));
+        // CROSS BAND hears B again, unless the radio stays on what the scan found.
+        const bool back = way == EXIT || state == NOTHING_FOUND;
+        assert(gTxVfo == &gEeprom.VfoInfo[0] && gRxVfo == &gEeprom.VfoInfo[back] && gEeprom.RX_VFO == back);
+        assert(gEeprom.VfoInfo[1].freq_config_RX.Frequency == 43350000);
+        assert(register_setups == !in_place && gTxVfo->freq_config_RX.Frequency == end);
+        assert(gTxVfo->freq_config_TX.Frequency == end - (kind == MEMORY ? 0 : 60000));
         if (in_place)
-            assert(!memcmp(&before, gRxVfo, sizeof(before)) && gEeprom.ScreenChannel[0] == channel);
+            assert(!memcmp(&before, gTxVfo, sizeof(before)) && gEeprom.ScreenChannel[0] == channel);
         CHFRSCANNER_Leave(); // no scan: nothing to do
         assert(register_setups == !in_place);
 
@@ -2571,9 +2575,9 @@ static void test_end_of_scan(void)
         uint16_t indices[6];
         memcpy(indices, flash + 0xA010, sizeof(indices));
         assert(!memcmp(indices, (uint16_t[]){gEeprom.ScreenChannel[0], gEeprom.MrChannel[0], gEeprom.FreqChannel[0]}, 6));
-        assert(gEeprom.ScreenChannel[0] == gRxVfo->CHANNEL_SAVE);
+        assert(gEeprom.ScreenChannel[0] == gTxVfo->CHANNEL_SAVE);
         RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);
-        assert(gRxVfo->freq_config_RX.Frequency == end);
+        assert(gTxVfo->freq_config_RX.Frequency == end);
     }
     receiving = false;
     reset();

@@ -1070,6 +1070,8 @@ Configure em **Keys → F1Shrt, F1Long, F2Shrt, F2Long, M Long** (ou pelo CHIRP)
 | **F+1**, **F+3** ou **VFO MEM** no scan de memórias | Para e leva ao VFO o canal encontrado, ou o de partida se nenhum foi encontrado |
 | As mesmas teclas no scan de frequência; **F+2**, segurar **9**, **VFO A VFO B**, **RX MODE** e **MAIN ONLY** em qualquer scan | Para como **EXIT** e depois faz a função da tecla |
 
+Em **CROSS BAND**, a varredura escuta o VFO que está sendo varrido. Quando ela volta ao ponto de partida, o rádio volta a receber no outro VFO. Se ela fica num sinal, o rádio continua nele até você transmitir, trocar de canal ou frequência, usar o MONITOR, fechar o HEARD ou mudar o passo, a modulação ou o Reverse.
+
 No scan de frequência, **F+3** volta ao ponto de partida antes de ir para as memórias. Para ir ao canal gravado com a frequência do sinal que você está ouvindo, aperte **MENU** e depois **F+3**.
 
 ### 8.2 Durante o scan

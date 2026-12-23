@@ -984,18 +984,24 @@ static void ScanEnd(bool inPlace)
     ScanRssiSparklineReset();
 #endif
 
-    const uint32_t chFr = gScanKeepResult ? lastFoundFrqOrChan : initialFrqOrChan;
+    // The scan moved the TX VFO, which until here is the RX VFO too.
+    uint32_t chFr = lastFoundFrqOrChan;
+    if (!gScanKeepResult) {
+        // Back at the start: CROSS BAND listens to the other VFO again.
+        chFr = initialFrqOrChan;
+        RADIO_SelectVfos();
+    }
     const bool memory = IS_MR_CHANNEL(gNextMrChannel);
     if (!inPlace) {
         if (memory) {
-            gEeprom.MrChannel[gEeprom.RX_VFO]     = chFr;
-            gEeprom.ScreenChannel[gEeprom.RX_VFO] = chFr;
-            RADIO_ConfigureChannel(gEeprom.RX_VFO, VFO_CONFIGURE_RELOAD);
+            gEeprom.MrChannel[gEeprom.TX_VFO]     = chFr;
+            gEeprom.ScreenChannel[gEeprom.TX_VFO] = chFr;
+            RADIO_ConfigureChannel(gEeprom.TX_VFO, VFO_CONFIGURE_RELOAD);
         }
         else {
-            gRxVfo->freq_config_RX.Frequency = chFr;
-            RADIO_ApplyOffset(gRxVfo);
-            RADIO_ConfigureSquelchAndOutputPower(gRxVfo);
+            gTxVfo->freq_config_RX.Frequency = chFr;
+            RADIO_ApplyOffset(gTxVfo);
+            RADIO_ConfigureSquelchAndOutputPower(gTxVfo);
         }
         RADIO_SetupRegisters(true);
     }
@@ -1006,7 +1012,7 @@ static void ScanEnd(bool inPlace)
             gUpdateStatus = true;
         }
         else
-            SETTINGS_SaveChannel(gRxVfo->CHANNEL_SAVE, gEeprom.RX_VFO, gRxVfo, 1);
+            SETTINGS_SaveChannel(gTxVfo->CHANNEL_SAVE, gEeprom.TX_VFO, gTxVfo, 1);
     }
 
     #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
