@@ -1699,12 +1699,15 @@ void APP_Update(void)
         return;
 #endif
 
+    /* The scan waits for a key that is going down or up to settle (3 readings):
+     * a step of a fast scan takes twice the 10 ms between two of them, and a
+     * quick second press would be over before the first one had counted. */
 #ifdef ENABLE_VOICE
     if (!SCANNER_IsScanning() && gScanStateDir != SCAN_OFF && gScheduleScanListen && !gPttIsPressed && gVoiceWriteIndex == 0
-        && !UI_MAIN_ShouldHoldScanResume())
+        && gKeyReading0 == gKeyReading1 && !UI_MAIN_ShouldHoldScanResume())
 #else
     if (!SCANNER_IsScanning() && gScanStateDir != SCAN_OFF && gScheduleScanListen && !gPttIsPressed
-        && !UI_MAIN_ShouldHoldScanResume())
+        && gKeyReading0 == gKeyReading1 && !UI_MAIN_ShouldHoldScanResume())
 #endif
     {   // scanning
         CHFRSCANNER_ContinueScanning();
