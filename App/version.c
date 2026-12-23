@@ -13,11 +13,11 @@
     const char Version[16]    = AUTHOR_STRING_2 " " VERSION_STRING_2;
     /* The CHIRP/UART handshake reserves 16 bytes including the terminator. */
     _Static_assert(sizeof(AUTHOR_STRING_2 " " VERSION_STRING_2) <= 16u, "firmware identity exceeds UART version field");
-    /* Host-only identity (UART 0x0515), in F4HWN's "<name> v7.0.0" form: UV
-       Studio reads the semantic version to pick the v7 service generation, the
-       64-slot app layout and the matching official API-4 app catalog. The
-       radio, SysInfo and multiboot keep showing Version (KLEANFW vX.Y.Z). */
-    const char HostVersion[]  = AUTHOR_STRING_2 " v7.0.0";
+    /* Host-only identity (UART 0x0515), in F4HWN's "<name> v8.0.0" form: UV
+       Studio reads the semantic version to pick the v8 service generation, the
+       app pool layout and the matching official API-5 app catalog. The radio,
+       SysInfo and multiboot keep showing Version (KLEANFW vX.Y.Z). */
+    const char HostVersion[]  = AUTHOR_STRING_2 " v8.0.0";
     _Static_assert(sizeof(HostVersion) <= 16u, "host identity exceeds UART version field");
     const char Edition[]      = EDITION_STRING;
     const char BuildDate[]    = __DATE__;
