@@ -53,6 +53,7 @@ void CHFRSCANNER_UpdateCssDetection(void);
 
 void CHFRSCANNER_Found(void);
 void CHFRSCANNER_Stop(void);
+void CHFRSCANNER_Cancel(void);
 void CHFRSCANNER_Start(const bool storeBackupSettings, const int8_t scan_direction);
 void CHFRSCANNER_ManualResume(const int8_t scan_direction);
 void CHFRSCANNER_ContinueScanning(void);

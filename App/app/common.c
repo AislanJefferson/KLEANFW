@@ -29,6 +29,7 @@ void COMMON_KeypadLockToggle()
 
 void COMMON_SwitchVFOs()
 {
+    CHFRSCANNER_Cancel();
 #ifdef ENABLE_SCAN_RANGES    
     gScanRangeStart = 0;
 #endif
@@ -91,6 +92,14 @@ void COMMON_SwitchVFOMode()
          * other slot promoted to the foreground. */
         const uint8_t Vfo = gEeprom.TX_VFO;
         VFO_Info_t *const pVfo = &gEeprom.VfoInfo[Vfo];
+
+        if (gScanStateDir != SCAN_OFF) {
+            // A memory scan hands over the channel it found. A frequency scan
+            // goes back where it started, which leaves the VFO record alone.
+            if (!IS_MR_CHANNEL(gNextMrChannel))
+                gScanKeepResult = false;
+            CHFRSCANNER_Stop();
+        }
         const uint32_t Frequency = pVfo->freq_config_RX.Frequency;
 
         if (IS_MR_CHANNEL(pVfo->CHANNEL_SAVE))

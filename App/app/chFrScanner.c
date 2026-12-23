@@ -996,6 +996,17 @@ void CHFRSCANNER_Stop(void)
     gUpdateDisplay = true;
 }
 
+// Ends a running scan as EXIT does, back where it started. For the keys that
+// change the VFO, channel or RX mode: a scan left on would go on writing its
+// frequency there.
+void CHFRSCANNER_Cancel(void)
+{
+    if (gScanStateDir == SCAN_OFF)
+        return;
+    gScanKeepResult = false;
+    CHFRSCANNER_Stop();
+}
+
 static void NextFreqChannel(void)
 {
 #ifdef ENABLE_SCAN_RANGES

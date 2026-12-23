@@ -3306,11 +3306,7 @@ void APP_RunSpectrum()
     SpectrumScratch_t scratch;
     spectrumScratch = &scratch;
 
-    if (gScanStateDir != SCAN_OFF)
-    {
-        gScanKeepResult = false;
-        CHFRSCANNER_Stop();
-    }
+    CHFRSCANNER_Cancel();
     vfo = gEeprom.TX_VFO;
 #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
     LoadSettings();

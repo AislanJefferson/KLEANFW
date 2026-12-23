@@ -680,11 +680,8 @@ void ACTION_FM(void)
 
         gMonitor = false;
 
-        if (gScanStateDir != SCAN_OFF) {
-            // Upstream 5.9: do not carry an active channel/frequency scan into FM radio.
-            gScanKeepResult = false;
-            CHFRSCANNER_Stop();
-        }
+        // Upstream 5.9: do not carry an active channel/frequency scan into FM radio.
+        CHFRSCANNER_Cancel();
 
         RADIO_SelectVfos();
         RADIO_SetupRegisters(true);
@@ -700,10 +697,7 @@ void ACTION_FM(void)
     const GUI_DisplayType_t return_screen = gScreenToDisplay;
     gInputBoxIndex = 0;
     gMonitor = false;
-    if (gScanStateDir != SCAN_OFF) {
-        gScanKeepResult = false;
-        CHFRSCANNER_Stop();
-    }
+    CHFRSCANNER_Cancel();
 
     if (APP_LaunchOverlayShortcut(gEeprom.FM_IsMrMode
                                   ? APP_SHORTCUT_FM_MEMORY
@@ -870,6 +864,7 @@ void ACTION_SetRxMode(uint8_t mode)
 
 void ACTION_RxMode(void)
 {
+    CHFRSCANNER_Cancel(); // first: a scan holds CROSS off and puts it back
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
     uint8_t mode = ACTION_GetRxMode() + 1;
     ACTION_SetRxMode(mode < 6 ? mode : 0);
@@ -892,6 +887,8 @@ void ACTION_MainOnly(void)
     static bool cycle = 0;
     static uint8_t dw = 0;
     static uint8_t cb = 0;
+
+    CHFRSCANNER_Cancel(); // as in ACTION_RxMode()
 
     if (cycle) {
         gEeprom.DUAL_WATCH = dw;

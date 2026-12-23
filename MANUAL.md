@@ -1066,13 +1066,16 @@ Configure em **Keys → F1Shrt, F1Long, F2Shrt, F2Long, M Long** (ou pelo CHIRP)
 | **MENU** curto ou **PTT** | Para e fica no sinal encontrado |
 | **EXIT** curto | Para e volta ao ponto de partida |
 | **EXIT** segurado | Para e apaga a faixa de scan |
+| **F+1**, **F+3** ou **VFO MEM** no scan de memórias | Para e leva ao VFO o canal encontrado, ou o de partida se nenhum foi encontrado |
+| As mesmas teclas no scan de frequência; **F+2**, segurar **9**, **VFO A VFO B**, **RX MODE** e **MAIN ONLY** em qualquer scan | Para como **EXIT** e depois faz a função da tecla |
+
+No scan de frequência, **F+3** volta ao ponto de partida antes de ir para as memórias. Para ir ao canal gravado com a frequência do sinal que você está ouvindo, aperte **MENU** e depois **F+3**.
 
 ### 8.2 Durante o scan
 
 - **UP/DOWN**: muda a direção e pula para o próximo.
 - **Trocar a lista**: digite dois números (`00` = todas, `01`–`24`) ou use **F+UP/DOWN**. A barra de status mostra a lista ativa.
 - **Excluir**: com o scan parado num sinal, **segure MENU**. O canal/frequência sai da varredura e o scan continua. Exclusões valem até desligar o rádio.
-- **F+1** com scan pausado copia o canal para o VFO.
 
 ### 8.3 Indicadores
 

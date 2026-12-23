@@ -43,8 +43,6 @@ void ACTION_Monitor(void) { assert(0); }
 void ACTION_Power(void) { assert(0); }
 void ACTION_Scan(bool bRestart) { assert(0); }
 void ACTION_Handle(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld) { assert(0); }
-void COMMON_SwitchVFOs(void) { assert(0); }
-void COMMON_SwitchVFOMode(void) { assert(0); }
 void GENERIC_Key_F(bool bKeyPressed, bool bKeyHeld) { assert(0); }
 void GENERIC_Key_PTT(bool bKeyPressed) { assert(0); }
 void SCANNER_Start(bool singleFreq) { assert(0); }
@@ -2247,73 +2245,124 @@ static void test_jump_to_1ghz(void)
     reset();
 }
 
-// F+1 during a frequency scan: up or down, over the band or an A-B range,
-// running or stopped on a signal. The scan must go on. Its end puts back only
-// the frequency, so the VFO and flash must end up as they do after the same
-// scan without F+1.
-static void test_jump_during_scan(void)
+static void main_key(KEY_Code_t key, bool f, bool held)
 {
-    for (unsigned variant = 0; variant < 16; ++variant)
+    gWasFKeyPressed = f;
+    MAIN_ProcessKeys(key, true, false);
+    if (held)
+        MAIN_ProcessKeys(key, true, true);
+    MAIN_ProcessKeys(key, false, held);
+    finish_key();
+}
+
+// The keys that change the VFO, the channel or the RX mode end a scan before
+// they act: the same result as EXIT and then the key. In a memory scan, F+1
+// and F+3 copy a channel to the VFO: there it is MENU, so the channel found.
+static void test_keys_during_scan(void)
+{
+    enum { F_1, F_2, F_3, HOLD_9, RX_MODE, MAIN_ONLY, KEYS };
+    enum { MEMORY, VFO_145, VFO_500, RANGE, KINDS };
+    enum { RUNNING, STOPPED, RUNNING_AGAIN, STATES };
+    static const uint32_t channels[] = {14652500, 14730000, 14690000, 14710000};
+    static uint8_t stored[sizeof(flash)];
+    static EEPROM_Config_t state;
+    const VFO_Info_t *tx = NULL, *rx = NULL;
+
+    for (unsigned i = 0; i < KEYS * KINDS * STATES * 6 * 4; ++i)
     {
-        const bool reverse = variant & 1, found = variant & 2, range = variant & 4;
-        const int8_t direction = variant & 8 ? SCAN_REV : SCAN_FWD;
-        static uint8_t stored[sizeof(flash)];
-        VFO_Info_t vfo;
-        for (unsigned jumps = 0; jumps < 3; ++jumps)
+        const unsigned key = i % KEYS, kind = i / KEYS % KINDS, scan = i / (KEYS * KINDS) % STATES;
+        const unsigned mode = i / (KEYS * KINDS * STATES) % 6, variant = i / (KEYS * KINDS * STATES * 6);
+        const int8_t direction = variant & 1 ? SCAN_REV : SCAN_FWD;
+        const uint32_t start = kind == MEMORY ? channels[1] : kind == VFO_500 ? 50000000 : 14500000;
+        const bool copies = kind == MEMORY && (key == F_1 || key == F_3);
+
+        for (unsigned direct = 0; direct < 2; ++direct) // the reference is first
         {
             reset();
-            gEeprom.SCAN_RESUME_MODE = 14; // the end of the signal resumes the scan
-            if (range)
+            gEeprom.VFO_OPEN = true;
+            gEeprom.SCAN_LIST_DEFAULT = 1;
+            gEeprom.CHAN_1_CALL = 12;
+            for (unsigned j = 0; j < ARRAY_SIZE(channels); ++j)
+                memory(j + 10, channels[j], 1);
+            for (unsigned j = 0; j < 2; ++j)
             {
-                gScanRangeStart = 50000000;
-                gScanRangeStop = 51000000;
+                VFO_Info_t *const v = &gEeprom.VfoInfo[j];
+                const uint32_t f = j ? 43350000 : kind == VFO_500 ? start : 14500000;
+                RADIO_InitInfo(v, FREQ_CHANNEL_FIRST + FREQUENCY_GetBand(f), f);
+                v->freq_config_RX.CodeType = v->freq_config_TX.CodeType = CODE_TYPE_CONTINUOUS_TONE;
+                v->freq_config_RX.Code = 8;
+                v->TX_OFFSET_FREQUENCY_DIRECTION = TX_OFFSET_FREQUENCY_DIRECTION_SUB;
+                v->TX_OFFSET_FREQUENCY = 60000;
+                v->FrequencyReverse = variant & 2;
+                RADIO_RefreshFrequencies(v);
+                SETTINGS_SaveChannel(v->CHANNEL_SAVE, j, v, 1);
+                gEeprom.ScreenChannel[j] = gEeprom.FreqChannel[j] = v->CHANNEL_SAVE;
+                gEeprom.MrChannel[j] = 11;
             }
-            VFO_Info_t *const v = gTxVfo;
-            RADIO_InitInfo(v, FREQ_CHANNEL_FIRST + BAND7_470MHz, 50000000);
-            v->freq_config_RX.CodeType = v->freq_config_TX.CodeType = CODE_TYPE_CONTINUOUS_TONE;
-            v->freq_config_RX.Code = 8;
-            v->freq_config_TX.Code = 12;
-            v->TX_OFFSET_FREQUENCY_DIRECTION = TX_OFFSET_FREQUENCY_DIRECTION_SUB;
-            v->TX_OFFSET_FREQUENCY = 500000;
-            v->FrequencyReverse = reverse;
-            RADIO_RefreshFrequencies(v);
-            SETTINGS_SaveChannel(v->CHANNEL_SAVE, 0, v, 1);
+            if (kind == MEMORY)
+            {
+                gEeprom.ScreenChannel[0] = 11;
+                RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);
+            }
+            ACTION_SetRxMode(mode);
+            RADIO_SelectVfos();
+            if (kind == RANGE)
+            {
+                gScanRangeStart = 14500000;
+                gScanRangeStop = 14600000;
+            }
 
             CHFRSCANNER_Start(true, direction);
-            if (found)
+            if (scan != RUNNING)
                 CHFRSCANNER_Found();
-            assert(found == !gScanPauseDelayIn_10ms);
-            for (unsigned i = 0; i < jumps; ++i)
+            const uint32_t found = scan == RUNNING ? start : gRxVfo->freq_config_RX.Frequency;
+            assert(scan == RUNNING || found != start);
+            if (scan == RUNNING_AGAIN)
+                CHFRSCANNER_ContinueScanning();
+            assert(gScanStateDir == direction && gRxVfo == &gEeprom.VfoInfo[0]);
+
+            if (!direct)
+                main_key(copies ? KEY_MENU : KEY_EXIT, false, false);
+            if (key == RX_MODE || key == MAIN_ONLY)
             {
-                register_setups = 0;
-                gWasFKeyPressed = true;
-                MAIN_ProcessKeys(KEY_1, true, false);
-                MAIN_ProcessKeys(KEY_1, false, false);
-                if (i)
-                    break;
+                key == RX_MODE ? ACTION_RxMode() : ACTION_MainOnly();
                 finish_key();
-                const uint32_t next = range ? gScanRangeStart : 100000000 + direction * v->StepFrequency;
-                assert(gScanStateDir == direction && gScanPauseDelayIn_10ms); // goes on
-                assert(register_setups == 1);                                 // retuned
-                assert(v->freq_config_RX.Frequency == next);
-                assert(v->pRX->Frequency == next - (reverse ? 500000 : 0));
             }
-            if (jumps == 2) // from 1 GHz up, the second one leaves the band, with Reverse too
+            else if (key == HOLD_9)
+                main_key(KEY_9, false, true);
+            else
+                main_key(KEY_1 + key, true, false);
+            assert(gScanStateDir == SCAN_OFF);
+            // Neither VFO keeps a frequency of the scan.
+            const uint32_t a = gEeprom.VfoInfo[0].freq_config_RX.Frequency;
+            assert(gEeprom.VfoInfo[1].freq_config_RX.Frequency == 43350000);
+            if (copies)
+                assert(a == found && gTxVfo->CHANNEL_SAVE == FREQ_CHANNEL_FIRST + BAND3_137MHz);
+            else if (key == F_2 || key == RX_MODE || key == MAIN_ONLY)
+                assert(a == start && gEeprom.TX_VFO == (key == F_2));
+            else if (key == HOLD_9)
+                assert(a == channels[2] && gTxVfo->CHANNEL_SAVE == 12);
+            else if (key == F_3)
+                assert(a == channels[1] && gTxVfo->CHANNEL_SAVE == 11);
+            else
+                assert(a == (kind == VFO_500 ? 100000000 : frequencyBandTable[BAND4_174MHz].lower));
+            // MAIN ONLY goes back on the second press.
+            if (key == MAIN_ONLY)
             {
-                assert(v->Band == (range || direction == SCAN_REV ? BAND7_470MHz : BAND1_50MHz));
-                continue;
+                assert(ACTION_GetRxMode() == 0);
+                ACTION_MainOnly();
+                assert(ACTION_GetRxMode() == mode);
             }
-            CHFRSCANNER_Stop();
-            if (jumps)
+
+            if (direct)
             {
-                assert(!memcmp(&vfo, v, sizeof(vfo)));
+                assert(!memcmp(&state, &gEeprom, sizeof(state)) && tx == gTxVfo && rx == gRxVfo);
                 assert(!memcmp(stored, flash, sizeof(flash)));
-                continue;
             }
-            vfo = *v;
+            state = gEeprom;
             memcpy(stored, flash, sizeof(flash));
-            assert(v->freq_config_RX.CodeType == CODE_TYPE_CONTINUOUS_TONE);
-            assert(v->pTX->Frequency == v->pRX->Frequency + (reverse ? 500000 : -500000));
+            tx = gTxVfo;
+            rx = gRxVfo;
         }
     }
     reset();
@@ -3585,7 +3634,7 @@ int main(void)
     test_profile_storage();
     test_main_filters();
     test_jump_to_1ghz();
-    test_jump_during_scan();
+    test_keys_during_scan();
     test_fixed_listen_filter();
     test_peak_height();
     test_main_interface();

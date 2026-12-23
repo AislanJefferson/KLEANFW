@@ -449,14 +449,8 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
                     return;
                 }
 
-                if (gScanStateDir != SCAN_OFF) {
-                    if (gCurrentFunction != FUNCTION_INCOMING ||
-                        gRxReceptionMode == RX_MODE_NONE      ||
-                        gScanPauseDelayIn_10ms == 0)
-                    {   // scan is running (not paused)
-                        return;
-                    }
-                }
+                if (gScanStateDir != SCAN_OFF)
+                    CHFRSCANNER_Stop(); // the copy is of the channel it found
 
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
                 if (APP_FullWatchSwitchSelectedVfoMode())
@@ -485,19 +479,13 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
                 return;
             }
 
+            CHFRSCANNER_Cancel();
+
 #ifdef ENABLE_WIDE_RX
             if(gTxVfo->Band == BAND7_470MHz && gTxVfo->freq_config_RX.Frequency < _1GHz_in_KHz) {
                     // Not saved: the band keeps its stored frequency.
-                    if (gScanStateDir == SCAN_OFF) {
-                        RADIO_SetSimplexFrequency(gTxVfo, _1GHz_in_KHz);
-                        gVfoConfigureMode = VFO_CONFIGURE_IN_PLACE;
-                    } else {
-                        // The end of a scan puts back only the frequency, so
-                        // keep the rest. Resume as UP does: nothing else ends
-                        // the pause on a signal.
-                        gTxVfo->freq_config_RX.Frequency = _1GHz_in_KHz;
-                        CHFRSCANNER_ManualResume(gScanStateDir);
-                    }
+                    RADIO_SetSimplexFrequency(gTxVfo, _1GHz_in_KHz);
+                    gVfoConfigureMode = VFO_CONFIGURE_IN_PLACE;
                     return;
             }
 #endif
@@ -547,10 +535,7 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
         case KEY_4:
             HideFKeyIcon();
 
-            if (gScanStateDir != SCAN_OFF) {
-                gScanKeepResult = false;
-                CHFRSCANNER_Stop();
-            }
+            CHFRSCANNER_Cancel();
 
 #ifndef ENABLE_FEAT_F4HWN_OVERLAY_APPS
             /* The resident scanner restores this in SCANNER_Stop().  Overlay
@@ -634,6 +619,7 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
             }
             else {
                 if (RADIO_CheckValidChannel(gEeprom.CHAN_1_CALL, false, 0)) {
+                    CHFRSCANNER_Cancel();
                     MAIN_SelectMemory(gEeprom.CHAN_1_CALL);
 #ifdef ENABLE_VOICE
                     AUDIO_SetVoiceID(0, VOICE_ID_CHANNEL_MODE);
@@ -1000,9 +986,8 @@ static void MAIN_Key_EXIT(bool bKeyPressed, bool bKeyHeld)
 #endif
         }
         else {
-            gScanKeepResult = false;
             gInputBoxIndex = 0;
-            CHFRSCANNER_Stop();
+            CHFRSCANNER_Cancel();
 
 #ifdef ENABLE_VOICE
             gAnotherVoiceID = VOICE_ID_SCANNING_STOP;
@@ -1211,10 +1196,7 @@ static void MAIN_Key_STAR(bool bKeyPressed, bool bKeyHeld)
             return;
         }               
 #endif
-        if (gScanStateDir != SCAN_OFF) {
-            gScanKeepResult = false;
-            CHFRSCANNER_Stop();
-        }
+        CHFRSCANNER_Cancel();
 
         // scan the CTCSS/DCS code
 #ifndef ENABLE_FEAT_F4HWN_OVERLAY_APPS

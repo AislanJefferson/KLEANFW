@@ -25,14 +25,15 @@ includes = ['App', 'App/app', 'Core/Inc', 'Drivers/PY32F071_HAL_Driver/Inc',
             'Drivers/CMSIS/Include', 'Drivers/CMSIS/Device/PY32F071/Include']
 features = ['FEAT_F4HWN', 'FEAT_F4HWN_SPECTRUM', 'FEAT_F4HWN_NARROWER',
             'FEAT_F4HWN_FULL_WATCH', 'FEAT_F4HWN_AUDIO', 'WIDE_RX', 'SPECTRUM',
-            'RSSI_BAR', 'SCAN_RANGES', 'UART', 'GOGUFW_SCRAMBLER', 'KEEP_MEM_NAME']
+            'RSSI_BAR', 'SCAN_RANGES', 'UART', 'GOGUFW_SCRAMBLER', 'KEEP_MEM_NAME',
+            'COPY_CHAN_TO_VFO']
 flags = ['-std=gnu11', '-funsigned-char', '-Wno-c23-extensions', '-DSQL_TONE=550',
          '-O1', '-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
          '-fno-omit-frame-pointer', '-ffunction-sections',
          '-fdata-sections', '-Wl,--gc-sections', '-Wl,--wrap=RADIO_SetupRegisters',
          '-Wno-int-to-pointer-cast', '-Wno-pointer-to-int-cast', '-Wno-unknown-attributes',
          '-DPY32F071x8', '-DPRINTF_INCLUDE_CONFIG_H']
-sources = ['tools/tests/spectrum_test.c', 'App/app/main.c',
+sources = ['tools/tests/spectrum_test.c', 'App/app/main.c', 'App/app/common.c',
            'App/app/chFrScanner.c', 'App/radio.c', 'App/settings.c', 'App/misc.c',
            'App/frequencies.c', 'App/dcs.c', 'App/ui/helper.c', 'App/ui/inputbox.c', 'App/ui/main.c',
            'App/bitmaps.c', 'App/font.c', 'App/external/printf/printf.c']
@@ -48,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix='kleanfw-spectrum-') as tmp:
     step_and_watch = app.index('uint32_t APP_SetFreqByStepAndLimits(')
     handoff.write_text(app[:app.index('static void ProcessKey(')]
                        + app[step_and_watch:app.index('static void DualwatchAlternate(', step_and_watch)]
-                       + action[action.index('void ACTION_BackLight('):action.index('void ACTION_Mute(')]
+                       + action[action.index('void ACTION_Update('):action.index('void ACTION_Mute(')]
                        + 'void finish_key(void) {\n'
                        '    const bool bKeyPressed = false, bKeyHeld = false;\n'
                        + app[start:end] + '}\n')

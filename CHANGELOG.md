@@ -36,9 +36,16 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - **F+1** on the 470 MHz band jumps to 1 GHz, but only on the screen: reception
   stayed on the old frequency until the next change, and so did a transmission.
   Both now follow the screen. As with a typed frequency, tones, offset and
-  Reverse are turned off. During a frequency scan they are kept, and the scan
-  goes on at once from 1 GHz, or from the start of the A–B range. The jump is
-  still not saved.
+  Reverse are turned off. The jump is still not saved.
+- **F+1, F+2 and F+3 during a scan**, also as held keys, and holding 9: the
+  scan went on and wrote its frequency into the band, VFO or channel the key had
+  just selected. The radio could then transmit there, and save it. The side-key
+  actions VFO A VFO B, VFO MEM and RX MODE did the same, and an RX mode chosen
+  with RX MODE or MAIN ONLY could be lost when the scan ended. All of them now
+  end the scan first, as EXIT does. In a memory scan, F+1 and F+3 take the
+  channel it found to the VFO, or the starting channel if it found none; F+1
+  used to do nothing there. On the 470 MHz band, F+1 ends the scan too, instead
+  of going on from 1 GHz.
 - **Spectrum (F+5)** in MR: when it was opened from a channel that is not in FM,
   the graph could fall out of sight after `4` switched to a list of FM channels,
   leaving only the strongest signals. The sweep kept the demodulator of the
