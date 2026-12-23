@@ -85,6 +85,11 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   opened the squelch: the green LED could stay on, and the radio went on as if
   the signal were there until the next one. The radio now ignores what the chip
   still has to report about the frequency it has just left.
+- **Signals that end during a beep**: a beep turns the receiver off for about
+  0.2 s. When a signal without the channel's tone ended during the beep of a
+  key, the green LED stayed on until the next signal. In a scan with **MsgRx**
+  OFF, the radio could stay on an empty channel, with the noise in the speaker,
+  until a key was pressed. It now notices by itself that the signal is gone.
 - **Apps list (F+7)**: a key pressed within about 0.15 s of releasing `7`, or
   0.25 s with **Beep** ON, was ignored. The list now reads the keys as soon as it
   opens.

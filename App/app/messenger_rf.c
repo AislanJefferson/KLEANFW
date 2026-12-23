@@ -68,7 +68,7 @@
 #define MSG_RF_ACK_QUEUE_LEN             4u     /* 1.0.1: queue ACKs so delayed ACKs do not overwrite each other */
 #define MSG_RF_REPEAT_GAP_MS            100u   /* short gap between repeated FSK frames */
 #define MSG_RF_RANGE_WAIT_PONG_TICKS    1200u  /* 12 s same-channel PONG listen lock */
-#define MSG_RF_SQL_CLOSE_CONFIRM_TICKS     3u  /* 30 ms fallback when FSK sidecar masks SQL_FOUND */
+#define MSG_RF_SQL_CLOSE_CONFIRM_TICKS     3u  /* 30 ms fallback for an unseen SQL_FOUND */
 #define MSG_RF_FSK_SYNC_HOLD_TICKS        200u  /* 2 s Messenger-only DW hold; covers WAKE -> TEXT */
 #define MSG_RF_SCAN_CARRIER_HOLD_TICKS     25u  /* 250 ms idle bridge from a missed WAKE to TEXT */
 
@@ -1007,16 +1007,23 @@ static void MSG_RF_FinishRxAttempt(bool parsed)
 
 void MSG_RF_ServiceSquelchClose(void)
 {
-    /* The FSK sidecar can occasionally leave the stock SQL_FOUND interrupt
-     * unseen after an analog/repeater tail.  REG_0C still reports that the
-     * channel is idle.  Confirm that state for 30 ms, outside an FSK capture,
-     * then feed only the missing close state back to the stock receive state
-     * machine.  HandleReceive() remains responsible for closing audio and
-     * rebuilding RX; do not restore speaker state or reset BK4829 here.
-     * Without the sidecar armed (MsgRx OFF) the stock SQL IRQ is intact, so
-     * the stock state machine alone decides when RX ends. */
-    if (s_sidecar_armed &&
-        gCurrentFunction == FUNCTION_RECEIVE &&
+    /* The closing of the squelch (SQL_FOUND) can go unseen while REG_0C
+     * already reports that the channel is idle:
+     * - In INCOMING: a beep turns the receiver off, and the squelch of a
+     *   signal that ends meanwhile closes without an interrupt.  The green
+     *   LED would stay on until the next signal.
+     * - In RECEIVE during a scan, which gets there from such an INCOMING and
+     *   would never leave it.
+     * - In RECEIVE with the FSK sidecar armed, which can occasionally hide it
+     *   after an analog/repeater tail.
+     * Otherwise the stock state machine alone decides when RX ends.
+     * Confirm that state for 30 ms, outside an FSK capture, then feed only the
+     * missing close state back to the stock receive state machine.
+     * HandleReceive() remains responsible for closing audio and rebuilding RX;
+     * do not restore speaker state or reset BK4829 here. */
+    if ((gCurrentFunction == FUNCTION_INCOMING ||
+         (gCurrentFunction == FUNCTION_RECEIVE &&
+          (s_sidecar_armed || gScanStateDir != SCAN_OFF))) &&
         g_SquelchLost &&
         !s_rx_capture_active &&
         s_rx_stale_ticks == 0u &&
@@ -1024,6 +1031,7 @@ void MSG_RF_ServiceSquelchClose(void)
         if (++s_sql_close_confirm_ticks >= MSG_RF_SQL_CLOSE_CONFIRM_TICKS) {
             s_sql_close_confirm_ticks = 0u;
             g_SquelchLost = false;
+            BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, false);
         }
     } else {
         s_sql_close_confirm_ticks = 0u;
