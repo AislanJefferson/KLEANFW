@@ -1169,7 +1169,7 @@ void SETTINGS_SaveChannel(uint16_t Channel, uint8_t VFO, const VFO_Info_t *pVFO,
         
         State_t *State;
 
-        uint8_t Buf[0x10];
+        uint8_t Buf[0x10] __attribute__((aligned(4))); // written as words
 
         State = (State_t *)Buf;
         State -> _32[0] = Frequency;

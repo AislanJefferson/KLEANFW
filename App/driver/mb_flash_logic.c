@@ -511,7 +511,18 @@ uint8_t MB_SlotWrite(uint8_t slot, uint32_t offset, const uint8_t *data, uint32_
 /* All external-flash only, never brick-critical.                             */
 /* -------------------------------------------------------------------------- */
 
-_Static_assert(sizeof(mb_state_t) == 24u,
+_Static_assert(sizeof(mb_slot_header_t) == 64u && _Alignof(mb_slot_header_t) == 4u &&
+               offsetof(mb_slot_header_t, hdr_version) == 4u &&
+               offsetof(mb_slot_header_t, flags) == 6u &&
+               offsetof(mb_slot_header_t, image_size) == 8u &&
+               offsetof(mb_slot_header_t, image_crc32) == 12u &&
+               offsetof(mb_slot_header_t, name) == 16u &&
+               offsetof(mb_slot_header_t, fw_version) == 32u,
+               "slot header layout must match the images written by the host tools");
+_Static_assert(sizeof(mb_state_t) == 24u && _Alignof(mb_state_t) == 4u &&
+               offsetof(mb_state_t, generation) == 4u &&
+               offsetof(mb_state_t, image_size) == 8u &&
+               offsetof(mb_state_t, image_crc32) == 12u,
                "FMP2/FMP3 marker layout must stay 24 bytes");
 _Static_assert(offsetof(mb_state_t, firmware_slot) == 16u,
                "FMP2 migration reads the coupled index at byte 16");
@@ -564,44 +575,34 @@ static mb_mark_status_t mb_read_state_copy(uint32_t base, mb_state_t *st)
         return MB_MARK_LEGACY;
     }
 
-    if (st->magic == MB_STATE_V2_MAGIC)
-    {
-        /* FMP2 stored one index for both the firmware slot and config bank at
-         * byte 16, followed by its inverse and two zeroed reserved bytes.
-         * Validate the on-flash record before normalizing it in RAM to FMP3. */
-        const uint8_t legacy_index = ((const uint8_t *)st)[16];
-        const uint8_t legacy_inv   = ((const uint8_t *)st)[17];
-        if ((uint8_t)~legacy_inv != legacy_index ||
-            legacy_index >= MB_BANK_COUNT)
-            return MB_MARK_CORRUPT;
-        if (st->image_size == 0u || st->image_size > MB_INT_APP_SIZE)
-            return MB_MARK_CORRUPT;
-        if (MB_Crc32Bytes((const uint8_t *)st,
-                           sizeof(*st) - sizeof(st->state_crc32)) != st->state_crc32)
-            return MB_MARK_CORRUPT;
-
-        st->magic         = MB_STATE_MAGIC;
-        st->firmware_slot = legacy_index;
-        st->slot_inv      = (uint8_t)~legacy_index;
-        st->config_bank   = legacy_index;
-        st->bank_inv      = (uint8_t)~legacy_index;
-        st->state_crc32   = MB_Crc32Bytes((const uint8_t *)st,
-                                           sizeof(*st) - sizeof(st->state_crc32));
-        return MB_MARK_VALID;
-    }
-
-    if (st->magic != MB_STATE_MAGIC)           return MB_MARK_CORRUPT;
+    /* FMP2 stored one index for both the firmware slot and the config bank, in
+     * the bytes of firmware_slot and slot_inv, followed by two zeroed bytes
+     * that count in its CRC. */
+    const bool version2 = st->magic == MB_STATE_V2_MAGIC;
+    if (!version2 && st->magic != MB_STATE_MAGIC)
+                                                    return MB_MARK_CORRUPT;
     if ((uint8_t)~st->slot_inv != st->firmware_slot)
                                                     return MB_MARK_CORRUPT;
-    if (st->firmware_slot >= MB_SLOT_COUNT)       return MB_MARK_CORRUPT;
-    if ((uint8_t)~st->bank_inv != st->config_bank)
+    if (st->firmware_slot >= (version2 ? MB_BANK_COUNT : MB_SLOT_COUNT))
                                                     return MB_MARK_CORRUPT;
-    if (st->config_bank >= MB_BANK_COUNT)      return MB_MARK_CORRUPT;
+    if (!version2 && ((uint8_t)~st->bank_inv != st->config_bank ||
+                      st->config_bank >= MB_BANK_COUNT))
+                                                    return MB_MARK_CORRUPT;
     if (st->image_size == 0u ||
         st->image_size > MB_INT_APP_SIZE)         return MB_MARK_CORRUPT;
     if (MB_Crc32Bytes((const uint8_t *)st,
                        sizeof(*st) - sizeof(st->state_crc32)) != st->state_crc32)
                                                     return MB_MARK_CORRUPT;
+
+    if (version2)
+    {
+        /* The record checked out as written: normalize it in RAM to FMP3. */
+        st->magic       = MB_STATE_MAGIC;
+        st->config_bank = st->firmware_slot;
+        st->bank_inv    = st->slot_inv;
+        st->state_crc32 = MB_Crc32Bytes((const uint8_t *)st,
+                                         sizeof(*st) - sizeof(st->state_crc32));
+    }
     return MB_MARK_VALID;
 }
 
