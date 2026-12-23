@@ -2071,6 +2071,12 @@ static void MENU_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
         Direction = -Direction;
     }
 
+    // BatCal edits a divisor: a larger value shows a lower voltage. Turn the
+    // keys around, so that UP raises the voltage on the screen.
+    if (UI_MENU_GetCurrentMenuId() == MENU_BATCAL && gIsInSubMenu) {
+        Direction = -Direction;
+    }
+
     if (SCANNER_IsScanning()) {
         return;
     }
