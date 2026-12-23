@@ -1341,7 +1341,7 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 ## 14. CALLTX (melodia de chamada)
 
 - **F + 9** (ou a ação **CALLTX**) transmite a melodia de chamada uma vez (cerca de 1,7 s).
-- Não funciona durante RX ou TX (bipe duplo).
+- Não funciona durante RX, TX ou scan (bipe duplo, mudo com `Beep` OFF).
 - Sai sem Roger/MDC e sem scrambler.
 - **Melodia**: dois grupos de 8 notas rápidas, alternando 1568 e 1976 Hz, com uma pausa curta entre eles.
 - **Configuração** (Audio): `CllVol` escolhe LOW ou HIGH.

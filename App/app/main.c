@@ -312,7 +312,7 @@ static void MAIN_SendCallToneNote(uint16_t hz, uint16_t on_ms)
 static void MAIN_SendPmrCallTone(void)
 {
     // F+9 PMR-style RF call tone. Long-press 9 keeps the original 1-CALL channel shortcut.
-    if (gCurrentFunction == FUNCTION_TRANSMIT || FUNCTION_IsRx()) {
+    if (gCurrentFunction == FUNCTION_TRANSMIT || FUNCTION_IsRx() || gScanStateDir != SCAN_OFF) {
         gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
         return;
     }

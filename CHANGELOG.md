@@ -46,6 +46,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   channel it found to the VFO, or the starting channel if it found none; F+1
   used to do nothing there. On the 470 MHz band, F+1 ends the scan too, instead
   of going on from 1 GHz.
+- **F+9** and the CALLTX action transmitted the call melody during a scan, on
+  the frequency the scan was passing. The radio now refuses with the double beep
+  and transmits nothing, as it already did while receiving.
 - **Spectrum (F+5)** in MR: when it was opened from a channel that is not in FM,
   the graph could fall out of sight after `4` switched to a list of FM channels,
   leaving only the strongest signals. The sweep kept the demodulator of the
