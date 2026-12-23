@@ -88,10 +88,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - **Apps list (F+7)**: a key pressed within about 0.15 s of releasing `7`, or
   0.25 s with **Beep** ON, was ignored. The list now reads the keys as soon as it
   opens.
-- **Keys during a fast scan**: with **Beep** ON, the second of two quick presses
-  was lost more easily than out of a scan. The scan now waits for the key.
-  Scanning or not, a press that begins and ends during the beep (about 0.2 s) is
-  still not read.
+- **Keys during a fast scan**: a short press, of 0.05 s or less, was often lost,
+  and with **Beep** ON so was the second of two quick presses. The scan now waits
+  for the key, and takes presses as short as out of a scan. Scanning or not, a
+  press that begins and ends during the beep (about 0.2 s) is still not read.
 - **Memory scan started right after a change of channel** (within about half a
   second): the radio saved a channel the scan was passing instead of the one just
   chosen, and came back on it after a power cycle. The choice is now saved before
