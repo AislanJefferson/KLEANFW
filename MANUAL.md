@@ -62,7 +62,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 | **Search** | Busca de frequência e de tom (CTCSS/DCS) com gravação em canal |
 | **Spectrum** | Analisador de espectro em VFO ou em canais de memória |
 | **Full Watch** | Escuta de até 4 canais (A, B e 2 prioritários) |
-| **Apps overlay** | 64 slots para aplicativos instaláveis (APRS, SSTV, jogos etc.) |
+| **Apps overlay** | Até 96 aplicativos instaláveis (APRS, SSTV, jogos etc.), os do F4HWN v8 inclusive |
 | **Multiboot** | Até 5 firmwares no rádio, com bancos de configuração separados |
 | **F Lock STOCK** ★ | Na primeira instalação, TX restrito às faixas do UV-K5 original (144–148, 220–225 e 430–440 MHz) |
 
@@ -89,7 +89,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 4. No CHIRP, carregue o **módulo da mesma versão** do firmware (seção 25).
 
 > [!IMPORTANT]
-> Apps feitos para a antiga API experimental GOGUFW 4–9 **não funcionam** e são rejeitados de propósito. Os apps oficiais do F4HWN v7 (API 4) funcionam. Os apps que usam a extensão do KLEANFW (FM VFO, FM Memory, Search, APRS RX/TX/Digi, ACARS RX, EPIRB 406 e Sonde MTS01) precisam do build feito para esta versão: os de versões anteriores abrem com `CHECK APP/FIRMWARE` e devem ser reinstalados.
+> Apps feitos para a antiga API experimental GOGUFW 4–9 **não funcionam** e são rejeitados de propósito. Os apps oficiais do F4HWN v8 (API 5) e v7 (API 4) funcionam, com as exceções da seção 19.3. Os apps que usam a extensão do KLEANFW (FM VFO, FM Memory, Search, APRS RX/TX/Digi, ACARS RX, EPIRB 406 e Sonde MTS01) precisam do build feito para esta versão: os de versões anteriores abrem com `CHECK APP/FIRMWARE` e devem ser reinstalados.
 
 ### 2.3 Primeiro boot após atualizar
 
@@ -1553,11 +1553,11 @@ Configure em **Radio → RxMode** (ou com a ação **RX MODE**):
 
 ## 19. Apps overlay
 
-O rádio tem **64 slots** na Flash externa, como o F4HWN v7. Instale os `.app` pela página **Apps** do UV Studio com o rádio ligado normalmente.
+O rádio guarda **até 96 apps** na Flash externa, numa área de 768 KiB dividida em páginas de 4 KiB, a mesma do F4HWN v8. Cada app ocupa só as páginas de que precisa (2 na maioria). Instale os `.app` pela página **Apps** do UV Studio com o rádio ligado normalmente.
 
 ### 19.1 Lista de apps
 
-- **F + 7** abre a lista (só os slots ocupados, 4 por tela).
+- **F + 7** abre a lista, na ordem definida no UV Studio (4 por tela).
 - **UP/DOWN** move (segure para rolar rápido), **\*** alterna entre tamanho e versão, **MENU** abre, **EXIT** sai.
 - `NO APPS` = nada instalado. `APP ERROR` = falha ao abrir (qualquer tecla fecha).
 
@@ -1587,7 +1587,28 @@ O rádio tem **64 slots** na Flash externa, como o F4HWN v7. Instale os `.app` p
 > [!NOTE]
 > **SSTV**, **Sonde M10 / MRZ / RS41**, **Spectrum3D** e **FoxHunt** (em F2A) recebem FM, mas herdam a modulação do VFO selecionado. Abra-os com o VFO em **FM**, não em AM ou USB.
 >
-> O app **Beam** não é suportado no KLEANFW. Apps de terceiros funcionam quando os recursos que eles declaram estão disponíveis no firmware.
+> Apps de terceiros funcionam quando os recursos que eles declaram estão disponíveis no firmware.
+
+### 19.3 Apps oficiais do F4HWN v8
+
+O KLEANFW oferece a mesma interface de apps do F4HWN v8 (API 5), e o UV Studio mostra o catálogo dessa versão. Entre as novidades estão o **Spectrum** e o **Sonde** (um só app para M10, M20, MRZ e RS41), o **Bad Apple** e os históricos do **POCSAG RX** e do **ACARS RX**, que continuam lá depois de sair do app ou desligar o rádio.
+
+| App oficial | No KLEANFW |
+|---|---|
+| **AirCopy**, **Beam**, **PMR446**, **Scan406** | Recusados com `CHECK APP/FIRMWARE`: precisam de recursos que não estão neste firmware |
+| **APRS** (o que junta tudo num app) | Fecha sozinho. Use os apps APRS RX, TX, Edit e DIGI do KLEANFW |
+| **RFLog** | Abre vazio, porque o KLEANFW não mantém esse registro |
+
+- **F+4** e **F+\*** abrem sempre o **Search** do KLEANFW, mesmo com o RFLog ou o Beam oficiais instalados.
+- **F+0** abre os apps de FM do KLEANFW. Sem eles, abre o **BroadcastFM** oficial, se estiver instalado.
+- **Indicativo**: os apps que transmitem indicativo (Beacon, KISS TNC, CW Mem e, com o indicativo do perfil vazio, APRS TX e APRS DIGI) usam o que foi definido no **CW Mem Edit** oficial, até 10 caracteres. Sem ele, usam o `CllSgn` do Messenger e, por último, a mensagem de boot. O `UVK1` de fábrica não conta como indicativo. O CW Mem Edit não altera o `CllSgn`.
+
+### 19.4 Apps instalados com a versão 0.4.7 ou anterior
+
+- Os apps das posições **1 a 48** continuam funcionando, com suas configurações. O rádio os reconhece na primeira vez que liga, sem apagar nada.
+- Os das posições **49 a 64** ficam fora da nova área e precisam ser reinstalados.
+- **Voltar para a 0.4.7**: os apps que já estavam no rádio funcionam lá também. Os instalados ou atualizados depois precisam ser reinstalados.
+- **Multiboot**: todos os firmwares do rádio usam a mesma área de apps. O F4HWN v8 não enxerga os apps instalados com a 0.4.7 e pode gravar outros por cima. O KLEANFW 0.4.7 e o F4HWN v7 não enxergam os apps no formato novo, e instalar por eles pode estragá-los; nesse caso, o app aparece com `CHECK APP/FIRMWARE` e basta reinstalá-lo.
 
 ---
 
@@ -1709,11 +1730,11 @@ O acesso dura até o próximo boot normal.
 
 #### `BatCal`: calibração da bateria
 
-- **O que faz**: corrige a leitura de tensão da bateria. A primeira linha mostra a tensão calculada e a segunda, o fator de calibração.
+- **O que faz**: corrige a leitura de tensão da bateria. A primeira linha mostra a tensão calculada e a segunda (`CAL`), o fator de calibração.
 - **Opções**: fator de 1500 a 3500.
 - **Como usar**:
   1. Meça a tensão da bateria com um multímetro.
-  2. Ajuste o fator até a tensão na tela ficar igual à medida.
+  2. Ajuste até a tensão na tela ficar igual à medida. A tecla que aumenta os outros valores do menu aumenta a tensão mostrada; o fator anda no sentido contrário, porque divide a leitura.
   3. Confirme com **MENU**.
 - **Atenção**: um fator errado faz o rádio mostrar uma carga errada e pode adiantar ou atrasar o aviso de bateria fraca.
 
@@ -1957,7 +1978,8 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | Início da fala cortado no HOP | Mic mudo durante os dois bursts do início | Espere cerca de 1 s após o PTT |
 | F+0 só dá bipe duplo | Faltam `FMVFO.app` / `FMMemory.app` | Instale os dois |
 | F+4 / F+\* só dão bipe duplo | Falta `Search.app` | Instale-o |
-| `APP ERROR` ao abrir um app | App da API antiga ou que precisa de recurso ausente (ex.: Beam) | Instale a versão compatível |
+| `APP ERROR` ao abrir um app | App da API antiga, danificado ou que precisa de um recurso ausente (ex.: Beam) | Instale a versão compatível; veja as exceções na seção 19.3 |
+| Faltam apps depois de atualizar | Estavam nas posições 49 a 64 da versão anterior | Reinstale-os (seção 19.4) |
 | Setas invertidas | `SetNav` | Ajuste no menu oculto |
 | Não acho o HEARD | Sem atalho de teclado | Atribua a ação HEARD a uma tecla lateral |
 | Service não aparece no menu | Boot normal | Ligue segurando PTT + SIDE1 |
@@ -1991,7 +2013,9 @@ Cada app em `App/apps/<nome>/` tem um `build.sh` que gera o `.app`. Exemplos:
 - `App/apps/fmmemory` → `FMMemory.app`
 - `App/apps/search` → `Search.app`
 
-Cada app tem no máximo 4 KiB de código.
+Cada app tem no máximo 4 KiB de código, ou até 64 páginas de 4 KiB se for paginado: uma parte fica na RAM e as outras são carregadas quando necessárias (veja `App/apps/app_api.h`).
+
+Para instalar pela linha de comando, com o rádio ligado e o cabo USB: `python3 App/apps/install_app.py /dev/ttyACM0 build/Apps/<Nome>.app` (`--list` mostra os apps instalados; no Windows, a porta é `COMn`).
 
 ### 29.3 Espaço e otimizações de build
 

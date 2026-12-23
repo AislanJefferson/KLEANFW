@@ -69,7 +69,8 @@ What sets KLEANFW apart:
   UNLOCK ALL. It always applies; the per-channel TXLock can only block TX
   further.
 - **Multiboot** with up to five firmware images and separate settings banks,
-  plus 64 slots for overlay apps (APRS, SSTV, tools, games), as in F4HWN v7.
+  plus room for up to 96 overlay apps (APRS, SSTV, tools, games), in the same
+  shared memory pool as F4HWN v8.
 - The **Quansheng stock firmware** can run from a slot too, with the same
   selector and a settings bank of its own (`tools/stockpatch`).
 
@@ -158,11 +159,16 @@ default HOP sequence.
 - **Messenger** talks to GOGUFW radios in plain text. Encrypted text needs
   KLEANFW and the same CryKey on both ends.
 - **HOP** needs KLEANFW 0.2.0 or newer on every radio.
-- **Apps** use the official F4HWN API 4, so F4HWN v7 apps work. The ones built
-  on the KLEANFW extension need builds from 0.3.0 or newer; older ones show
-  `CHECK APP/FIRMWARE`.
-- **UV Studio and CHIRP** see `KLEANFW v7.0.0` over USB, which selects the F4HWN
-  v7 app catalog. The radio itself shows `KLEANFW v0.4.7`.
+- **Apps** use the official F4HWN API 5, so the apps of F4HWN v8 and v7 work.
+  The exceptions: AirCopy, Beam, PMR446 and Scan406 are refused with
+  `CHECK APP/FIRMWARE`, F4HWN's all-in-one APRS closes at once (use KLEANFW's
+  own APRS apps) and RFLog opens empty. The apps built on the KLEANFW extension
+  need builds from 0.3.0 or newer; older ones show `CHECK APP/FIRMWARE`.
+- **Apps already installed** with 0.4.7 or older keep working, with their
+  settings. Only the ones in the last positions (49 to 64) have to be installed
+  again.
+- **UV Studio and CHIRP** see `KLEANFW v8.0.0` over USB, which selects the F4HWN
+  v8 app catalog. The radio itself shows `KLEANFW v0.4.7`.
 - **Left out to make room:** K5Viewer, Audio Scope, RF Log Lite, Action Picker,
   AirCopy, resume after power-off, the scan progress bar, and the PMR,
   GMRS/FRS/MURS and CA transmit plans.

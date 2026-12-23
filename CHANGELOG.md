@@ -100,9 +100,34 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   an FM channel, and each channel is still heard in its own mode. The audio also
   waits for that mode to be set, instead of opening just before. VFO and A–B
   still sweep in the VFO's mode.
+- **Battery voltage**: the first reading after an app that decodes audio could
+  take part of the audio level for the battery, and any reading could return an
+  older conversion. The radio now drops the first of two conversions, as F4HWN
+  v8 does.
+- **BatCal**: the key that raises every other menu value lowered the voltage
+  shown. It now raises it. The number under the voltage is labelled `CAL`; it
+  divides the reading, so it goes the other way. Same change as in F4HWN v8.
 
 ### Added
 
+- **F4HWN v8 apps**: the radio now has the official app API 5 and keeps the apps
+  in the same memory pool as F4HWN v8: up to 96 apps, each taking only the 4 KiB
+  pages it needs. UV Studio shows the v8.0.0 catalog, with the new Spectrum, one
+  Sonde app for M10, M20, MRZ and RS41, Bad Apple, and POCSAG RX and ACARS RX
+  with a history that survives EXIT and power off. Of the 51 official apps, 45
+  work. AirCopy, Beam, PMR446 and Scan406 are refused with `CHECK APP/FIRMWARE`,
+  the all-in-one APRS closes at once (KLEANFW has its own APRS apps), and RFLog
+  opens empty, because the firmware does not keep that log.
+- **Apps installed with 0.4.7 or older** keep working, with their settings. The
+  first power-on finds them without erasing anything, and going back to 0.4.7
+  finds them too. Only the ones in positions 49 to 64 have to be installed
+  again. F4HWN v8 in another multiboot slot does not see them, and may install
+  other apps over them.
+- **Apps list (F+7)**: follows the order set in UV Studio, and shows the size of
+  the apps larger than 4 KiB.
+- **Station callsign**: the apps that transmit a callsign use the one set in
+  F4HWN's CW Mem Edit, then the Messenger's `CllSgn`, then the boot message.
+- `App/apps/install_app.py`, F4HWN's command-line installer.
 - **SetRxA** in AM and USB: new `SOFT` profile, with the register values of the
   original UV-K1 firmware: less hiss and a duller voice than `SHARP`, which
   stays the default. The profile also appears in the RxA side-key action and in
@@ -133,6 +158,14 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - **Spectrum (F+5)** in AM: with a 12.5k or 6.25k bandwidth, listening now uses
   the AM filter of the main screen (3.5 kHz, 3 kHz on a weak signal) instead of
   the FM one, which closed to 2 kHz on a weak signal.
+- **UVK1**, the factory `CllSgn`, no longer counts as a callsign for the apps:
+  APRS TX sent it as if it were yours. It now shows `No callsign` until you set
+  one.
+- **UV Studio and CHIRP** see `KLEANFW v8.0.0` over USB (it was v7.0.0), which
+  selects the v8 app catalog.
+- **F+4** and **F+*** always open KLEANFW's Search, also with F4HWN's RFLog or
+  Beam installed, which use the same shortcut numbers. **F+0** opens F4HWN's
+  Broadcast FM when KLEANFW's FM apps are not installed.
 
 ## KLEANFW 0.4.7 — 2026-12-22
 
