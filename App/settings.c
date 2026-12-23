@@ -19,6 +19,7 @@
 
 #include <string.h>
 
+#include "app/chFrScanner.h"
 #include "app/dtmf.h"
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
 #include "app/app.h"
@@ -1144,6 +1145,7 @@ void SETTINGS_SaveChannel(uint16_t Channel, uint8_t VFO, const VFO_Info_t *pVFO,
 
     // 0
     uint16_t OffsetVFO = 0 + Channel * 16;
+    uint32_t Frequency = pVFO->freq_config_RX.Frequency;
 
     if (IS_FREQ_CHANNEL(Channel)) { // it's a VFO, not a channel
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
@@ -1151,6 +1153,9 @@ void SETTINGS_SaveChannel(uint16_t Channel, uint8_t VFO, const VFO_Info_t *pVFO,
         if (pVFO == gTxVfo && APP_FullWatchManualTxSelected())
             return;
 #endif
+        // A scan moves the VFO: a setting changed meanwhile must not save that.
+        if (gScanStateDir != SCAN_OFF)
+            Frequency = initialFrqOrChan;
         // 0x0C80
         OffsetVFO  = (VFO == 0) ? 0x009000 : 0x009010;
         OffsetVFO += (Channel - FREQ_CHANNEL_FIRST) * 32;
@@ -1167,7 +1172,7 @@ void SETTINGS_SaveChannel(uint16_t Channel, uint8_t VFO, const VFO_Info_t *pVFO,
         uint8_t Buf[0x10];
 
         State = (State_t *)Buf;
-        State -> _32[0] = pVFO->freq_config_RX.Frequency;
+        State -> _32[0] = Frequency;
         State -> _32[1] = pVFO->TX_OFFSET_FREQUENCY;
 
         State = (State_t *)(Buf + 0x8);

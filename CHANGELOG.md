@@ -49,6 +49,14 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - **F+9** and the CALLTX action transmitted the call melody during a scan, on
   the frequency the scan was passing. The radio now refuses with the double beep
   and transmits nothing, as it already did while receiving.
+- **Settings changed during a VFO or A–B range scan** (power, step, Reverse,
+  modulation or scrambler) saved the frequency the scan was passing as if it were
+  the VFO's own. Nothing showed until the radio was turned off and on: a scan
+  started on 145.000 came back on 145.275. The VFO now keeps the frequency the
+  scan started from. The scan stays where it is when the setting changes, so
+  COMPANDER RX no longer drops the signal it had stopped on. And changing the
+  modulation or the scrambler while an A–B range passes 108 to 137 MHz no longer
+  turns off the VFO's repeater offset.
 - **Holding MENU** with a plain VFO scan stopped on a signal took the frequency
   for a channel number. It wrote to an invalid address, which could freeze the
   radio, or on a few frequencies (145.500 MHz is one) left an unrelated memory

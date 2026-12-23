@@ -2410,6 +2410,101 @@ static void test_skip_during_scan(void)
     reset();
 }
 
+// A setting changed during a frequency scan: the radio stays where the scan
+// is, and the VFO's record keeps where it started. EXIT gives the same VFO,
+// in RAM, in flash and after a power cycle, as the setting without a scan.
+static void test_settings_during_scan(void)
+{
+    enum { REVERSE, MODE_AM, SCRAMBLER, STEP_UP, COMPANDER, SETTINGS };
+    static uint8_t stored[sizeof(flash)];
+    static VFO_Info_t vfo;
+    for (unsigned i = 0; i < SETTINGS * KINDS * 3 * 2 * 2; ++i)
+    {
+        const unsigned setting = i % SETTINGS, kind = i / SETTINGS % KINDS;
+        const unsigned scan = i / (SETTINGS * KINDS) % 3; // running, stopped, running again
+        const bool found_it = i / (SETTINGS * KINDS * 3) % 2, off_grid = i / (SETTINGS * KINDS * 6);
+        if (kind == MEMORY || (found_it && scan == 0))
+            continue;
+        for (unsigned scanning = 0; scanning < 2; ++scanning) // the reference is first
+        {
+            uint32_t start = scan_setup(kind, 0, false);
+            if (kind == RANGE) // airband, from above it: only the start keeps the offset
+            {
+                RADIO_InitInfo(gTxVfo, FREQ_CHANNEL_FIRST + BAND3_137MHz, start = 13760000);
+                gTxVfo->TX_OFFSET_FREQUENCY_DIRECTION = TX_OFFSET_FREQUENCY_DIRECTION_SUB;
+                gTxVfo->TX_OFFSET_FREQUENCY = 60000;
+                gScanRangeStart = 13600000;
+                gScanRangeStop = 13760000;
+            }
+            if (off_grid) // of the next step, 25 kHz, as is an offset of 612.5 kHz
+            {
+                gTxVfo->freq_config_RX.Frequency = start += 1250;
+                gTxVfo->TX_OFFSET_FREQUENCY = 61250;
+            }
+            RADIO_RefreshFrequencies(gTxVfo);
+            SETTINGS_SaveChannel(gTxVfo->CHANNEL_SAVE, 0, gTxVfo, 1);
+            uint32_t at = start;
+            if (scanning)
+            {
+                CHFRSCANNER_Start(true, SCAN_REV);
+                CHFRSCANNER_ContinueScanning();
+                if (scan)
+                    CHFRSCANNER_Found();
+                if (scan == 2)
+                    CHFRSCANNER_ContinueScanning();
+                at = gTxVfo->freq_config_RX.Frequency;
+                assert(at != start);
+            }
+            else if (found_it)
+                continue; // MENU: there is no reference, see below
+
+            switch (setting)
+            {
+                case REVERSE:   gTxVfo->FrequencyReverse ^= 1; gRequestSaveChannel = 1; break;
+                case MODE_AM:   gTxVfo->Modulation = MODULATION_AM; gRequestSaveChannel = 1; break;
+                case SCRAMBLER: gTxVfo->SCRAMBLING_TYPE = 3; gRequestSaveChannel = 1; break;
+                case COMPANDER: RADIO_ToggleRxCompanderTemp(gTxVfo); gVfoConfigureMode = VFO_CONFIGURE; break;
+                case STEP_UP:
+                    MAIN_SetStep(FREQUENCY_GetSortedIdxFromStepIdx(STEP_25kHz));
+                    gVfoConfigureMode = VFO_CONFIGURE;
+                    break;
+            }
+            register_setups = 0;
+            finish_key();
+            assert(register_setups == 1 && gVfoConfigureMode == VFO_CONFIGURE_NONE && !gRequestSaveChannel);
+            if (scanning)
+            {
+                // Still on the signal, with the TX and the RX of that frequency.
+                const FREQ_Config_t *const listen = gTxVfo->FrequencyReverse ? &gTxVfo->freq_config_TX : &gTxVfo->freq_config_RX;
+                assert(gScanStateDir == SCAN_REV && gTxVfo == gRxVfo && gRxVfo->pRX == listen);
+                assert(gRxVfo->freq_config_RX.Frequency == at);
+                assert(gRxVfo->freq_config_TX.Frequency == at - gRxVfo->TX_OFFSET_FREQUENCY);
+                const uint32_t found = scan ? lastFoundFrqOrChan : initialFrqOrChan;
+                if (found_it)
+                {
+                    CHFRSCANNER_Stop();
+                    assert(gTxVfo->freq_config_RX.Frequency == found);
+                    assert(gTxVfo->freq_config_TX.Frequency == found - gTxVfo->TX_OFFSET_FREQUENCY);
+                    uint32_t saved;
+                    memcpy(&saved, flash + 0x9000 + BAND3_137MHz * 32, 4);
+                    if (kind != VFO_500)
+                        assert(saved == found);
+                    continue;
+                }
+                CHFRSCANNER_Cancel();
+                assert(gTxVfo->TX_OFFSET_FREQUENCY_DIRECTION == TX_OFFSET_FREQUENCY_DIRECTION_SUB);
+                assert(!memcmp(stored, flash, sizeof(flash)));
+                assert(!memcmp(&vfo, gTxVfo, sizeof(vfo)));
+                RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD); // the next power on
+                assert(!memcmp(&vfo, gTxVfo, sizeof(vfo)));
+            }
+            vfo = *gTxVfo;
+            memcpy(stored, flash, sizeof(flash));
+        }
+    }
+    reset();
+}
+
 // The main screen's receive filter, by modulation, W/N and SetNFM.
 void __real_RADIO_SetupRegisters(bool foreground);
 static void test_main_filters(void)
@@ -3678,6 +3773,7 @@ int main(void)
     test_jump_to_1ghz();
     test_keys_during_scan();
     test_skip_during_scan();
+    test_settings_during_scan();
     test_fixed_listen_filter();
     test_peak_height();
     test_main_interface();

@@ -3304,8 +3304,18 @@ Skip:
                 RADIO_ConfigureChannel(0, gVfoConfigureMode);
                 RADIO_ConfigureChannel(1, gVfoConfigureMode);
             }
-            else
+            else {
+                const uint32_t Frequency = gTxVfo->freq_config_RX.Frequency;
                 RADIO_ConfigureChannel(gEeprom.TX_VFO, gVfoConfigureMode);
+                if (gScanStateDir != SCAN_OFF && !IS_MR_CHANNEL(gNextMrChannel)) {
+                    /* The VFO's record keeps where the scan started (a new
+                     * step rounds it): go back to where the scan is. */
+                    initialFrqOrChan = gTxVfo->freq_config_RX.Frequency;
+                    gTxVfo->freq_config_RX.Frequency = Frequency;
+                    RADIO_RefreshFrequencies(gTxVfo);
+                    RADIO_ConfigureSquelchAndOutputPower(gTxVfo);
+                }
+            }
 
             if (gRequestDisplayScreen == DISPLAY_INVALID)
                 gRequestDisplayScreen = DISPLAY_MAIN;
