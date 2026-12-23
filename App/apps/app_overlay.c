@@ -1935,15 +1935,70 @@ static void app_fm_draw_gogu(const app_fm_view_t *v)
 static void app_fm_commit(void) { app_state.fm_dirty = true; }
 #endif
 
+/* ---- the fixed slots of KLEANFW up to v0.4.7 ----
+ * Old slot n is a header page and a code page, 2n and 2n + 1 of the pool, with
+ * the config, its owner and the assets at the same offsets as today. This page
+ * map is all that its app needs to be one of the pool, and it goes in bytes
+ * that those firmwares leave erased and never read: no sector is erased, there
+ * is nothing to lose if the power goes, and they can still run the app. */
+typedef struct {
+    uint16_t crc;
+    uint8_t  count;
+    uint8_t  reserved;
+    uint16_t page;
+} app_old_map_t;
+
+_Static_assert(offsetof(app_old_map_t, count) == offsetof(app_map_t, count) &&
+               offsetof(app_old_map_t, page) == offsetof(app_map_t, page) &&
+               sizeof(app_old_map_t) == offsetof(app_map_t, page) + sizeof(uint16_t),
+               "the map of an old slot is a page map of one page");
+
+/* The map for the old slot whose header is this page; true when it is there. */
+static bool app_old_map(uint8_t slot, app_old_map_t *want)
+{
+    app_old_map_t have;
+    want->count    = 1u;
+    want->reserved = 0u;
+    want->page     = slot + 1u;
+    want->crc      = (uint16_t)MB_Crc32Bytes(&want->count, 2u + 2u);
+    PY25Q16_ReadBuffer(APP_SLOT_BASE(slot) + APP_MAP_OFFSET, &have, sizeof(have));
+    return !memcmp(&have, want, sizeof(have));
+}
+
+/* At power-on. Only an app whose code checks out, since its pages may have
+ * been reused; the menu then says what else is wrong with it, as before. The
+ * header pages of old slots 48 to 63 lie past the last slot of the pool:
+ * those apps are to be reinstalled. */
+void APP_AdoptSlots(void)
+{
+    for (uint8_t slot = 0; slot < APP_SLOT_COUNT; slot += 2u) {
+        app_header_t h;
+        app_old_map_t map;
+        uint32_t crc = 0u;
+        PY25Q16_ReadBuffer(APP_SLOT_BASE(slot), &h, sizeof(h));
+        if (h.magic == APP_MAGIC && h.hdr_version == APP_HDR_VERSION_SLOTS &&
+            !app_old_map(slot, &map) &&
+            (h.flags & APP_FLAG_COMMITTED) && h.asset_size <= APP_ASSET_MAX &&
+            h.code_size >= 2u && h.code_size <= APP_OVERLAY_MAX &&
+            MB_ExternalFlashCrc32Continue(APP_PAGE_BASE(slot + 1u), h.code_size, &crc) == MB_OK &&
+            crc == h.code_crc32)
+            PY25Q16_WriteBuffer(APP_SLOT_BASE(slot) + APP_MAP_OFFSET, &map, sizeof(map), false);
+    }
+    PY25Q16_InvalidateCache();
+}
+
 uint8_t APP_SlotInfo(uint8_t slot, app_header_t *out_header)
 {
     if (slot >= APP_SLOT_COUNT)
         return APP_ERR_SLOT;
     /* Slot info returns the raw header even when its magic is invalid. A
-     * header of another version (the fixed slots of version 1) is no app:
-     * its pages are free. */
+     * header of the fixed slots without its map is no app: its pages are
+     * free. */
     PY25Q16_ReadBuffer(APP_SLOT_BASE(slot), out_header, sizeof(*out_header));
-    return (out_header->magic == APP_MAGIC && out_header->hdr_version == APP_HDR_VERSION)
+    app_old_map_t map;
+    return (out_header->magic == APP_MAGIC &&
+            (out_header->hdr_version == APP_HDR_VERSION ||
+             (out_header->hdr_version == APP_HDR_VERSION_SLOTS && app_old_map(slot, &map))))
         ? APP_OK : APP_ERR_MAGIC;
 }
 
@@ -3022,46 +3077,6 @@ uint8_t APP_SlotWrite(uint8_t slot, uint32_t offset, const uint8_t *data, uint32
     const bool ok = app_span(slot, offset, (void *)data, len, APP_SPAN_WRITE);
     PY25Q16_InvalidateCache();
     return ok ? APP_OK : APP_ERR_SIZE;
-}
-
-/* ---- the fixed slots of KLEANFW up to v0.4.7 ----
- * Old slot n is a header page and a code page, 2n and 2n + 1 of the pool, with
- * the config, its owner and the assets at the same offsets as today. The app
- * stays where it is: its header page is rewritten once with the new version
- * and a map of that one code page. Only an app whose code checks out, since
- * its pages may have been reused; the menu then says what else is wrong with
- * it, as before. The header pages of old slots 48 to 63 lie past the last slot
- * of the pool: those apps are to be reinstalled. */
-void APP_ConvertSlots(void)
-{
-    bool shown = false;
-    for (uint8_t slot = 0; slot < APP_SLOT_COUNT; slot += 2u) {
-        app_header_t h;
-        uint32_t crc = 0u;
-        PY25Q16_ReadBuffer(APP_SLOT_BASE(slot), &h, sizeof(h));
-        if (h.magic != APP_MAGIC || h.hdr_version != 1u ||
-            !(h.flags & APP_FLAG_COMMITTED) || h.asset_size > APP_ASSET_MAX ||
-            h.code_size < 2u || h.code_size > APP_OVERLAY_MAX ||
-            MB_ExternalFlashCrc32Continue(APP_PAGE_BASE(slot + 1u), h.code_size, &crc) != MB_OK ||
-            crc != h.code_crc32)
-            continue;
-
-        if (!shown) {
-            shown = true;
-            UI_PrintStringSmallBold("UPDATING APPS", 0, LCD_WIDTH - 1u, 3);
-            ST7565_BlitFullScreen();
-            BACKLIGHT_TurnOn();
-        }
-        uint8_t *const ws = app_header_page(slot);
-        app_map_t *const m = (app_map_t *)(ws + APP_MAP_OFFSET);
-        ((app_header_t *)ws)->hdr_version = APP_HDR_VERSION;
-        ws[APP_ORDER_OFFSET] = APP_ORDER_NONE;
-        m->count    = 1u;
-        m->reserved = 0u;
-        m->page[0]  = slot + 1u;
-        m->crc      = (uint16_t)MB_Crc32Bytes(&m->count, 2u + 2u);
-        PY25Q16_WriteOverlaySector(APP_SLOT_BASE(slot));
-    }
 }
 
 #endif /* ENABLE_FEAT_F4HWN_OVERLAY_APPS */

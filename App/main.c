@@ -120,7 +120,7 @@ void Main(void)
 
     SETTINGS_InitEEPROM();
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
-    APP_ConvertSlots();
+    APP_AdoptSlots();
 #endif
 
 #ifdef ENABLE_GOGUFW_CRYPTO

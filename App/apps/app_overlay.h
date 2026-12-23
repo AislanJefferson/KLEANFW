@@ -95,7 +95,8 @@
  *
  * KLEANFW up to v0.4.7 had 64 fixed slots of 8 KiB, a header page and a code
  * page each, from the same 0x102000: old slot n is pages 2n and 2n + 1 of the
- * pool. APP_ConvertSlots gives the ones that fit (n <= 47) their map.
+ * pool. APP_AdoptSlots gives the ones that fit (n <= 47) their page map; their
+ * header stays as it is, so that those firmwares still run them.
  *
  * Host tooling (APP_SlotErase/Write/Info) touches the external flash only and is
  * never brick-critical; a bad slot is simply refused at launch by the CRC check.
@@ -160,9 +161,10 @@ typedef struct {
 
 /* ---- blob header (64 bytes, little-endian; see App/apps/pack_app.py) ---- */
 #define APP_MAGIC         0x31504146u   /* "FAP1"                                */
-/* 2: pooled storage, a page map in the header page. A version 1 header (the
- * fixed 8 KiB slots) is no app: APP_ConvertSlots rewrites it at power-on. */
+/* 2: pooled storage, a page map in the header page. 1: the fixed 8 KiB slots, no
+ * app until APP_AdoptSlots gives it its page map at power-on. */
 #define APP_HDR_VERSION   2u
+#define APP_HDR_VERSION_SLOTS 1u
 #define APP_FLAG_COMMITTED   0x0001u
 #define APP_FLAG_SCREEN_SAVER 0x0002u
 #define APP_FLAG_EXIT_TO_MAIN 0x0004u   /* leave the Apps menu when the app returns */
@@ -329,9 +331,9 @@ uint8_t APP_ValidateSlot(uint8_t slot, app_header_t *out_header);
  * internal flash is never touched while an overlay is executing. */
 uint8_t APP_LaunchOverlay(uint8_t slot);
 
-/* Once at power-on: rewrite the headers of the fixed 8 KiB slots that KLEANFW
- * used up to v0.4.7 for the page pool, one sector erase for each app. */
-void APP_ConvertSlots(void);
+/* At power-on: make the apps in the fixed 8 KiB slots of KLEANFW up to v0.4.7
+ * part of the page pool, without an erase. Only the first time finds any. */
+void APP_AdoptSlots(void);
 
 /* Set when an app staged a VFO or memory selection: the Apps menu then hands
  * back to the main screen and clears it. */
