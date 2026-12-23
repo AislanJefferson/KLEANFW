@@ -909,6 +909,13 @@ void RADIO_SetupRegisters(bool switchToForeground)
         gRxVfo->SquelchOpenNoiseThresh,   gRxVfo->SquelchCloseNoiseThresh,
         gRxVfo->SquelchCloseGlitchThresh, gRxVfo->SquelchOpenGlitchThresh);
 
+    /* The receiver has just restarted, which closes the squelch without any
+     * interrupt. One still waiting here is from before the retune (it came
+     * after the loop above): an opening would light the LED and hold INCOMING
+     * on the new frequency, and no closing would follow. A real opening takes
+     * milliseconds from here. */
+    BK4819_WriteRegister(BK4819_REG_02, 0);
+
     BK4819_PickRXFilterPathBasedOnFrequency(Frequency);
 
     // what does this in do ?
