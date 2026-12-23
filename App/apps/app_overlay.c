@@ -477,13 +477,16 @@ static void app_channel_export(app_beam_channel_t *out, VFO_Info_t *vfo)
     out->tx_lock             = 1u;
 }
 
+/* The VFO of an app that tunes a frequency of its own. */
+static VFO_Info_t app_radio_vfo;
+
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_BEAM
 /* ---- optional BEAM radio/channel bridge -----------------------------------
  * The modal app owns the packet format, CRC, UI, state machine and the FSK
  * modem (plain BK4819 register sequences through bk_read/bk_write).  Resident
  * code only tunes the fixed channel and translates the stable ABI channel
  * structure, the parts which depend on VFO_Info_t. */
-static VFO_Info_t app_beam_vfo;
+#define app_beam_vfo app_radio_vfo
 static app_beam_channel_t app_beam_pending;
 
 static void app_beam_prepare(void)
@@ -504,7 +507,7 @@ static void app_beam_get(app_beam_channel_t *out)
 {
     if (out == NULL)
         return;
-    VFO_Info_t *vfo = &gEeprom.VfoInfo[gEeprom.TX_VFO];
+    VFO_Info_t *vfo = app_state.saved_tx;      /* the selected channel, C or D included */
     app_channel_export(out, vfo);
     if (IS_MR_CHANNEL(vfo->CHANNEL_SAVE))
         SETTINGS_FetchChannelName(out->name, vfo->CHANNEL_SAVE);
@@ -537,6 +540,21 @@ static uint16_t app_beam_save(const app_beam_channel_t *in)
     return channel;
 }
 
+/* vfo_stage: the same staging as beam_save, aimed at the current VFO (its
+ * frequency channel) instead of the first free memory. */
+static bool app_vfo_stage(const app_beam_channel_t *in)
+{
+    if (in == NULL || app_state.pending_kind)
+        return false;
+    if (RX_freq_check(in->rx_frequency))       /* the radio's RX range, as the keypad */
+        return false;
+    memcpy(&app_beam_pending, in, sizeof(app_beam_pending));
+    app_state.pending_channel = FREQ_CHANNEL_FIRST + FREQUENCY_GetBand(in->rx_frequency);
+    app_state.pending_kind = 1u;
+    gAppVfoExit = true;
+    return true;
+}
+
 /* Called only after the overlay has returned and its code no longer executes
  * from the PY25Q16 sector cache. */
 static void app_beam_commit(void)
@@ -563,14 +581,31 @@ static void app_beam_commit(void)
     memcpy(app_beam_vfo.Name, app_beam_pending.name, sizeof(app_beam_vfo.Name));
     app_beam_vfo.Name[sizeof(app_beam_vfo.Name) - 1u] = '\0';
 
-    SETTINGS_SaveChannel(channel, gEeprom.TX_VFO, &app_beam_vfo, 3);
-#ifndef ENABLE_KEEP_MEM_NAME
-    SETTINGS_SaveChannelName(channel, app_beam_vfo.Name);
-#endif
+    if (IS_FREQ_CHANNEL(channel)) {
+        /* vfo_stage: what the ABI has no field for stays as it is in the VFO,
+         * so that an app that stages the VFO it read gives the same one back. */
+        const VFO_Info_t *const vfo = gTxVfo;
+        app_beam_vfo.TX_LOCK         = vfo->TX_LOCK;
+        app_beam_vfo.NO_FSK_TX       = vfo->NO_FSK_TX;
+        app_beam_vfo.NO_ROGER        = vfo->NO_ROGER;
+        app_beam_vfo.SCRAMBLING_TYPE = vfo->SCRAMBLING_TYPE;
+    }
 
-    gEeprom.MrChannel[gEeprom.TX_VFO] = channel;
+    SETTINGS_SaveChannel(channel, gEeprom.TX_VFO, &app_beam_vfo, 3);
+    if (IS_MR_CHANNEL(channel)) {
+#ifndef ENABLE_KEEP_MEM_NAME
+        SETTINGS_SaveChannelName(channel, app_beam_vfo.Name);
+#endif
+        gEeprom.MrChannel[gEeprom.TX_VFO] = channel;
+    } else {                              /* vfo_stage: the VFO, as a keypad entry */
+        gEeprom.FreqChannel[gEeprom.TX_VFO] = channel;
+        SETTINGS_SaveVfoIndices();
+    }
     gEeprom.ScreenChannel[gEeprom.TX_VFO] = channel;
     RADIO_ConfigureChannel(gEeprom.TX_VFO, VFO_CONFIGURE_RELOAD);
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+    APP_FullWatchReset();                 /* C or D on the screen gives way to A or B */
+#endif
     RADIO_SelectVfos();
     RADIO_SetupRegisters(true);
     PY25Q16_InvalidateCache();
@@ -587,6 +622,9 @@ static void app_beam_draw(const char *status)
     const uint8_t line = 3u;
 #endif
     memset(gFrameBuffer[line], 0, LCD_WIDTH);
+    /* Beam does not ask tx_state(): SENDING and SENT would not be true. */
+    if (status[0] == 'S' && RADIO_IsTxBlocked(&app_beam_vfo))
+        status = "TX DISABLE";
     UI_PrintStringSmallBold(status, 2, LCD_WIDTH - 1u, line);
 }
 #endif
@@ -697,7 +735,6 @@ static void     app_set_af(uint8_t m)  { BK4819_SetAF((BK4819_AF_Type_t)m); }
 static void     app_audio_path(bool on){ if (on) AUDIO_AudioPathOn(); else AUDIO_AudioPathOff(); }
 static void     app_prepare_tone(void) { BK4819_PrepareToPlayTone(true); }
 static void     app_play_tone_raw(uint16_t hz, uint16_t ms) { BK4819_PlayToneRaw(hz, ms); }
-static VFO_Info_t app_radio_vfo;
 static uint32_t app_rx_freq(void)
 {
     return gRxVfo == &app_radio_vfo
@@ -2698,6 +2735,7 @@ static const app_api_t app_api = {
     .beam_get         = app_beam_get,
     .beam_save        = app_beam_save,
     .beam_draw        = app_beam_draw,
+    .vfo_stage        = app_vfo_stage,
 #endif
     .ticks_ms         = app_ticks_ms,
     .rand32           = app_rand32,
