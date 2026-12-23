@@ -817,7 +817,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **O que faz**: liga ou desliga o bipe de confirmação das teclas.
 - **Opções**: `OFF`, `ON`.
 - **Padrão**: ON.
-- **Atenção**: com `OFF`, o bipe duplo de "ação recusada" (por exemplo, SCRAMBLE num canal AM) também fica mudo.
+- **Atenção**: com `OFF`, o bipe duplo de "ação recusada" (por exemplo, SCRAMBLE num canal AM) também fica mudo. Com `ON`, o rádio não lê o teclado durante o bipe (cerca de 0,2 s): uma tecla apertada e solta nesse intervalo se perde.
 
 #### `SetVol`: volume de RX
 

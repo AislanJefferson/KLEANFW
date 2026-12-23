@@ -81,6 +81,17 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   passing: one that transmits went out on 144.675 instead of 144.400, and the
   scan went on after the app closed. The scan now ends when the app starts, by
   the same rule.
+- **Leaving a fast A–B range scan** for an app or the Messenger, just as a signal
+  opened the squelch: the green LED could stay on, and the radio went on as if
+  the signal were there until the next one. The radio now ignores what the chip
+  still has to report about the frequency it has just left.
+- **Apps list (F+7)**: a key pressed within about 0.15 s of releasing `7`, or
+  0.25 s with **Beep** ON, was ignored. The list now reads the keys as soon as it
+  opens.
+- **Keys during a fast scan**: with **Beep** ON, the second of two quick presses
+  was lost more easily than out of a scan. The scan now waits for the key.
+  Scanning or not, a press that begins and ends during the beep (about 0.2 s) is
+  still not read.
 - **Memory scan started right after a change of channel** (within about half a
   second): the radio saved a channel the scan was passing instead of the one just
   chosen, and came back on it after a power cycle. The choice is now saved before
