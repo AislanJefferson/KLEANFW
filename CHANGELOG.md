@@ -49,6 +49,11 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - **F+9** and the CALLTX action transmitted the call melody during a scan, on
   the frequency the scan was passing. The radio now refuses with the double beep
   and transmits nothing, as it already did while receiving.
+- **Holding MENU** with a plain VFO scan stopped on a signal took the frequency
+  for a channel number. It wrote to an invalid address, which could freeze the
+  radio, or on a few frequencies (145.500 MHz is one) left an unrelated memory
+  channel out of the scan. It now does nothing there: only a memory scan and an
+  A–B range have something to leave out.
 - **A–B range scan**: when EXIT, MENU or PTT ended it on a signal, the line with
   the signal's CTCSS or DCS stayed on the screen until the next key or signal. It
   now goes away with the scan.

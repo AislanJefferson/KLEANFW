@@ -1027,9 +1027,10 @@ static void MAIN_Key_MENU(bool bKeyPressed, bool bKeyHeld)
                 if(FUNCTION_IsRx() || gScanPauseDelayIn_10ms > 9)
                 {
 #ifdef ENABLE_SCAN_RANGES
-                    if(gScanRangeStart && !IS_MR_CHANNEL(gNextMrChannel))
+                    if(!IS_MR_CHANNEL(gNextMrChannel))
                     {
-                        if(CHFRSCANNER_ExcludeCurrentScanRange())
+                        // a plain VFO scan has no list of skipped frequencies
+                        if(gScanRangeStart && CHFRSCANNER_ExcludeCurrentScanRange())
                         {
                             UI_MAIN_NotifyScanProgressDataChanged();
                             lastFoundFrqOrChan = lastFoundFrqOrChanOld;

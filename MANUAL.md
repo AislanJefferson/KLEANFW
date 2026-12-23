@@ -1075,7 +1075,7 @@ No scan de frequência, **F+3** volta ao ponto de partida antes de ir para as me
 
 - **UP/DOWN**: muda a direção e pula para o próximo.
 - **Trocar a lista**: digite dois números (`00` = todas, `01`–`24`) ou use **F+UP/DOWN**. A barra de status mostra a lista ativa.
-- **Excluir**: com o scan parado num sinal, **segure MENU**. O canal/frequência sai da varredura e o scan continua. Exclusões valem até desligar o rádio.
+- **Excluir**: com o scan parado num sinal, **segure MENU**. O canal/frequência sai da varredura e o scan continua. Exclusões valem até desligar o rádio. Só funciona no scan de memórias e na faixa entre VFOs; no scan comum de VFO a tecla segurada não faz nada.
 
 ### 8.3 Indicadores
 
