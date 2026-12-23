@@ -63,6 +63,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   stayed off too. The scan now ends properly. With a signal or a message on the
   air it ends right there, without cutting it. Otherwise it ends as MENU does, on
   the last signal it found or, if none, where it started.
+- **Apps opened from F+7 during a scan** worked on the frequency the scan was
+  passing: one that transmits went out on 144.675 instead of 144.400, and the
+  scan went on after the app closed. The scan now ends when the app starts, by
+  the same rule.
 - **Holding MENU** with a plain VFO scan stopped on a signal took the frequency
   for a channel number. It wrote to an invalid address, which could freeze the
   radio, or on a few frequencies (145.500 MHz is one) left an unrelated memory

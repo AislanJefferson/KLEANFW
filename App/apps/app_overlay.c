@@ -43,6 +43,7 @@
 #include "k5viewer.h"
 #endif
 #include "app/app.h"
+#include "app/chFrScanner.h"
 #include "app/common.h"
 #include "app/scanner.h"
 #include "app/text_input.h"
@@ -2113,6 +2114,7 @@ static int16_t app_handoff_read(void *buf, uint8_t max, char *from)
 
 uint8_t APP_LaunchOverlay(uint8_t slot)
 {
+    CHFRSCANNER_Leave(); // the app works on the VFO the scan was moving
     app_state.handoff_next = 0u;
     app_state.handoff_unread = false;
     uint8_t rc;
