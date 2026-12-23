@@ -233,8 +233,9 @@ void APP_MenuOpen(void)
     static bool show_version = false;
     if (sel >= count || top >= count)
         sel = top = 0u;
-    APP_WaitKeyRelease();
 
+    /* No wait for the keys to be up: 7 opens this menu when it is released, so
+     * a key that is down by now is already for the menu. */
     for (;;)
     {
         const uint8_t current_revision = APP_SlotRevision();
