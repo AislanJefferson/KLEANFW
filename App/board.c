@@ -13,6 +13,8 @@
  *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
+ *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 #include <string.h>
@@ -184,12 +186,19 @@ void BOARD_ADC_GetBatteryInfo(uint16_t *pVoltage, uint16_t *pCurrent)
         return;
     }
 #endif
-    LL_ADC_REG_StartConversionSWStart(ADC1);
-    while (!LL_ADC_IsActiveFlag_EOS(ADC1))
-        ;
-    LL_ADC_ClearFlag_JEOS(ADC1);
-
-    *pVoltage = LL_ADC_REG_ReadConversionData12(ADC1);
+    /* The end-of-conversion flag (EOC, which LL calls EOS) may still be set by
+     * an earlier conversion, and the wait below would then return its result:
+     * clear it before each start. The first of the two conversions is dropped,
+     * because the sampling capacitor may still hold the received audio of PA4
+     * from an app's capture. It costs 54 cycles at 12 MHz, 4.5 us. */
+    for (uint8_t n = 2; n; n--) {
+        LL_ADC_ClearFlag_EOS(ADC1);
+        LL_ADC_REG_StartConversionSWStart(ADC1);
+        while (!LL_ADC_IsActiveFlag_EOS(ADC1))
+            ;
+        *pVoltage = LL_ADC_REG_ReadConversionData12(ADC1);
+    }
+    LL_ADC_ClearFlag_EOS(ADC1);
 #ifdef ENABLE_RDS_PROBE
     lastVoltage = *pVoltage;
 #endif
