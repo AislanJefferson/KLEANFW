@@ -77,7 +77,7 @@ static void MSG_STORE_DefaultConfig(void)
     gMessengerConfig.msg_led = 1;
     gMessengerConfig.rng_rsp = 1;
     gMessengerConfig.next_msg_id = 1;
-    strncpy(gMessengerConfig.callsign, "UVK1", MSG_CALLSIGN_EDIT_LEN);
+    strncpy(gMessengerConfig.callsign, MSG_CALLSIGN_DEFAULT, MSG_CALLSIGN_EDIT_LEN);
 }
 
 static void flash_read_struct(uint32_t addr, void *dst, uint16_t size)
@@ -277,7 +277,7 @@ uint16_t MSG_STORE_NextMsgId(void)
 bool MSG_STORE_IsDuplicateInbox(const char *from, uint16_t id)
 {
     if (id == 0u) return false;
-    const char *safe_from = (from && from[0]) ? from : "UVK1";
+    const char *safe_from = (from && from[0]) ? from : MSG_CALLSIGN_DEFAULT;
     for (uint8_t i = 0; i < MSG_INBOX_CAPACITY; i++) {
         if (!gMessengerInbox[i].used) continue;
         if (gMessengerInbox[i].id == id &&
@@ -299,7 +299,7 @@ void MSG_STORE_AddInboxMessage(const char *text, const char *from, const char *t
     gMessengerInbox[0].used = true;
     gMessengerInbox[0].unread = unread;
     gMessengerInbox[0].id = id;
-    strncpy(gMessengerInbox[0].from, from && from[0] ? from : "UVK1", MSG_CALLSIGN_LEN);
+    strncpy(gMessengerInbox[0].from, from && from[0] ? from : MSG_CALLSIGN_DEFAULT, MSG_CALLSIGN_LEN);
     strncpy(gMessengerInbox[0].text, text ? text : "TEST", MSG_TEXT_LEN);
     (void)to;
     (void)ttl_init;

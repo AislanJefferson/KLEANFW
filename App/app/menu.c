@@ -521,7 +521,7 @@ void MENU_AcceptSetting(void)
                     else break;
                 }
                 if (callsign[0] == 0)
-                    strncpy(callsign, "UVK1", sizeof(callsign));
+                    strncpy(callsign, MSG_CALLSIGN_DEFAULT, sizeof(callsign));
                 strncpy(gMessengerConfig.callsign, callsign, MSG_CALLSIGN_EDIT_LEN);
                 gMessengerConfig.callsign[MSG_CALLSIGN_EDIT_LEN] = 0;
                 MSG_STORE_SaveConfig();

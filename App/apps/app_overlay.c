@@ -37,6 +37,7 @@
 #include "driver/mb_flash.h"
 #include "driver/py25q16.h"
 #include "driver/st7565.h"
+#include "driver/systick.h"
 #include "driver/system.h"
 #include "driver/backlight.h"
 #ifdef ENABLE_FEAT_F4HWN_K5VIEWER
@@ -147,6 +148,10 @@ enum {
 #endif
 };
 
+/* The end of .bss and the top of the stack (Core/py32f071xb.ld). */
+extern uint8_t _ebss;
+extern uint8_t _estack;
+
 /* Keep the small zero-initialized state together so callbacks can address it
  * from one base, the bytes first: only the first 32 are in reach of a one-word
  * byte access. The nonzero RNG seed stays separate to keep this in .bss. */
@@ -210,6 +215,8 @@ static struct {
 #ifdef ENABLE_FMRADIO
     char fm_name[16];
 #endif
+    bool my_call_pending;
+    char my_call_buf[APP_MY_CALL_MAX + 1u];
     uint8_t handoff_buf[APP_HANDOFF_MAX];
     uint8_t cfg_buf[APP_CONFIG_PROXY_MAX];
 } app_state;
@@ -322,8 +329,6 @@ static int8_t  app_nav_dir(uint8_t key)
 
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_INFO
 extern uint8_t _eflash_used;
-extern uint8_t _ebss;
-extern uint8_t _estack;
 
 #define APP_STACK_WATERMARK 0xA5A5A5A5u
 
@@ -379,30 +384,8 @@ static void app_play_tone(uint16_t tone, uint16_t ms)
     AUDIO_AudioPathOff();
 }
 
-#ifdef ENABLE_FEAT_F4HWN_OVERLAY_BEAM
-/* ---- optional BEAM radio/channel bridge -----------------------------------
- * The modal app owns the packet format, CRC, UI, state machine and the FSK
- * modem (plain BK4819 register sequences through bk_read/bk_write).  Resident
- * code only tunes the fixed channel and translates the stable ABI channel
- * structure, the parts which depend on VFO_Info_t. */
-static VFO_Info_t app_beam_vfo;
-static app_beam_channel_t app_beam_pending;
-
-static void app_beam_prepare(void)
-{
-    const uint16_t channel = FREQ_CHANNEL_FIRST + BAND6_400MHz;
-    RADIO_InitInfo(&app_beam_vfo, channel, DEFAULT_FREQ);
-    app_beam_vfo.CHANNEL_BANDWIDTH = BANDWIDTH_NARROW;
-    app_beam_vfo.OUTPUT_POWER = OUTPUT_POWER_LOW1;
-    RADIO_ConfigureSquelchAndOutputPower(&app_beam_vfo);
-
-    gRxVfo = &app_beam_vfo;
-    gTxVfo = &app_beam_vfo;
-    gCurrentVfo = &app_beam_vfo;
-    RADIO_SetupRegisters(true);
-}
-
-/* Wire<->VFO fields that are a plain one-byte copy in BOTH directions.  Fields
+/* ---- channels in the ABI's form (app_beam_channel_t) ----
+ * Wire<->VFO fields that are a plain one-byte copy in BOTH directions.  Fields
  * that differ in width (frequency, offset, band) or are enum-typed on the VFO
  * side (modulation, code types, PTT-id) are excluded: enums are int-sized here
  * (no -fshort-enums), so a byte copy would truncate them.  Those stay as the
@@ -455,12 +438,11 @@ static void app_beam_copy_bytes(app_beam_channel_t *wire, VFO_Info_t *vfo, bool 
     }
 }
 
-static void app_beam_get(app_beam_channel_t *out)
+/* A VFO as the ABI describes a channel, its name aside. The scrambler type is
+ * left at 0, as on F4HWN: the apps have no use for it. */
+static void app_channel_export(app_beam_channel_t *out, VFO_Info_t *vfo)
 {
-    if (out == NULL)
-        return;
     memset(out, 0, sizeof(*out));
-    VFO_Info_t *vfo = &gEeprom.VfoInfo[gEeprom.TX_VFO];
     app_beam_copy_bytes(out, vfo, false);              /* plain one-byte fields */
     out->rx_frequency        = vfo->freq_config_RX.Frequency;
     out->tx_offset_frequency = vfo->TX_OFFSET_FREQUENCY;
@@ -471,6 +453,37 @@ static void app_beam_get(app_beam_channel_t *out)
     out->dtmf_ptt_id_mode    = vfo->DTMF_PTT_ID_TX_MODE;
     out->step_setting        = vfo->STEP_SETTING;
     out->band                = vfo->Band;
+}
+
+#ifdef ENABLE_FEAT_F4HWN_OVERLAY_BEAM
+/* ---- optional BEAM radio/channel bridge -----------------------------------
+ * The modal app owns the packet format, CRC, UI, state machine and the FSK
+ * modem (plain BK4819 register sequences through bk_read/bk_write).  Resident
+ * code only tunes the fixed channel and translates the stable ABI channel
+ * structure, the parts which depend on VFO_Info_t. */
+static VFO_Info_t app_beam_vfo;
+static app_beam_channel_t app_beam_pending;
+
+static void app_beam_prepare(void)
+{
+    const uint16_t channel = FREQ_CHANNEL_FIRST + BAND6_400MHz;
+    RADIO_InitInfo(&app_beam_vfo, channel, DEFAULT_FREQ);
+    app_beam_vfo.CHANNEL_BANDWIDTH = BANDWIDTH_NARROW;
+    app_beam_vfo.OUTPUT_POWER = OUTPUT_POWER_LOW1;
+    RADIO_ConfigureSquelchAndOutputPower(&app_beam_vfo);
+
+    gRxVfo = &app_beam_vfo;
+    gTxVfo = &app_beam_vfo;
+    gCurrentVfo = &app_beam_vfo;
+    RADIO_SetupRegisters(true);
+}
+
+static void app_beam_get(app_beam_channel_t *out)
+{
+    if (out == NULL)
+        return;
+    VFO_Info_t *vfo = &gEeprom.VfoInfo[gEeprom.TX_VFO];
+    app_channel_export(out, vfo);
     if (IS_MR_CHANNEL(vfo->CHANNEL_SAVE))
         SETTINGS_FetchChannelName(out->name, vfo->CHANNEL_SAVE);
     else
@@ -583,10 +596,30 @@ static int app_mr_read(uint16_t channel, app_mr_channel_t *out)
     return attributes->scanlist <= APP_MR_EVERY ? attributes->scanlist : 0;
 }
 
+/* API level 5: the same answer, and the whole stored channel. */
+static int app_mr_read_full(uint16_t channel, app_beam_channel_t *out)
+{
+    const int list = app_mr_read(channel, NULL);
+    if (list < 0 || out == NULL)
+        return list;
+    const ChannelAttributes_t *const attributes = MR_GetChannelAttributes(channel);
+    VFO_Info_t vfo;
+    vfo.Band = attributes->band;
+    vfo.SCANLIST_PARTICIPATION = (uint8_t)list;
+    vfo.Compander = attributes->compander;
+    RADIO_LoadChannelRecord(&vfo, channel * 16u, 0u);
+    app_channel_export(out, &vfo);
+    SETTINGS_FetchChannelName(out->name, channel);
+    return list;
+}
+
 static int app_mr(uint8_t op, uint16_t index, void *out)
 {
     if (op == APP_MR_READ)
         return app_mr_read(index, out);
+
+    if (op == APP_MR_READ_FULL)
+        return app_mr_read_full(index, out);
 
     if (op == APP_MR_LIST_NAME) {
         if (index < 1u || index > APP_MR_LISTS)
@@ -671,6 +704,104 @@ static void app_radio_tune(uint32_t frequency)
     RADIO_ConfigureSquelchAndOutputPower(&app_radio_vfo);
     gRxVfo = gTxVfo = gCurrentVfo = &app_radio_vfo;
     RADIO_SetupRegisters(true);
+}
+
+/* API level 5: the few radio operations whose implementation differs
+ * by radio model or owns resident cached state. Generic register access
+ * remains available through bk_read/bk_write. */
+static int32_t app_radio_ctl(uint8_t op, uint32_t arg, void *out)
+{
+    /* Spectrum's scanStepBWRegValues read through its uint8_t
+     * GetBWRegValueForScan(): REG_43 gets the low byte only. */
+    static const uint8_t spectrum_scan_bw[] = {
+        0x58u, 0x58u, 0x58u, 0x58u, 0x58u, 0x58u, 0x58u, 0x48u,
+        0x48u, 0x08u, 0x28u, 0x28u, 0x28u, 0x28u, 0x28u,
+    };
+    static const uint16_t spectrum_listen_bw[] = { 0x3628u, 0x7F08u, 0x4858u };
+
+    switch (op) {
+        case APP_RADIO_INFO: {
+            if (out == NULL)
+                return APP_RADIO_ERROR;
+            app_radio_info_t *const info = (app_radio_info_t *)out;
+#ifdef ENABLE_SCAN_RANGES
+            info->scan_start = gScanRangeStart;
+            info->scan_stop  = gScanRangeStop;
+#else
+            info->scan_start = 0u;
+            info->scan_stop  = 0u;
+#endif
+            info->f_min            = frequencyBandTable[0].lower;
+            info->f_max            = frequencyBandTable[BAND_N_ELEM - 1].upper;
+            info->dbm_corr         = dBmCorrTable[gRxVfo->Band];
+            info->modulation       = (uint8_t)gTxVfo->Modulation;
+            info->modulation_count = (uint8_t)MODULATION_UKNOWN;
+            info->backlight_time   = gEeprom.BACKLIGHT_TIME;
+            return 0;
+        }
+        case APP_RADIO_RX_PATH:
+            BK4819_PickRXFilterPathBasedOnFrequency(arg);
+            return 0;
+        case APP_RADIO_MODULATION:
+            if (arg >= (uint32_t)MODULATION_UKNOWN)
+                return APP_RADIO_ERROR;
+            RADIO_SetModulation((ModulationMode_t)arg);
+            return 0;
+        case APP_RADIO_AGC:
+            if (arg & ~(APP_RADIO_AGC_LISTEN_AM | APP_RADIO_AGC_DISABLE))
+                return APP_RADIO_ERROR;
+            RADIO_SetupAGC((arg & APP_RADIO_AGC_LISTEN_AM) != 0u,
+                           (arg & APP_RADIO_AGC_DISABLE) != 0u);
+            return 0;
+        case APP_RADIO_FILTER: {
+            const uint32_t bw = arg & APP_RADIO_FILTER_BW_MASK;
+            if (bw > (uint32_t)BK4819_FILTER_BW_NARROWER ||
+                (arg & ~(APP_RADIO_FILTER_BW_MASK | APP_RADIO_FILTER_WEAK)))
+                return APP_RADIO_ERROR;
+            BK4819_SetFilterBandwidth((BK4819_FilterBandwidth_t)bw,
+                                      (arg & APP_RADIO_FILTER_WEAK) != 0u);
+            return 0;
+        }
+        case APP_RADIO_BRIGHTNESS:
+            BACKLIGHT_SetBrightness(arg ? gEeprom.BACKLIGHT_MAX : gEeprom.BACKLIGHT_MIN);
+            return 0;
+        case APP_RADIO_SPECTRUM_RX: {
+            const uint8_t step = (uint8_t)(arg >> APP_RADIO_SPECTRUM_STEP_SHIFT);
+            const uint8_t bw = (uint8_t)(arg >> APP_RADIO_SPECTRUM_BW_SHIFT);
+            if (step >= ARRAY_SIZE(spectrum_scan_bw) || bw >= ARRAY_SIZE(spectrum_listen_bw) ||
+                (arg & ~(APP_RADIO_SPECTRUM_ON | APP_RADIO_SPECTRUM_AGC_DISABLE |
+                         (0x0Fu << APP_RADIO_SPECTRUM_STEP_SHIFT) |
+                         (0x03u << APP_RADIO_SPECTRUM_BW_SHIFT))))
+                return APP_RADIO_ERROR;
+            /* Spectrum's ToggleRX, in its order: AGC, GPIO6, audio path,
+             * AF DAC (REG_30 bit 9), AF output (REG_47 bit 8), REG_43, tail. */
+            const bool on = (arg & APP_RADIO_SPECTRUM_ON) != 0u;
+            RADIO_SetupAGC(false, (arg & APP_RADIO_SPECTRUM_AGC_DISABLE) != 0u);
+            BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, on);
+            if (on) AUDIO_AudioPathOn(); else AUDIO_AudioPathOff();
+            uint16_t reg = BK4819_ReadRegister(BK4819_REG_30);
+            reg = (uint16_t)((reg & ~(1u << 9)) | (on ? 1u << 9 : 0u));
+            BK4819_WriteRegister(BK4819_REG_30, reg);
+            reg = BK4819_ReadRegister(BK4819_REG_47);
+            reg = (uint16_t)((reg & ~(1u << 8)) | (on ? 1u << 8 : 0u));
+            BK4819_WriteRegister(BK4819_REG_47, reg);
+            BK4819_WriteRegister(BK4819_REG_43,
+                on ? spectrum_listen_bw[bw] : spectrum_scan_bw[step]);
+            if (on) BK4819_WriteRegister(BK4819_REG_3F, BK4819_REG_3F_CxCSS_TAIL);
+            return 0;
+        }
+        case APP_RADIO_RSSI_SAMPLE: {
+            if (out == NULL) return APP_RADIO_ERROR;
+            uint8_t guard = 50u;
+            while (guard-- && (BK4819_ReadRegister(BK4819_REG_63) & 0xFFu) >= 200u)
+                SYSTICK_DelayUs(1u);
+            (void)BK4819_GetRSSI();
+            *(uint16_t *)out = BK4819_GetRSSI();
+            return 0;
+        }
+        default:
+            return APP_RADIO_ERROR;
+    }
 }
 
 /* ---- the app pool: pages, page maps, logical offsets (app_overlay.h) ----
@@ -1243,40 +1374,101 @@ static bool app_gps_position(app_gps_position_t *out)
     return false;
 }
 
-static void app_boot_callsign(char *buf, uint8_t len)
+/* ---- the station callsign (MyCall) ----
+ * Kept where F4HWN v8 keeps it, in the settings of the active bank. KLEANFW has
+ * no menu for it: an app sets it (my_call_set), and until then it is the
+ * Messenger's callsign or, as before, the first line of the boot message. */
+#define APP_MY_CALL_ADDR 0x00A190u
+
+/* Keep the callsign characters of s[0..APP_MY_CALL_MAX), up to its padding,
+ * upper-cased and in place; NUL-pad through s[APP_MY_CALL_MAX]. */
+static void app_call_clean(char *s)
 {
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < APP_MY_CALL_MAX && s[i] && (uint8_t)s[i] != 0xFFu; i++) {
+        char c = s[i];
+        if (c >= 'a' && c <= 'z')
+            c -= 32;
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/')
+            s[n++] = c;
+    }
+    memset(s + n, 0, APP_MY_CALL_MAX + 1u - n);
+}
+
 #ifdef ENABLE_MESSENGER
+_Static_assert(MSG_CALLSIGN_EDIT_LEN <= APP_MY_CALL_MAX, "a Messenger callsign fits MyCall");
+
+/* The Messenger's callsign, if it can be a station's: letters and digits, some
+ * of each, and not the one every radio starts with. */
+static bool app_messenger_call(char *call)
+{
     MSG_STORE_Init();
-    uint8_t msg_n = 0;
-    uint8_t kinds = 0;
-    bool valid = len > 1u;
-    while (valid && msg_n < MSG_CALLSIGN_EDIT_LEN && gMessengerConfig.callsign[msg_n]) {
-        char c = gMessengerConfig.callsign[msg_n];
-        if (c >= 'a' && c <= 'z') c -= 32;
-        if (c >= 'A' && c <= 'Z') kinds |= 1u;
-        else if (c >= '0' && c <= '9') kinds |= 2u;
-        else {
-            valid = false;
-            break;
-        }
-        if ((uint8_t)(msg_n + 1u) >= len) { valid = false; break; }
-        buf[msg_n++] = c;
+    const char *const own = gMessengerConfig.callsign;
+    uint8_t n = 0, kinds = 0;
+    for (; n < MSG_CALLSIGN_EDIT_LEN && own[n]; n++) {
+        if ((uint8_t)((own[n] | 0x20) - 'a') < 26u)
+            kinds |= 1u;
+        else if ((uint8_t)(own[n] - '0') < 10u)
+            kinds |= 2u;
+        else
+            return false;
     }
-    if (valid && msg_n >= 3u && kinds == 3u) {
-        buf[msg_n] = '\0';
-        return;
-    }
+    if (n < 3u || kinds != 3u || !strcmp(own, MSG_CALLSIGN_DEFAULT))
+        return false;
+    strcpy(call, own);
+    return true;
+}
 #endif
 
-    char raw[12]; uint8_t n = 0;
-    PY25Q16_ReadBuffer(SETTINGS_BOOT_MESSAGE_LINE1_ADDR, raw, sizeof(raw));
-    for (uint8_t i = 0; i < sizeof(raw) && (uint8_t)(n + 1) < len; i++) {
-        char c = raw[i];
-        if (c == '\0' || (uint8_t)c == 0xFFu) break;
-        if (c >= 'a' && c <= 'z') c -= 32;
-        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/') buf[n++] = c;
+/* The callsign, cut to len - 1 characters and NUL-padded to len, so an editor
+ * can work in the buffer; empty when there is none. A value that my_call_set
+ * staged is returned before the loader commits it. */
+static void app_my_call(char *buf, uint8_t len)
+{
+    char call[APP_MY_CALL_MAX + 1u];
+    if (app_state.my_call_pending) {
+        memcpy(call, app_state.my_call_buf, sizeof(call));
+    } else {
+        PY25Q16_ReadBuffer(APP_MY_CALL_ADDR, call, APP_MY_CALL_MAX);
+        app_call_clean(call);
+        if (!call[0]) {
+#ifdef ENABLE_MESSENGER
+            if (!app_messenger_call(call))
+#endif
+                PY25Q16_ReadBuffer(SETTINGS_BOOT_MESSAGE_LINE1_ADDR, call, APP_MY_CALL_MAX);
+            app_call_clean(call);
+        }
     }
-    buf[n] = '\0';
+    uint8_t n = 0;
+    while (call[n] && (uint8_t)(n + 1u) < len) {
+        buf[n] = call[n];
+        n++;
+    }
+    while (n < len)
+        buf[n++] = '\0';
+}
+
+/* my_call_set: call[0..len) filtered and staged only. Writing the flash here
+ * would reload the sector cache, i.e. overwrite the running app:
+ * app_my_call_commit() writes it once the app has returned. */
+static void app_my_call_set(const char *call, uint8_t len)
+{
+    char *const buf = app_state.my_call_buf;
+    for (uint8_t i = 0; i < APP_MY_CALL_MAX; i++)
+        buf[i] = i < len ? call[i] : '\0';
+    app_call_clean(buf);
+    app_state.my_call_pending = true;
+}
+
+/* After the app: write the callsign it staged, if any; one erase at most, and
+ * none when it is the one stored. */
+static void app_my_call_commit(void)
+{
+    if (!app_state.my_call_pending)
+        return;
+    app_state.my_call_pending = false;
+    PY25Q16_WriteBuffer(APP_MY_CALL_ADDR, app_state.my_call_buf, APP_MY_CALL_MAX, false);
+    PY25Q16_InvalidateCache();
 }
 
 #ifdef ENABLE_FMRADIO
@@ -2310,6 +2502,17 @@ uint8_t APP_LaunchFm(void)
 
 static uint8_t app_launched_by(void) { return app_state.launch_shortcut; }
 
+/* The RAM layout, for sys_debug. There are no APRS RX buffers here, so an app's
+ * stack has the same limit all the time, and no stack probe (NULL). */
+static const app_debug_t app_debug = {
+    .version    = APP_DEBUG_VERSION,
+    .size       = sizeof(app_debug_t),
+    .ram_start  = (const void *)0x20000000u,
+    .static_end = &_ebss,
+    .shared_end = &_ebss,
+    .stack_top  = &_estack,
+};
+
 /* All services are immutable.  Keeping the table in flash avoids rebuilding a
  * roughly quarter-kilobyte automatic object on every launch and removes that
  * object from the launcher's stack frame.  Callbacks must also obey the ABI's
@@ -2365,7 +2568,7 @@ static const app_api_t app_api = {
     .tx_end           = app_tx_end,
     .tx_carrier       = app_tx_carrier,
     .tx_freq          = app_tx_freq,
-    .my_call          = app_boot_callsign,
+    .my_call          = app_my_call,
     .print_string     = UI_PrintString,
 #ifdef ENABLE_FMRADIO
     .fm_enter         = app_fm_enter,
@@ -2430,7 +2633,10 @@ static const app_api_t app_api = {
     .tx_power         = app_tx_power,
     .gps_position     = app_gps_position,
     .leaf_load        = app_leaf_load,
+    .radio_ctl        = app_radio_ctl,
     .rec_log          = app_rec_log,
+    .sys_debug        = &app_debug,
+    .my_call_set      = app_my_call_set,
 };
 
 static const gogu_api_t gogu_api = {
@@ -2642,6 +2848,7 @@ static void app_finish_overlay(uint8_t slot)
     app_beam_commit();
 #endif
     app_mr_commit();
+    app_my_call_commit();   /* the settings sector as well: one erase for both */
 
     app_cfg_commit(slot);
 #ifdef ENABLE_FMRADIO

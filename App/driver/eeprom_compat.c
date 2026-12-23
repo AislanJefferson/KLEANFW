@@ -11,6 +11,8 @@
  *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
+ *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 /**
@@ -156,6 +158,10 @@ HIT:
 
     if (End_out && HOLE_ADDR != p->PY25Q16_Addr)
     {
-        *End_out = (Size == Rem);
+        // A write that ends a mapping may erase the rest of its sector only
+        // when the mapping ends with that sector. The settings mapping ends at
+        // 0x00A170, and the station callsign (app_overlay.c) follows it in the
+        // same sector: a CHIRP upload must keep it.
+        *End_out = (Size == Rem) && ((p->PY25Q16_Addr + p->Size) & 0xFFFu) == 0u;
     }
 }

@@ -6,6 +6,7 @@
 
 #define MSG_CALLSIGN_LEN       8
 #define MSG_CALLSIGN_EDIT_LEN  6
+#define MSG_CALLSIGN_DEFAULT   "UVK1"   /* of a radio where none was set */
 #define MSG_TEXT_LEN           36
 #define MSG_INBOX_CAPACITY     16
 #define MSG_OUTBOX_CAPACITY    8

@@ -91,7 +91,7 @@ uint8_t MSG_PACKET_BuildText(uint8_t *out, uint8_t out_len, uint16_t id, const c
     put_u16_le(&out[7], id);
     out[9] = ttl_init;
     out[10] = ttl_init; // ttl_remain starts equal to ttl_init at source
-    copy_field(&out[11], MSG_CALLSIGN_LEN, from && from[0] ? from : "UVK1");
+    copy_field(&out[11], MSG_CALLSIGN_LEN, from && from[0] ? from : MSG_CALLSIGN_DEFAULT);
     copy_field(&out[19], MSG_CALLSIGN_LEN, MSG_PKT_TO_ALL);
 
     uint8_t text_len = 0;
@@ -126,7 +126,7 @@ uint8_t MSG_PACKET_BuildAck(uint8_t *out, uint8_t out_len, uint16_t id, const ch
     put_u16_le(&out[7], id);
     out[9] = 1;
     out[10] = 1;
-    copy_field(&out[11], MSG_CALLSIGN_LEN, from && from[0] ? from : "UVK1");
+    copy_field(&out[11], MSG_CALLSIGN_LEN, from && from[0] ? from : MSG_CALLSIGN_DEFAULT);
     copy_field(&out[19], MSG_CALLSIGN_LEN, to && to[0] ? to : MSG_PKT_TO_ALL);
     /* RF21: mirror the ACKed MsgID in the ACK payload as well.
      * The packet header id remains canonical; payload[0..1] gives a robust
@@ -154,7 +154,7 @@ static uint8_t build_control(uint8_t *out, uint8_t out_len, uint8_t type, uint16
     put_u16_le(&out[7], id);
     out[9] = 1;
     out[10] = 1;
-    copy_field(&out[11], MSG_CALLSIGN_LEN, from && from[0] ? from : "UVK1");
+    copy_field(&out[11], MSG_CALLSIGN_LEN, from && from[0] ? from : MSG_CALLSIGN_DEFAULT);
     copy_field(&out[19], MSG_CALLSIGN_LEN, to && to[0] ? to : MSG_PKT_TO_ALL);
     out[27] = 0;
     uint16_t crc = MSG_PACKET_Crc16(out, MSG_PKT_WIRE_LEN - 2u);
