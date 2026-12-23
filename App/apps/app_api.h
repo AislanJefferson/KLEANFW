@@ -87,7 +87,7 @@
  * are a capability-gated extension outside this table (gogu_api_t, at the
  * end). They do not consume private API-level numbers. */
 #define APP_ABI_MAJOR  1u
-#define APP_API_LEVEL  4u
+#define APP_API_LEVEL  5u
 
 /* App name length in app_header_t, the name handoff() takes (API level 3). */
 #define APP_NAME_LEN    16
