@@ -1994,12 +1994,14 @@ uint8_t APP_SlotInfo(uint8_t slot, app_header_t *out_header)
         return APP_ERR_SLOT;
     /* Slot info returns the raw header even when its magic is invalid. A
      * header of the fixed slots without its map is no app: its pages are
-     * free. */
+     * free. With it, it is shown as what it is now, an app of the pool: a host
+     * takes any other version for free pages (install_app.py) and would write
+     * over the app. */
     PY25Q16_ReadBuffer(APP_SLOT_BASE(slot), out_header, sizeof(*out_header));
     app_old_map_t map;
-    return (out_header->magic == APP_MAGIC &&
-            (out_header->hdr_version == APP_HDR_VERSION ||
-             (out_header->hdr_version == APP_HDR_VERSION_SLOTS && app_old_map(slot, &map))))
+    if (out_header->hdr_version == APP_HDR_VERSION_SLOTS && app_old_map(slot, &map))
+        out_header->hdr_version = APP_HDR_VERSION;
+    return out_header->magic == APP_MAGIC && out_header->hdr_version == APP_HDR_VERSION
         ? APP_OK : APP_ERR_MAGIC;
 }
 
