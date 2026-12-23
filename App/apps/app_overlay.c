@@ -2835,6 +2835,10 @@ static void app_finish_overlay(uint8_t slot)
     gTxVfo         = app_state.saved_tx;
     gCurrentVfo    = app_state.saved_current;
     RADIO_ConfigureSquelchAndOutputPower(gTxVfo);
+    /* An app may leave the gain fixed and attenuated (Sig Finder does), and
+     * RADIO_SetupAGC skips the setting it applied last: apply another one, so
+     * that the next call writes the gain table again. */
+    RADIO_SetupAGC(false, true);
     RADIO_SetupRegisters(true);
     /* app_radio_tune() cancels a pending hop and nothing asks for it again.
      * While the countdown runs (the RESPOND hold), the scheduler still will. */
