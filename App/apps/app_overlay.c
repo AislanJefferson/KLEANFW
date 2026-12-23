@@ -400,7 +400,6 @@ static void app_play_tone(uint16_t tone, uint16_t ms)
     F(rx_code,             freq_config_RX.Code)                 \
     F(tx_code,             freq_config_TX.Code)                 \
     F(tx_offset_direction, TX_OFFSET_FREQUENCY_DIRECTION)       \
-    F(tx_lock,             TX_LOCK)                             \
     F(busy_channel_lock,   BUSY_CHANNEL_LOCK)                   \
     F(output_power,        OUTPUT_POWER)                        \
     F(channel_bandwidth,   CHANNEL_BANDWIDTH)                   \
@@ -439,7 +438,10 @@ static void app_beam_copy_bytes(app_beam_channel_t *wire, VFO_Info_t *vfo, bool 
 }
 
 /* A VFO as the ABI describes a channel, its name aside. The scrambler type is
- * left at 0, as on F4HWN: the apps have no use for it. */
+ * left at 0, as on F4HWN: the apps have no use for it. tx_lock is F4HWN's: 1
+ * holds the channel to the F Lock plan, 0 lets it transmit outside. KLEANFW
+ * holds every channel to the plan, and its own TXLock, which stops all
+ * transmissions, has no equal there. */
 static void app_channel_export(app_beam_channel_t *out, VFO_Info_t *vfo)
 {
     memset(out, 0, sizeof(*out));
@@ -453,6 +455,7 @@ static void app_channel_export(app_beam_channel_t *out, VFO_Info_t *vfo)
     out->dtmf_ptt_id_mode    = vfo->DTMF_PTT_ID_TX_MODE;
     out->step_setting        = vfo->STEP_SETTING;
     out->band                = vfo->Band;
+    out->tx_lock             = 1u;
 }
 
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_BEAM
