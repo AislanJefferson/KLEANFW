@@ -487,13 +487,17 @@ static void processFKeyFunction(const KEY_Code_t Key, const bool beep)
 
 #ifdef ENABLE_WIDE_RX
             if(gTxVfo->Band == BAND7_470MHz && gTxVfo->freq_config_RX.Frequency < _1GHz_in_KHz) {
-                    // Not saved: the band keeps its stored frequency. The end of
-                    // a scan puts back only the frequency, so keep the rest.
-                    if (gScanStateDir == SCAN_OFF)
+                    // Not saved: the band keeps its stored frequency.
+                    if (gScanStateDir == SCAN_OFF) {
                         RADIO_SetSimplexFrequency(gTxVfo, _1GHz_in_KHz);
-                    else
+                        gVfoConfigureMode = VFO_CONFIGURE_IN_PLACE;
+                    } else {
+                        // The end of a scan puts back only the frequency, so
+                        // keep the rest. Resume as UP does: nothing else ends
+                        // the pause on a signal.
                         gTxVfo->freq_config_RX.Frequency = _1GHz_in_KHz;
-                    gVfoConfigureMode = VFO_CONFIGURE_IN_PLACE;
+                        CHFRSCANNER_ManualResume(gScanStateDir);
+                    }
                     return;
             }
 #endif

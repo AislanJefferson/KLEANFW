@@ -2044,64 +2044,75 @@ static void test_jump_to_1ghz(void)
     reset();
 }
 
-// F+1 during a frequency scan, running or stopped on a signal. The end of the
-// scan puts back only the frequency, so the VFO and flash must end up as they
-// do after the same scan without F+1.
+// F+1 during a frequency scan: up or down, over the band or an A-B range,
+// running or stopped on a signal. The scan must go on. Its end puts back only
+// the frequency, so the VFO and flash must end up as they do after the same
+// scan without F+1.
 static void test_jump_during_scan(void)
 {
-    for (unsigned reverse = 0; reverse < 2; ++reverse)
-        for (unsigned found = 0; found < 2; ++found)
+    for (unsigned variant = 0; variant < 16; ++variant)
+    {
+        const bool reverse = variant & 1, found = variant & 2, range = variant & 4;
+        const int8_t direction = variant & 8 ? SCAN_REV : SCAN_FWD;
+        static uint8_t stored[sizeof(flash)];
+        VFO_Info_t vfo;
+        for (unsigned jumps = 0; jumps < 3; ++jumps)
         {
-            static uint8_t stored[sizeof(flash)];
-            VFO_Info_t vfo;
-            for (unsigned jumps = 0; jumps < 3; ++jumps)
+            reset();
+            gEeprom.SCAN_RESUME_MODE = 14; // the end of the signal resumes the scan
+            if (range)
             {
-                reset();
-                VFO_Info_t *const v = gTxVfo;
-                RADIO_InitInfo(v, FREQ_CHANNEL_FIRST + BAND7_470MHz, 50000000);
-                v->freq_config_RX.CodeType = v->freq_config_TX.CodeType = CODE_TYPE_CONTINUOUS_TONE;
-                v->freq_config_RX.Code = 8;
-                v->freq_config_TX.Code = 12;
-                v->TX_OFFSET_FREQUENCY_DIRECTION = TX_OFFSET_FREQUENCY_DIRECTION_SUB;
-                v->TX_OFFSET_FREQUENCY = 500000;
-                v->FrequencyReverse = reverse;
-                RADIO_RefreshFrequencies(v);
-                SETTINGS_SaveChannel(v->CHANNEL_SAVE, 0, v, 1);
-
-                CHFRSCANNER_Start(true, SCAN_FWD);
-                if (found)
-                    CHFRSCANNER_Found();
-                for (unsigned i = 0; i < jumps; ++i)
-                {
-                    register_setups = 0;
-                    gWasFKeyPressed = true;
-                    MAIN_ProcessKeys(KEY_1, true, false);
-                    MAIN_ProcessKeys(KEY_1, false, false);
-                    if (i)
-                        break;
-                    finish_key();
-                    assert(gScanStateDir == SCAN_FWD && register_setups == 1); // retuned
-                    assert(v->freq_config_RX.Frequency == 100000000);
-                    assert(v->pRX->Frequency == (reverse ? 99500000 : 100000000));
-                }
-                if (jumps == 2) // the second one leaves the band, with Reverse too
-                {
-                    assert(v->Band == BAND1_50MHz);
-                    continue;
-                }
-                CHFRSCANNER_Stop();
-                if (jumps)
-                {
-                    assert(!memcmp(&vfo, v, sizeof(vfo)));
-                    assert(!memcmp(stored, flash, sizeof(flash)));
-                    continue;
-                }
-                vfo = *v;
-                memcpy(stored, flash, sizeof(flash));
-                assert(v->freq_config_RX.CodeType == CODE_TYPE_CONTINUOUS_TONE);
-                assert(v->pTX->Frequency == v->pRX->Frequency + (reverse ? 500000 : -500000));
+                gScanRangeStart = 50000000;
+                gScanRangeStop = 51000000;
             }
+            VFO_Info_t *const v = gTxVfo;
+            RADIO_InitInfo(v, FREQ_CHANNEL_FIRST + BAND7_470MHz, 50000000);
+            v->freq_config_RX.CodeType = v->freq_config_TX.CodeType = CODE_TYPE_CONTINUOUS_TONE;
+            v->freq_config_RX.Code = 8;
+            v->freq_config_TX.Code = 12;
+            v->TX_OFFSET_FREQUENCY_DIRECTION = TX_OFFSET_FREQUENCY_DIRECTION_SUB;
+            v->TX_OFFSET_FREQUENCY = 500000;
+            v->FrequencyReverse = reverse;
+            RADIO_RefreshFrequencies(v);
+            SETTINGS_SaveChannel(v->CHANNEL_SAVE, 0, v, 1);
+
+            CHFRSCANNER_Start(true, direction);
+            if (found)
+                CHFRSCANNER_Found();
+            assert(found == !gScanPauseDelayIn_10ms);
+            for (unsigned i = 0; i < jumps; ++i)
+            {
+                register_setups = 0;
+                gWasFKeyPressed = true;
+                MAIN_ProcessKeys(KEY_1, true, false);
+                MAIN_ProcessKeys(KEY_1, false, false);
+                if (i)
+                    break;
+                finish_key();
+                const uint32_t next = range ? gScanRangeStart : 100000000 + direction * v->StepFrequency;
+                assert(gScanStateDir == direction && gScanPauseDelayIn_10ms); // goes on
+                assert(register_setups == 1);                                 // retuned
+                assert(v->freq_config_RX.Frequency == next);
+                assert(v->pRX->Frequency == next - (reverse ? 500000 : 0));
+            }
+            if (jumps == 2) // from 1 GHz up, the second one leaves the band, with Reverse too
+            {
+                assert(v->Band == (range || direction == SCAN_REV ? BAND7_470MHz : BAND1_50MHz));
+                continue;
+            }
+            CHFRSCANNER_Stop();
+            if (jumps)
+            {
+                assert(!memcmp(&vfo, v, sizeof(vfo)));
+                assert(!memcmp(stored, flash, sizeof(flash)));
+                continue;
+            }
+            vfo = *v;
+            memcpy(stored, flash, sizeof(flash));
+            assert(v->freq_config_RX.CodeType == CODE_TYPE_CONTINUOUS_TONE);
+            assert(v->pTX->Frequency == v->pRX->Frequency + (reverse ? 500000 : -500000));
         }
+    }
     reset();
 }
 
