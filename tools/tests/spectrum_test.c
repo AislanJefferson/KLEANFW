@@ -2264,6 +2264,8 @@ static uint32_t scan_setup(unsigned kind, unsigned mode, bool reverse)
 {
     const uint32_t start = kind == MEMORY ? scan_channels[1] : kind == VFO_500 ? 50000000 : 14500000;
 
+    gScheduleVfoSave = true;
+    SETTINGS_SaveVfoIndicesFlush(); // nothing pending from the case before
     reset();
     gEeprom.VFO_OPEN = true;
     gEeprom.SCAN_LIST_DEFAULT = 1;
@@ -2517,11 +2519,13 @@ static void test_end_of_scan(void)
         const unsigned way = i % WAYS, state = i / WAYS % STATES, kind = i / (WAYS * STATES);
         const uint32_t start = scan_setup(kind, 0, false);
         gEeprom.CROSS_BAND_RX_TX = CROSS_BAND_CHAN_B;
-        SETTINGS_SaveVfoIndices();
-        gScheduleVfoSave = true;
-        SETTINGS_SaveVfoIndicesFlush();
+        SETTINGS_SaveVfoIndices(); // as UP and DOWN do, just before the scan
+        const uint16_t chosen = gEeprom.ScreenChannel[0];
         CHFRSCANNER_Start(true, SCAN_FWD);
         assert(gEeprom.CROSS_BAND_RX_TX == CROSS_BAND_OFF);
+        gScheduleVfoSave = true;
+        SETTINGS_SaveVfoIndicesFlush();
+        assert(!memcmp(&chosen, flash + 0xA010, 2) && (kind != MEMORY || gEeprom.ScreenChannel[0] != chosen));
         uint32_t last = start;
         if (state != NOTHING_FOUND)
         {
@@ -2551,7 +2555,7 @@ static void test_end_of_scan(void)
         assert(register_setups == !in_place);
 
         // The next power on: the same channel or frequency.
-        gScheduleVfoSave = true;
+        gScheduleVfoSave = true; // the scheduler, 20 ms after a change
         SETTINGS_SaveVfoIndicesFlush();
         uint16_t indices[6];
         memcpy(indices, flash + 0xA010, sizeof(indices));

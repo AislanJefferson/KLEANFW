@@ -67,6 +67,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   passing: one that transmits went out on 144.675 instead of 144.400, and the
   scan went on after the app closed. The scan now ends when the app starts, by
   the same rule.
+- **Memory scan started right after a change of channel** (within about half a
+  second): the radio saved a channel the scan was passing instead of the one just
+  chosen, and came back on it after a power cycle. The choice is now saved before
+  the scan starts.
 - **Holding MENU** with a plain VFO scan stopped on a signal took the frequency
   for a channel number. It wrote to an invalid address, which could freeze the
   radio, or on a few frequencies (145.500 MHz is one) left an unrelated memory

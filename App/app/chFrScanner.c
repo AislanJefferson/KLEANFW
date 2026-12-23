@@ -728,6 +728,11 @@ static void SetMemScanProgressChannel(uint16_t channel)
 void CHFRSCANNER_Start(const bool storeBackupSettings, const int8_t scan_direction)
 {
     if (storeBackupSettings) {
+        /* A memory scan moves the channel numbers: save a pending change of
+         * channel now, or the scan's own would be saved in its place. */
+        gScheduleVfoSave = true;
+        SETTINGS_SaveVfoIndicesFlush();
+
         initialCROSS_BAND_RX_TX = gEeprom.CROSS_BAND_RX_TX;
         gEeprom.CROSS_BAND_RX_TX = CROSS_BAND_OFF;
         gScanKeepResult = false;
