@@ -16,6 +16,8 @@
 **
 **  Target      : Puya PY32
 **
+**  Modified by AislanJefferson for KLEANFW, 2026 (see git history).
+**
 **  Distribution: The file is distributed “as is,” without any warranty
 **                of any kind.
 **
