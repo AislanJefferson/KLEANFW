@@ -393,6 +393,12 @@ void ACTION_Scan(bool bRestart)
             return;
         }
 
+#ifdef ENABLE_MESSENGER
+        // The next list is on another channel: not in the middle of a message.
+        if (MSG_RF_RxChannelLockActive())
+            return;
+#endif
+
         // channel mode. Keep scanning but toggle between scan lists
         RADIO_NextValidList(1);
         UI_MAIN_NotifyScanListChanged();

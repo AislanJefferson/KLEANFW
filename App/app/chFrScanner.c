@@ -1015,9 +1015,14 @@ static void ScanEnd(bool inPlace)
 }
 
 // Ends the scan on the last signal found, or where it started: MENU and PTT.
+// With a message on the air, in place: retuning would cut it.
 void CHFRSCANNER_Stop(void)
 {
+#ifdef ENABLE_MESSENGER
+    ScanEnd(MSG_RF_RxChannelLockActive());
+#else
     ScanEnd(false);
+#endif
 }
 
 // Ends a running scan as EXIT does, back where it started. For the keys that

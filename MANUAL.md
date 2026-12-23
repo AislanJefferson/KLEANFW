@@ -1063,7 +1063,7 @@ Configure em **Keys → F1Shrt, F1Long, F2Shrt, F2Long, M Long** (ou pelo CHIRP)
 
 | Tecla | Resultado |
 |---|---|
-| **MENU** curto ou **PTT** | Para e fica no sinal encontrado |
+| **MENU** curto ou **PTT**; **\*** segurado no scan de frequência | Para e fica no último sinal encontrado ou, se não achou nenhum, no ponto de partida. Com uma mensagem do Messenger chegando, fica no canal dela |
 | **EXIT** curto | Para e volta ao ponto de partida |
 | Abrir o **Messenger**, o **HEARD** ou um app do **F+7** | Para. Com um sinal ou uma mensagem no ar, fica ali mesmo e não corta a recepção. Sem sinal, faz como **MENU**: fica no último sinal encontrado ou, se não achou nenhum, no ponto de partida |
 | **EXIT** segurado | Para e apaga a faixa de scan |
@@ -1075,7 +1075,7 @@ No scan de frequência, **F+3** volta ao ponto de partida antes de ir para as me
 ### 8.2 Durante o scan
 
 - **UP/DOWN**: muda a direção e pula para o próximo.
-- **Trocar a lista**: digite dois números (`00` = todas, `01`–`24`) ou use **F+UP/DOWN**. A barra de status mostra a lista ativa.
+- **Trocar a lista**: digite dois números (`00` = todas, `01`–`24`), use **F+UP/DOWN** ou segure **\*** para ir à próxima. A barra de status mostra a lista ativa. Com uma mensagem do Messenger chegando, o **\*** é ignorado até ela e o ACK terminarem; os outros dois saem do canal e podem perder a mensagem.
 - **Mudar um ajuste** (potência, passo, Reverse, modulação ou scrambler): o scan continua de onde está. No scan de frequência, o ajuste fica gravado no VFO com a frequência de partida, não com a do momento.
 - **Excluir**: com o scan parado num sinal, **segure MENU**. O canal/frequência sai da varredura e o scan continua. Exclusões valem até desligar o rádio. Só funciona no scan de memórias e na faixa entre VFOs; no scan comum de VFO a tecla segurada não faz nada.
 
@@ -1154,6 +1154,7 @@ A tela de leitura mostra `ACK: ID1 ID2 ID3` com quem confirmou.
 
 - Requer **MsgRx = ON** e **VOX = OFF** (com o HOP ativo o rádio ajusta os dois sozinho).
 - O áudio fica abafado durante o quadro FSK.
+- **Com o scan ligado**, o rádio para no canal da mensagem. Quando ele a reconhece, o áudio fica abafado; daí em diante **MENU**, **PTT** e abrir o Messenger ou o HEARD não a cortam (seção 8). **EXIT**, **UP** e **DOWN** saem do canal. Com `MsgRx` em ON, as teclas não bipam enquanto o scan está parado num sinal, porque o bipe desliga o receptor por uns 0,2 s.
 - Mensagens duplicadas (mesmo remetente e ID) não entram de novo no Inbox, mas o ACK é reenviado.
 - O ACK sai com atraso aleatório de 0,8 a 3 s, para evitar colisão entre vários rádios.
 - **Alertas** (controlados por `MsgBep`):

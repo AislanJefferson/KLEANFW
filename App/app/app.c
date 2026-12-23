@@ -2811,6 +2811,13 @@ static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
     }
 #endif
 
+#ifdef ENABLE_MESSENGER
+    /* A beep turns the receiver off for about 0.2 s, enough to lose a message.
+     * None while a scan is held by a signal. Asked before the key acts, because
+     * it may end the scan. */
+    const bool scanHeld = gScanStateDir != SCAN_OFF && MSG_RF_TransactionActive();
+#endif
+
 #ifdef ENABLE_FEAT_F4HWN_ACTION_PICKER
     /* Once F+EXIT cancellation starts, consume held and release events before
      * the generic long-EXIT path can cancel the application itself. */
@@ -3219,7 +3226,10 @@ static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 
 Skip:
     if (gBeepToPlay != BEEP_NONE) {
-        AUDIO_PlayBeep(gBeepToPlay);
+#ifdef ENABLE_MESSENGER
+        if (!scanHeld)
+#endif
+            AUDIO_PlayBeep(gBeepToPlay);
         gBeepToPlay = BEEP_NONE;
     }
 

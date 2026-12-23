@@ -63,6 +63,14 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   stayed off too. The scan now ends properly. With a signal or a message on the
   air it ends right there, without cutting it. Otherwise it ends as MENU does, on
   the last signal it found or, if none, where it started.
+- **A message arriving during a scan** was often lost when MENU, PTT or the held
+  `*` ended the scan or changed its list: the radio retuned, and the key's beep
+  turned the receiver off for about 0.2 s. Once a message is recognised, MENU,
+  PTT and, in a VFO or A–B range scan, `*` now end the scan right there without
+  retuning. In a memory scan, `*` is ignored until the message and its ACK are
+  over, because changing the list leaves the channel. With MsgRx ON the keys do
+  not beep while a scan is held by a signal. EXIT still goes back to the start,
+  and UP and DOWN still leave the channel.
 - **Apps opened from F+7 during a scan** worked on the frequency the scan was
   passing: one that transmits went out on 144.675 instead of 144.400, and the
   scan went on after the app closed. The scan now ends when the app starts, by
