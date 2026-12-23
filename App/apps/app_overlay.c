@@ -1380,12 +1380,12 @@ static bool app_gps_position(app_gps_position_t *out)
  * Messenger's callsign or, as before, the first line of the boot message. */
 #define APP_MY_CALL_ADDR 0x00A190u
 
-/* Keep the callsign characters of s[0..APP_MY_CALL_MAX), up to its padding,
+/* Keep the callsign characters of s[0..APP_MY_CALL_MAX), up to its first NUL,
  * upper-cased and in place; NUL-pad through s[APP_MY_CALL_MAX]. */
 static void app_call_clean(char *s)
 {
     uint8_t n = 0;
-    for (uint8_t i = 0; i < APP_MY_CALL_MAX && s[i] && (uint8_t)s[i] != 0xFFu; i++) {
+    for (uint8_t i = 0; i < APP_MY_CALL_MAX && s[i]; i++) {
         char c = s[i];
         if (c >= 'a' && c <= 'z')
             c -= 32;
