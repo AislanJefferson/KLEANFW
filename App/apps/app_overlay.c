@@ -1399,10 +1399,11 @@ static void app_call_clean(char *s)
 _Static_assert(MSG_CALLSIGN_EDIT_LEN <= APP_MY_CALL_MAX, "a Messenger callsign fits MyCall");
 
 /* The Messenger's callsign, if it can be a station's: letters and digits, some
- * of each, and not the one every radio starts with. */
+ * of each, and not the one every radio starts with. The main loop loaded it
+ * before a key could open an app; MSG_STORE_Init() here could write the flash,
+ * through the sector cache that holds the running app. */
 static bool app_messenger_call(char *call)
 {
-    MSG_STORE_Init();
     const char *const own = gMessengerConfig.callsign;
     uint8_t n = 0, kinds = 0;
     for (; n < MSG_CALLSIGN_EDIT_LEN && own[n]; n++) {
