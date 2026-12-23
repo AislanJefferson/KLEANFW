@@ -1180,7 +1180,7 @@ Antes de cada mensagem, retentativa, ACK, PING ou PONG, o rádio verifica as con
 | `FSK NOT ALLOWED` | Outros casos | — |
 
 > [!NOTE]
-> `TXLock = OFF` libera a **voz** fora do plano F Lock, mas **não** libera o Messenger.
+> O F Lock e o TXLock valem para o Messenger como para a voz: `TXLock = OFF` não libera nada fora do plano F Lock.
 
 ### 9.7 Com Dual Watch / Full Watch
 
@@ -1599,6 +1599,7 @@ O KLEANFW oferece a mesma interface de apps do F4HWN v8 (API 5), e o UV Studio m
 | **APRS** (o que junta tudo num app) | Fecha sozinho. Use os apps APRS RX, TX, Edit e DIGI do KLEANFW |
 | **RFLog** | Abre vazio, porque o KLEANFW não mantém esse registro |
 
+- **F Lock** e **TXLock** valem para qualquer app, mesmo que ele não os consulte: fora do permitido, o amplificador do rádio não liga.
 - **F+4** e **F+\*** abrem sempre o **Search** do KLEANFW, mesmo com o RFLog ou o Beam oficiais instalados.
 - **F+0** abre os apps de FM do KLEANFW. Sem eles, abre o **BroadcastFM** oficial, se estiver instalado.
 - **Indicativo**: os apps que transmitem indicativo (Beacon, KISS TNC, CW Mem e, com o indicativo do perfil vazio, APRS TX e APRS DIGI) usam o que foi definido no **CW Mem Edit** oficial, até 10 caracteres. Sem ele, usam o `CllSgn` do Messenger e, por último, a mensagem de boot. O `UVK1` de fábrica não conta como indicativo. O CW Mem Edit não altera o `CllSgn`.

@@ -125,6 +125,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   other apps over them.
 - **Apps list (F+7)**: follows the order set in UV Studio, and shows the size of
   the apps larger than 4 KiB.
+- **F Lock and TXLock hold for every app**: an app is expected to ask before it
+  transmits, but nothing made it do so. The firmware now keeps the amplifier off
+  on a blocked frequency, also when the app tunes away from the VFO first.
 - **Station callsign**: the apps that transmit a callsign use the one set in
   F4HWN's CW Mem Edit, then the Messenger's `CllSgn`, then the boot message.
 - `App/apps/install_app.py`, F4HWN's command-line installer.
