@@ -249,6 +249,12 @@ SECTIONS
 
   
 
+  /* App/layout.c: only there for the compiler, which orders variables by it */
+  /DISCARD/ :
+  {
+    *(.discard.layout)
+  }
+
   /* Remove information from the standard libraries */
   /DISCARD/ :
   {

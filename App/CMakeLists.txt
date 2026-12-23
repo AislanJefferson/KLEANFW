@@ -37,6 +37,7 @@ target_sources(App INTERFACE
     functions.c
     helper/battery.c
     helper/boot.c
+    layout.c
     misc.c
     radio.c
     scheduler.c
