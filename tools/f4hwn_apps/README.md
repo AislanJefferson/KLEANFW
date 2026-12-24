@@ -22,16 +22,33 @@ The script compares those with the files F4HWN published
 | FlashMap | Shows the Messenger data and the FM station names as free space | Names them, and marks as unused what only F4HWN writes |
 | RF Log | Opens an empty list: KLEANFW keeps no RX/TX log | Left out |
 | AirCopy | Refused: `CHECK APP/FIRMWARE` | Not adapted yet, left out |
-| APRS | Closes at once: it needs a receiver inside the firmware | Not adapted yet, left out |
+| APRS | Closes at once: it needs a receiver inside the firmware | Has its own receiver, see below |
 
 Adapted apps keep their name and have `-klean` in their version. The screens of
 F4HWN's APRS app (`aprsrx`, `aprstx`, `aprsedit`, `aprsdigi`) and its test
 helpers are not apps of their own there either.
 
+### APRS
+
+The screens, their keys, the messages and the digipeater are F4HWN's. What
+differs:
+
+- It receives, acknowledges and repeats packets only while it is open. The last
+  4 packets are kept, until the app is left.
+- Key `4` of the TX screen turns the automatic acknowledgement of messages on
+  and off (`ACK` on the bottom line). F4HWN has a firmware menu for it. It is off
+  at first, and the choice is saved. `F Lock` and `TXLock` still apply.
+- Key `7` of the RX screen shows the position as a QR code, with QR Map
+  installed. `MENU` opens it in GeoNav, as in the original.
+- F4HWN's firmware refuses this version (`NOT SUPPORTED`): with both firmwares in
+  the radio, the app list is shared.
+
 ## Good to know
 
 - Apps are identified by name: installing one replaces the app of the same name.
   21 of these share their name with an app of KLEANFW's own set.
+- GeoNav takes your own position from the Edit screen of the APRS app built here,
+  not from KLEANFW's APRS Edit.
 - KISS TNC ignores the VFO on KLEANFW. It uses the frequency set in KLEANFW's
   APRS TX, or 144.800 MHz when that app is not installed.
 
