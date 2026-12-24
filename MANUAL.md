@@ -1596,8 +1596,9 @@ O KLEANFW oferece a mesma interface de apps do F4HWN v8 (API 5), e o UV Studio m
 
 | App oficial | No KLEANFW |
 |---|---|
-| **AirCopy** | Recusado com `CHECK APP/FIRMWARE`: precisa de recursos que não estão neste firmware |
-| **APRS** (o que junta tudo num app) | Fecha sozinho. Use os apps APRS RX, TX, Edit e DIGI do KLEANFW |
+| **AirCopy** | Recusado com `CHECK APP/FIRMWARE`: precisa de recursos que não estão neste firmware. Use a versão adaptada (seção 19.5) |
+| **APRS** (o que junta tudo num app) | Fecha sozinho. Use a versão adaptada (seção 19.5) ou os apps APRS RX, TX, Edit e DIGI do KLEANFW |
+| **FlashMap** | Funciona, mas mostra como livre a área do Messenger e a dos nomes de FM. A versão adaptada (seção 19.5) dá nome às duas |
 | **RFLog** | Abre vazio, porque o KLEANFW não mantém esse registro |
 
 - **F Lock** e **TXLock** valem para qualquer app, mesmo que ele não os consulte: fora do permitido, o amplificador do rádio não liga.
@@ -1614,6 +1615,32 @@ O KLEANFW oferece a mesma interface de apps do F4HWN v8 (API 5), e o UV Studio m
 - Os das posições **49 a 64** ficam fora da nova área e precisam ser reinstalados.
 - **Voltar para a 0.4.7**: os apps que já estavam no rádio funcionam lá também. Os instalados ou atualizados depois precisam ser reinstalados.
 - **Multiboot**: todos os firmwares do rádio usam a mesma área de apps. O F4HWN v8 não enxerga os apps instalados com a 0.4.7 e pode gravar outros por cima. O KLEANFW 0.4.7 e o F4HWN v7 não enxergam os apps no formato novo, e instalar por eles pode estragá-los; nesse caso, o app aparece com `CHECK APP/FIRMWARE` e basta reinstalá-lo.
+
+### 19.5 AirCopy, APRS e FlashMap adaptados
+
+Estes três apps do F4HWN têm uma versão para o KLEANFW, com o mesmo nome e `-klean` na versão. Gere os arquivos com o comando da seção 29.2 e instale-os como os outros: cada um substitui o oficial de mesmo nome. No multiboot, o F4HWN recusa o AirCopy e o APRS adaptados.
+
+**AirCopy**: copia canais e configurações de um rádio para outro em 434,5 MHz, com potência LOW1.
+
+1. Abra o AirCopy nos dois rádios. No que vai enviar, aperte **1** para trocar `RX` por `TX`.
+2. Com **UP/DOWN**, escolha a mesma opção nos dois: um banco de 128 canais (`1-128` a `897-1024`), `SETTINGS` (configurações) ou `ALL MEM+SET` (tudo).
+3. Aperte **MENU** no que recebe e, em seguida, no que envia. Um banco todo diferente leva cerca de 1 minuto; o que já é igual não é enviado nem gravado. Para cancelar, segure **EXIT** por uns 2 segundos.
+4. No fim, **EXIT** volta à escolha, onde dá para copiar mais, e outro **EXIT** sai. Se algo foi gravado, a tela mostra `EXIT WILL RESTART` e o rádio reinicia ao sair, para usar os dados novos.
+
+- **Os dois rádios transmitem**, porque o que recebe confirma cada bloco. Se o F Lock não permitir 434,5 MHz (`GMRS/FRS` e `DISABLE ALL`), aparece `TX DENIED: F LOCK`; com a bateria descarregada, `TX DENIED: BATTERY`.
+- **Com o F4HWN v8**: os canais podem ser copiados nos dois sentidos, com o AirCopy oficial no F4HWN. Um canal com `No FSK TX` ou `No Roger` (seção 22) chega ao F4HWN sem essas opções e com passo de 12,5 kHz. `SETTINGS` e `ALL MEM+SET` só funcionam entre dois KLEANFW; use a mesma versão nos dois.
+- **`SETTINGS` e `ALL MEM+SET` levam também** o **F Lock**, as frequências dos VFOs, os nomes das listas de scan, as estações de FM e o indicativo do CW Mem Edit. Confira o F Lock e o indicativo no rádio que recebeu.
+- **Não são copiados** as mensagens e as configurações do Messenger (nem o `CllSgn` e a CryKey), os nomes das estações de FM, as calibrações e os apps. As estações recebidas aparecem com os nomes que o rádio já tinha em cada posição.
+- **Não desligue o rádio durante a cópia**: o que estava sendo gravado se perde. Se acontecer, copie de novo.
+
+**APRS**: um só app recebe, transmite a posição, troca mensagens e repete pacotes. Abra-o com o VFO em FM, na frequência de APRS.
+
+- **SIDE1** troca de tela (RX → TX → mensagens). **SIDE2** curto abre o Edit e **SIDE2** segurado abre o DIGI. Preencha primeiro o Edit: o perfil é do próprio app, separado do APRS Edit do KLEANFW.
+- **RX**: **1** liga o alto-falante, **2** apaga a lista, **\*** muda a visualização, **7** abre o QR Map e **MENU** abre o GeoNav oficial, se estiverem instalados.
+- **TX**: **MENU** transmite a posição e **3** escolhe o intervalo do beacon. **4** liga a confirmação automática das mensagens recebidas (`ACK` na linha de baixo), desligada de fábrica; a escolha fica gravada.
+- Ele só recebe, confirma e repete pacotes **enquanto está aberto**. Os 4 últimos pacotes ficam na lista até sair do app.
+
+**FlashMap**: mostra o que ocupa cada parte da Flash externa, agora com as áreas do Messenger e dos nomes de FM.
 
 ---
 
@@ -1983,7 +2010,8 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | Início da fala cortado no HOP | Mic mudo durante os dois bursts do início | Espere cerca de 1 s após o PTT |
 | F+0 só dá bipe duplo | Faltam `FMVFO.app` / `FMMemory.app` | Instale os dois |
 | F+4 / F+\* só dão bipe duplo | Falta `Search.app` | Instale-o |
-| `APP ERROR` ao abrir um app | App da API antiga, danificado ou que precisa de um recurso ausente (ex.: AirCopy) | Instale a versão compatível; veja as exceções na seção 19.3 |
+| `APP ERROR` ao abrir um app | App da API antiga, danificado ou que precisa de um recurso ausente (ex.: o AirCopy oficial) | Instale a versão compatível; veja as exceções na seção 19.3 |
+| AirCopy mostra `TRANSFER FAILED` | Opções diferentes nos dois rádios, `SETTINGS` ou `ALL MEM+SET` entre KLEANFW e F4HWN, ou sinal fraco | Escolha a mesma opção nos dois, aproxime os rádios e repita: o que já foi copiado não é enviado de novo |
 | Faltam apps depois de atualizar | Estavam nas posições 49 a 64 da versão anterior | Reinstale-os (seção 19.4) |
 | Setas invertidas | `SetNav` | Ajuste no menu oculto |
 | Não acho o HEARD | Sem atalho de teclado | Atribua a ação HEARD a uma tecla lateral |
@@ -2020,6 +2048,8 @@ Cada app em `App/apps/<nome>/` tem um `build.sh` que gera o `.app`. Exemplos:
 
 Cada app tem no máximo 4 KiB de código, ou até 64 páginas de 4 KiB se for paginado: uma parte fica na RAM e as outras são carregadas quando necessárias (veja `App/apps/app_api.h`).
 
+Os apps do F4HWN v8 são gerados com `tools/f4hwn_apps/build.sh <pasta do repositório do F4HWN>` (requer Docker). São 50, incluindo o AirCopy, o APRS e o FlashMap adaptados (seção 19.5), e ficam em `build/Apps-F4HWN/`. Detalhes em `tools/f4hwn_apps/README.md`.
+
 Para instalar pela linha de comando, com o rádio ligado e o cabo USB: `python3 App/apps/install_app.py /dev/ttyACM0 build/Apps/<Nome>.app` (`--list` mostra os apps instalados; no Windows, a porta é `COMn`).
 
 ### 29.3 Espaço e otimizações de build
@@ -2031,7 +2061,7 @@ Técnicas já usadas no projeto:
 - **LTO** com uma única partição.
 - Flags de release `-fno-tree-ch -fno-ssa-phiopt` (cerca de −276 bytes). O `mb_flash.c` restaura essas passagens para o stub do multiboot continuar idêntico byte a byte.
 - Recursos grandes movidos para **apps overlay** (FM, Search).
-- Recursos desligados no Fusion para liberar Flash/RAM: K5Viewer, RF Log Lite, Audio Scope, barra de progresso do scan (`SCAN_PROGRESS`), AirCopy, NOAA, Voice, Alarm, TX1750, DTMF Calling e Resume State (retomar scan/Spectrum/FM ao ligar).
+- Recursos desligados no Fusion para liberar Flash/RAM: K5Viewer, RF Log Lite, Audio Scope, barra de progresso do scan (`SCAN_PROGRESS`), AirCopy (há um app, seção 19.5), NOAA, Voice, Alarm, TX1750, DTMF Calling e Resume State (retomar scan/Spectrum/FM ao ligar).
 - Memória do Spectrum alocada só enquanto ele está aberto.
 - Gravação adiada na Flash SPI (seção 27.5): o driver `App/driver/py25q16.c` mantém o setor alterado no cache e chama `PY25Q16_Flush()` no tick ocioso de 2 s, ao trocar de setor e antes de reset, troca de banco, apps, Spectrum e multiboot. Código novo que reinicie o rádio ou reaproveite o cache deve chamar `PY25Q16_Flush()` antes.
 - Pilha mínima de **4 KiB** verificada no link. A RAM está praticamente cheia (15.616 de 16.384 bytes no link, mais a reserva de pilha), então evite novos buffers globais.
