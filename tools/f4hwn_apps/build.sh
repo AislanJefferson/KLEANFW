@@ -70,9 +70,6 @@ left_out() {
             echo "a screen of F4HWN's APRS app, not an app of its own" ;;
         rflog)
             echo "KLEANFW keeps no RX/TX log, so its list would always be empty" ;;
-        aprs|aircopy)
-            [ -f "$here/patches/$1.patch" ] ||
-                echo "does not work on KLEANFW without an adaptation" ;;
     esac
 }
 

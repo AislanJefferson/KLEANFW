@@ -1,0 +1,851 @@
+diff --git a/App/apps/aircopy/aircopy.h b/App/apps/aircopy/aircopy.h
+index d7e1ebe0..039798bb 100644
+--- a/App/apps/aircopy/aircopy.h
++++ b/App/apps/aircopy/aircopy.h
+@@ -1,4 +1,7 @@
+-/* AirCopy overlay shared root/leaf state. */
++/* AirCopy overlay shared root/leaf state.
++ *
++ * Modified by AislanJefferson for KLEANFW, 2026: copies over the air only, and
++ * the app reaches the external flash by itself (flash.c, bank.c). */
+ #ifndef AIRCOPY_OVERLAY_H
+ #define AIRCOPY_OVERLAY_H
+ 
+@@ -15,20 +18,19 @@
+ #define AC_BANK_BLOCKS 68u
+ #define AC_SETTINGS_BLOCKS 13u
+ #define AC_ALL_BLOCKS (AC_BANKS * AC_BANK_BLOCKS + AC_SETTINGS_BLOCKS)
+-#define AC_FLASH_SELECTION 10u
+-#define AC_SELECTIONS 11u
+-/* INFO is authoritative: the same AirCopy binary handles the UV-K1 2 MiB and
+- * UV-K10 Pro 4 MiB geometries. The UI leaf validates the 4 KiB sector ABI
+- * before it allows a full-Flash operation. */
+-#define AC_FLASH_SECTORS(c) ((uint16_t)((c)->flash.size >> 12))
++#define AC_SELECTIONS 10u
++/* What a copy may change: the channels and settings of the bank in use, from its
++ * start to AC_BANK_END, and the sector a new one is put together in. KLEANFW
++ * does not use the second, and F4HWN's AirCopy has the same one. */
++#define AC_BANK_END    0xB000u
++#define AC_WORK_SECTOR 0x17000u
+ #define AC_BAR_WIDTH 120u
+ #define AC_BAR_BYTES ((AC_BAR_WIDTH + 7u) / 8u)
+ 
+-enum { AC_LINK_AIR = 0, AC_LINK_KPLUG = 1 };
+ enum { AC_ROLE_RX = 0, AC_ROLE_TX = 1 };
+ enum {
+     AC_READY = 0,
+-    AC_CONFIRM,
++    AC_DENIED,          /* the ready screen with the reason, g_aircopy.note */
+     AC_TRANSFER,
+     AC_COMPLETE,
+     AC_FAILED,
+@@ -40,22 +42,21 @@ typedef struct {
+     const app_api_t *api;
+     uint16_t *frame;
+     char *ui;
+-    app_flash_info_t flash;
++    uint32_t bank_base;
+     uint32_t done;
+     uint32_t total;
+     uint16_t rx_bytes;
+     uint8_t copied_pixels[AC_BAR_BYTES];
+     uint8_t errors;
+-    uint8_t link;
+-    uint8_t selection;  /* 0..7 banks, 8 settings, 9 all, 10 full Flash */
++    uint8_t selection;  /* 0..7 banks, 8 settings, 9 all */
+     uint8_t role;
+     uint8_t status;
+     bool running;
+     bool dirty;
+     bool reboot_required;
+-    bool ui_suspended;
+-    bool resume_disarmed;
++    bool written;             /* the flash is newer than the firmware's RAM */
+     bool setup_requested;
++    uint16_t note;            /* AC_DENIED: its text */
+     void (*draw)(void);       /* function in the currently loaded UI/transfer leaf */
+ } aircopy_ctx_t;
+ 
+@@ -84,12 +85,7 @@ bool aircopy_transfer_air_rx_hash(aircopy_ctx_t *ctx,
+ bool aircopy_transfer_air_rx_data(aircopy_ctx_t *ctx,
+                                   aircopy_normal_rx_t *state);
+ bool aircopy_transfer_air_tx(aircopy_ctx_t *ctx);
+-bool aircopy_transfer_cable_rx_hash(aircopy_ctx_t *ctx,
+-                                    aircopy_normal_rx_t *state);
+-bool aircopy_transfer_cable_rx_data(aircopy_ctx_t *ctx,
+-                                    aircopy_normal_rx_t *state);
+-bool aircopy_transfer_cable_tx(aircopy_ctx_t *ctx);
+-bool aircopy_transfer_flash_rx(aircopy_ctx_t *ctx);
+-bool aircopy_transfer_flash_tx(aircopy_ctx_t *ctx);
++int32_t aircopy_flash(uint8_t op, uint32_t address, void *buffer, uint16_t size);
++bool aircopy_bank(void);
+ 
+ #endif
+diff --git a/App/apps/aircopy/aircopy_app.c b/App/apps/aircopy/aircopy_app.c
+index 7416f9c0..85b5f94c 100644
+--- a/App/apps/aircopy/aircopy_app.c
++++ b/App/apps/aircopy/aircopy_app.c
+@@ -2,8 +2,10 @@
+  * Licensed under the Apache License, Version 2.0.
+  *
+  * AirCopy overlay root: setup, leaf switching and persistent transfer state.
+- * The ready UI and transfer phases live in separate leaves; a full-Flash
+- * receiver may overwrite the app pool after its self-contained leaf is loaded.
++ * The ready UI and transfer phases live in separate leaves.
++ *
++ * Modified by AislanJefferson for KLEANFW, 2026: copies over the air only, and
++ * a restart after a copy, since KLEANFW keeps channels and settings in RAM.
+  */
+ 
+ #include <stddef.h>
+@@ -14,11 +16,6 @@
+ #define AC_LEAF_AIR_RX_HASH   1u
+ #define AC_LEAF_AIR_RX_DATA   2u
+ #define AC_LEAF_AIR_TX        3u
+-#define AC_LEAF_CABLE_RX_HASH 4u
+-#define AC_LEAF_CABLE_RX_DATA 5u
+-#define AC_LEAF_CABLE_TX      6u
+-#define AC_LEAF_FLASH_RX      7u
+-#define AC_LEAF_FLASH_TX      8u
+ 
+ aircopy_ctx_t g_aircopy;
+ #define A (g_aircopy.api)
+@@ -28,13 +25,12 @@ static uint32_t aircopy_total(uint8_t selection)
+ {
+     if (selection < AC_BANKS) return AC_BANK_BLOCKS;
+     if (selection == AC_BANKS) return AC_SETTINGS_BLOCKS;
+-    if (selection < AC_FLASH_SELECTION) return AC_ALL_BLOCKS;
+-    return AC_FLASH_SECTORS(&g_aircopy);
++    return AC_ALL_BLOCKS;
+ }
+ 
+ void aircopy_draw(void)
+ {
+-    if (!g_aircopy.ui_suspended && g_aircopy.draw != NULL)
++    if (g_aircopy.draw != NULL)
+         g_aircopy.draw();
+ }
+ 
+@@ -48,12 +44,9 @@ static char *transfer_put_u32(char *out, uint32_t value)
+ static void transfer_selection(const char *range)
+ {
+     const char *const role = TXT(T_ROLE + g_aircopy.role * T_ROLE_STRIDE);
+-    const char *const link = TXT(T_LINK + g_aircopy.link * T_LINK_STRIDE);
+     A->print_inverse(role, 2u, 5u, false, true, 10u);
+-    A->print_inverse(link, 15u, 5u, false, true,
+-                     g_aircopy.link == AC_LINK_AIR ? 27u : 31u);
+-    A->print_normal(TXT(g_aircopy.link == AC_LINK_AIR ? T_AIR_FREQ : T_UART),
+-                    g_aircopy.link == AC_LINK_AIR ? 63u : 49u, 0u, 6u);
++    A->print_inverse(TXT(T_LINK), 15u, 5u, false, true, 27u);
++    A->print_normal(TXT(T_AIR_FREQ), 63u, 0u, 6u);
+     A->print_inverse(range, 2u, 6u, false, true,
+                      (uint8_t)(2u + (uint8_t)g_aircopy.ui[
+                          RANGE_WIDTH + g_aircopy.selection]));
+@@ -89,8 +82,7 @@ void aircopy_transfer_draw(void)
+     if (g_aircopy.reboot_required)
+         message = TXT(g_aircopy.status == AC_TRANSFER ? T_NO_POWER
+                       : g_aircopy.status != AC_REBOOT ? T_INCOMPLETE
+-                      : g_aircopy.selection == AC_FLASH_SELECTION
+-                          ? T_FLASH_REPLACED : T_SETTINGS_UPDATED);
++                      : T_SETTINGS_UPDATED);
+ 
+     A->display_clear();
+     A->status_clear();
+@@ -151,23 +143,14 @@ void aircopy_transfer_draw(void)
+ }
+ 
+ /* A transfer leaf cannot jump into the setup leaf which will replace it.
+- * Return to the root first, then either restart after a successful full clone
+- * or load the UI and make the next EXIT leave through the ready-screen map. */
++ * Return to the root first, then load the UI and make the next EXIT leave
++ * through the ready-screen map. Without that leaf the app ends. */
+ static void show_setup(void)
+ {
+-    /* A successful full clone has deliberately replaced persistent external
+-     * state. EXIT applies it immediately instead of returning to options that
+-     * still reflect the pre-clone resident state. If an older local firmware
+-     * rejects the operation, retain the normal setup fallback. */
+-    if (g_aircopy.selection == AC_FLASH_SELECTION &&
+-        g_aircopy.status == AC_REBOOT)
+-        (void)A->flash_ctl(APP_FLASH_RESTART, 0u, NULL, 0u);
+     if (!A->leaf_load(AC_LEAF_UI)) {
+-        g_aircopy.status = AC_FAILED;
+-        g_aircopy.dirty = true;
++        g_aircopy.running = false;
+         return;
+     }
+-    g_aircopy.ui_suspended = false;
+     g_aircopy.draw = aircopy_ui_draw;
+     g_aircopy.status = AC_READY;
+     g_aircopy.dirty = true;
+@@ -185,22 +168,15 @@ static bool receive_normal(void)
+     state.last_data_count = 0u;
+     state.group_seen = false;
+     state.finished = false;
+-    const uint8_t hash = g_aircopy.link == AC_LINK_AIR
+-                       ? AC_LEAF_AIR_RX_HASH : AC_LEAF_CABLE_RX_HASH;
+-    const uint8_t data = hash + 1u;
+     while (!state.finished) {
+         g_aircopy.draw = NULL;
+-        if (!A->leaf_load(hash) ||
+-            !(g_aircopy.link == AC_LINK_AIR
+-              ? aircopy_transfer_air_rx_hash(&g_aircopy, &state)
+-              : aircopy_transfer_cable_rx_hash(&g_aircopy, &state)))
++        if (!A->leaf_load(AC_LEAF_AIR_RX_HASH) ||
++            !aircopy_transfer_air_rx_hash(&g_aircopy, &state))
+             return false;
+         if (state.pending != 0u) {
+             g_aircopy.draw = NULL;
+-            if (!A->leaf_load(data) ||
+-                !(g_aircopy.link == AC_LINK_AIR
+-                  ? aircopy_transfer_air_rx_data(&g_aircopy, &state)
+-                  : aircopy_transfer_cable_rx_data(&g_aircopy, &state)))
++            if (!A->leaf_load(AC_LEAF_AIR_RX_DATA) ||
++                !aircopy_transfer_air_rx_data(&g_aircopy, &state))
+                 return false;
+         }
+     }
+@@ -214,7 +190,6 @@ static void start_transfer(void)
+      * visible on that result screen, but selecting a new job starts a fresh
+      * transfer state. */
+     g_aircopy.reboot_required = false;
+-    g_aircopy.ui_suspended = false;
+     g_aircopy.status = AC_TRANSFER;
+     g_aircopy.done = 0u;
+     g_aircopy.total = aircopy_total(g_aircopy.selection);
+@@ -223,26 +198,12 @@ static void start_transfer(void)
+         g_aircopy.copied_pixels[i] = 0u;
+     g_aircopy.dirty = true;
+     bool ok;
+-    if (g_aircopy.role == AC_ROLE_RX &&
+-        g_aircopy.selection != AC_FLASH_SELECTION) {
++    if (g_aircopy.role == AC_ROLE_RX) {
+         ok = receive_normal();
+     } else {
+-        const uint8_t leaf = g_aircopy.selection == AC_FLASH_SELECTION
+-                           ? AC_LEAF_FLASH_RX + g_aircopy.role
+-                           : g_aircopy.link == AC_LINK_AIR
+-                               ? AC_LEAF_AIR_TX : AC_LEAF_CABLE_TX;
+         g_aircopy.draw = NULL;
+-        if (!A->leaf_load(leaf)) {
+-            ok = false;
+-        } else {
+-            ok = leaf == AC_LEAF_AIR_TX
+-               ? aircopy_transfer_air_tx(&g_aircopy)
+-               : leaf == AC_LEAF_CABLE_TX
+-                   ? aircopy_transfer_cable_tx(&g_aircopy)
+-                   : leaf == AC_LEAF_FLASH_RX
+-                       ? aircopy_transfer_flash_rx(&g_aircopy)
+-                       : aircopy_transfer_flash_tx(&g_aircopy);
+-        }
++        ok = A->leaf_load(AC_LEAF_AIR_TX) &&
++             aircopy_transfer_air_tx(&g_aircopy);
+     }
+     if (g_aircopy.reboot_required)
+         g_aircopy.status = ok ? AC_REBOOT : AC_FAILED;
+@@ -257,6 +218,14 @@ static void start_transfer(void)
+     }
+ }
+ 
++/* SYSRESETREQ, as NVIC_SystemReset(). The flash is idle: aircopy_flash() waits. */
++static void restart(void)
++{
++    __asm volatile("dsb");
++    *(volatile uint32_t *)0xE000ED0Cu = 0x05FA0004u;
++    for (;;) {}
++}
++
+ __attribute__((section(".text.entry"), used))
+ void app_main(const app_api_t *api)
+ {
+@@ -271,18 +240,11 @@ void app_main(const app_api_t *api)
+     g_aircopy.dirty = true;
+     g_aircopy.status = AC_READY;
+     /* The loader clears the complete 4 KiB overlay before copying the root:
+-     * RX/AIR/range 1 and every false/NULL runtime flag are already zero. */
+-    if (api->beam_prepare == NULL || api->flash_ctl == NULL ||
+-        api->serial_ctl == NULL ||
+-        api->flash_ctl(APP_FLASH_INFO, 0u, &g_aircopy.flash,
+-                       sizeof(g_aircopy.flash)) != APP_FLASH_OK) {
+-        g_aircopy.status = AC_FAILED;
+-    } else {
+-        /* Reuse the resident BEAM bridge's temporary VFO: it is the former
+-         * Service AirCopy setup (434.50000 MHz, narrow, LOW1), and the loader
+-         * restores the user's VFO after the overlay returns. */
+-        api->beam_prepare();
+-    }
++     * RX/range 1 and every false/NULL runtime flag are already zero. */
++    /* Reuse the resident BEAM bridge's temporary VFO: it is the former
++     * Service AirCopy setup (434.50000 MHz, narrow, LOW1), and the loader
++     * restores the user's VFO after the overlay returns. */
++    api->beam_prepare();
+     if (!api->leaf_load(AC_LEAF_UI))
+         return;
+     g_aircopy.draw = aircopy_ui_draw;
+@@ -298,8 +260,7 @@ void app_main(const app_api_t *api)
+         } else {
+             if (key != previous && key != APP_KEY_INVALID) {
+                 A->backlight_on();
+-                if (g_aircopy.status == AC_READY ||
+-                    g_aircopy.status == AC_CONFIRM) {
++                if (g_aircopy.status <= AC_DENIED) {
+                     if (aircopy_ui_key(key)) {
+                         start_transfer();
+                         /* RX may have consumed EXIT in its final ACK linger. */
+@@ -319,4 +280,7 @@ void app_main(const app_api_t *api)
+             g_aircopy.dirty = true;
+         }
+     }
++    /* The firmware still has the old channels and settings in RAM, and would
++     * write them over the new ones at the next change. */
++    if (g_aircopy.written) restart();
+ }
+diff --git a/App/apps/aircopy/app.ld b/App/apps/aircopy/app.ld
+index eb839288..6c2e4bf0 100644
+--- a/App/apps/aircopy/app.ld
++++ b/App/apps/aircopy/app.ld
+@@ -1,4 +1,5 @@
+-/* AirCopy paged overlay: compact setup root plus UI/transfer phase leaves. */
++/* AirCopy paged overlay: compact setup root plus UI/transfer phase leaves.
++ * Modified by AislanJefferson for KLEANFW, 2026: the AIR leaves only. */
+ APP_VMA       = DEFINED(APP_VMA) ? APP_VMA : 0x20000280;
+ APP_LENGTH    = 0x1000;
+ LEAF_WIN_SIZE = DEFINED(LEAF_WIN_SIZE) ? LEAF_WIN_SIZE : 0x08E0;
+@@ -10,16 +11,10 @@ MEMORY { APP (rwx) : ORIGIN = APP_VMA, LENGTH = APP_LENGTH }
+ SECTIONS {
+     .app APP_VMA : {
+         KEEP(*(.text.entry))
+-        EXCLUDE_FILE(*aircopy_ui.o *transfer_air_rx_hash.o
+-                     *transfer_air_rx_data.o *transfer_air_tx.o
+-                     *transfer_cable_rx_hash.o *transfer_cable_rx_data.o
+-                     *transfer_cable_tx.o
+-                     *transfer_flash_rx.o *transfer_flash_tx.o) *(.text .text.*)
+-        EXCLUDE_FILE(*aircopy_ui.o *transfer_air_rx_hash.o
+-                     *transfer_air_rx_data.o *transfer_air_tx.o
+-                     *transfer_cable_rx_hash.o *transfer_cable_rx_data.o
+-                     *transfer_cable_tx.o
+-                     *transfer_flash_rx.o *transfer_flash_tx.o) *(.rodata .rodata.*)
++        EXCLUDE_FILE(*aircopy_ui.o *aircopy_bank.o *transfer_air_rx_hash.o
++                     *transfer_air_rx_data.o *transfer_air_tx.o) *(.text .text.*)
++        EXCLUDE_FILE(*aircopy_ui.o *aircopy_bank.o *transfer_air_rx_hash.o
++                     *transfer_air_rx_data.o *transfer_air_tx.o) *(.rodata .rodata.*)
+         . = ALIGN(4);
+         *(.data .data.*)
+         . = ALIGN(4);
+@@ -32,15 +27,11 @@ SECTIONS {
+     ASSERT(LEAF_WIN_SIZE % 4 == 0, "AirCopy leaf window must be word-aligned")
+ 
+     OVERLAY LEAF_WIN_VMA : NOCROSSREFS {
+-        .leaf0 { *aircopy_ui.o(.text .text.* .rodata .rodata.*) }
++        .leaf0 { *aircopy_ui.o(.text .text.* .rodata .rodata.*)
++                 *aircopy_bank.o(.text .text.* .rodata .rodata.*) }
+         .leaf1 { *transfer_air_rx_hash.o(.text .text.* .rodata .rodata.*) }
+         .leaf2 { *transfer_air_rx_data.o(.text .text.* .rodata .rodata.*) }
+         .leaf3 { *transfer_air_tx.o(.text .text.* .rodata .rodata.*) }
+-        .leaf4 { *transfer_cable_rx_hash.o(.text .text.* .rodata .rodata.*) }
+-        .leaf5 { *transfer_cable_rx_data.o(.text .text.* .rodata .rodata.*) }
+-        .leaf6 { *transfer_cable_tx.o(.text .text.* .rodata .rodata.*) }
+-        .leaf7 { *transfer_flash_rx.o(.text .text.* .rodata .rodata.*) }
+-        .leaf8 { *transfer_flash_tx.o(.text .text.* .rodata .rodata.*) }
+     } > APP
+ 
+     /DISCARD/ : { *(.ARM.exidx*) *(.ARM.extab*) *(.eh_frame*) *(.comment) *(.note.*) }
+diff --git a/App/apps/aircopy/build.sh b/App/apps/aircopy/build.sh
+index 84a52f4f..78e36203 100755
+--- a/App/apps/aircopy/build.sh
++++ b/App/apps/aircopy/build.sh
+@@ -1,14 +1,14 @@
+ #!/usr/bin/env bash
+-# AirCopy paged overlay. Armel owns compilation and hardware validation.
++# AirCopy paged overlay. Modified by AislanJefferson for KLEANFW, 2026.
+ set -euo pipefail
+ 
+ APP="$(basename "$PWD")"
+ APP_NAME="AirCopy"
+-APP_VER="0.3"
++APP_VER="0.3-klean"
+ APP_API_MIN=5
+ APP_VMA=${APP_VMA:-0x20000280}
+-LEAF_WIN_SIZE=0x0900                 # balanced root and largest protocol leaf
+-LEAF_NAMES="UI AIR-RX-HASH AIR-RX-DATA AIR-TX K-PLUG-RX-HASH K-PLUG-RX-DATA K-PLUG-TX FLASH-2M-RX FLASH-2M-TX"
++LEAF_WIN_SIZE=0x0880                 # the largest protocol leaf plus margin
++LEAF_NAMES="UI AIR-RX-HASH AIR-RX-DATA AIR-TX"
+ 
+ CC=/opt/toolchain/bin/arm-none-eabi-gcc
+ OBJCOPY=/opt/toolchain/bin/arm-none-eabi-objcopy
+@@ -30,21 +30,17 @@ python3 ./gen_assets.py aircopy_assets.bin aircopy_assets.h
+ 
+ step 2 compile
+ "$CC" $CFLAGS -c aircopy_app.c -o aircopy_root.o
++"$CC" $CFLAGS -c flash.c -o aircopy_flash.o
+ "$CC" $CFLAGS -c ui.c -o aircopy_ui.o
++"$CC" $CFLAGS -c bank.c -o aircopy_bank.o
+ "$CC" $CFLAGS -DAC_VARIANT=0 -DAC_TRANSFER_ROLE=0 -DAC_RX_PHASE=1 -c transfer.c -o transfer_air_rx_hash.o
+ "$CC" $CFLAGS -DAC_VARIANT=0 -DAC_TRANSFER_ROLE=0 -DAC_RX_PHASE=2 -c transfer.c -o transfer_air_rx_data.o
+ "$CC" $CFLAGS -DAC_VARIANT=0 -DAC_TRANSFER_ROLE=1 -c transfer.c -o transfer_air_tx.o
+-"$CC" $CFLAGS -DAC_VARIANT=1 -DAC_TRANSFER_ROLE=0 -DAC_RX_PHASE=1 -c transfer.c -o transfer_cable_rx_hash.o
+-"$CC" $CFLAGS -DAC_VARIANT=1 -DAC_TRANSFER_ROLE=0 -DAC_RX_PHASE=2 -c transfer.c -o transfer_cable_rx_data.o
+-"$CC" $CFLAGS -DAC_VARIANT=1 -DAC_TRANSFER_ROLE=1 -c transfer.c -o transfer_cable_tx.o
+-"$CC" $CFLAGS -DAC_VARIANT=2 -DAC_TRANSFER_ROLE=0 -c transfer.c -o transfer_flash_rx.o
+-"$CC" $CFLAGS -DAC_VARIANT=2 -DAC_TRANSFER_ROLE=1 -c transfer.c -o transfer_flash_tx.o
+ 
+ step 3 link
+-"$CC" $CFLAGS $LDFLAGS aircopy_root.o aircopy_ui.o transfer_air_rx_hash.o \
+-  transfer_air_rx_data.o transfer_air_tx.o transfer_cable_rx_hash.o \
+-  transfer_cable_rx_data.o transfer_cable_tx.o transfer_flash_rx.o \
+-  transfer_flash_tx.o -lgcc -o aircopy.elf
++"$CC" $CFLAGS $LDFLAGS aircopy_root.o aircopy_flash.o aircopy_ui.o aircopy_bank.o \
++  transfer_air_rx_hash.o transfer_air_rx_data.o transfer_air_tx.o \
++  -lgcc -o aircopy.elf
+ if grep -Eq 'libgcc\.a\(_(u)?divsi3\.o\)' aircopy.map; then
+   printf 'AirCopy linked a division routine instead of the resident service\n'
+   exit 1
+@@ -56,21 +52,13 @@ step 4 objcopy
+ "$OBJCOPY" -O binary -j .leaf1 aircopy.elf transfer_air_rx_hash.bin
+ "$OBJCOPY" -O binary -j .leaf2 aircopy.elf transfer_air_rx_data.bin
+ "$OBJCOPY" -O binary -j .leaf3 aircopy.elf transfer_air_tx.bin
+-"$OBJCOPY" -O binary -j .leaf4 aircopy.elf transfer_cable_rx_hash.bin
+-"$OBJCOPY" -O binary -j .leaf5 aircopy.elf transfer_cable_rx_data.bin
+-"$OBJCOPY" -O binary -j .leaf6 aircopy.elf transfer_cable_tx.bin
+-"$OBJCOPY" -O binary -j .leaf7 aircopy.elf transfer_flash_rx.bin
+-"$OBJCOPY" -O binary -j .leaf8 aircopy.elf transfer_flash_tx.bin
+ 
+ step 5 pack
+ python3 ../pack_app.py aircopy.bin AirCopy.app --name "$APP_NAME" --ver "$APP_VER" \
+   --api-min "$APP_API_MIN" --vma "$APP_VMA" --win-size "$LEAF_WIN_SIZE" \
+-  --require beam2 --require serial --require flashrw --leaf aircopy_ui.bin \
++  --require beam2 --require gogu --leaf aircopy_ui.bin \
+   --leaf transfer_air_rx_hash.bin --leaf transfer_air_rx_data.bin \
+-  --leaf transfer_air_tx.bin --leaf transfer_cable_rx_hash.bin \
+-  --leaf transfer_cable_rx_data.bin --leaf transfer_cable_tx.bin \
+-  --leaf transfer_flash_rx.bin --leaf transfer_flash_tx.bin \
+-  --assets aircopy_assets.bin >/dev/null
++  --leaf transfer_air_tx.bin --assets aircopy_assets.bin >/dev/null
+ trap - ERR
+ 
+ . ../app_report.sh
+diff --git a/App/apps/aircopy/gen_assets.py b/App/apps/aircopy/gen_assets.py
+index 8dcdcccb..4c287ec2 100755
+--- a/App/apps/aircopy/gen_assets.py
++++ b/App/apps/aircopy/gen_assets.py
+@@ -9,19 +9,16 @@ sys.path.insert(0, os.path.join(HERE, ".."))
+ from app_assets import Assets
+ 
+ UI = [
+-    ("T_FLASH_CONTEXT", "RX LINK"),
+-    # The UI leaf replaces '?' with the MiB capacity from APP_FLASH_INFO.
+-    ("T_REPLACE_ALL", "REPLACE FULL ?MB?"),
+-    ("T_RESTART_AFTER", "RESTART REQUIRED AFTER COPY"),
+-    ("T_EXIT", "EXIT"),
+-    ("T_CANCEL", "CANCEL"),
+-    ("T_MENU", "MENU"),
++    # The middle of the ready screen, 18 characters at most.
++    ("T_DENIED_LOCK", "TX DENIED: F LOCK"),
++    ("T_DENIED_BATTERY", "TX DENIED: BATTERY"),
++    ("T_NO_BANK", "NO SETTINGS BANK"),
++    ("T_RESTART", "EXIT WILL RESTART"),
+     ("T_TITLE", "AIRCOPY"),
++    ("T_LINK", "AIR"),
+     ("T_AIR_FREQ", "434.50000"),
+-    ("T_UART", "UART 460800"),
+     ("T_NO_POWER", "DO NOT POWER OFF"),
+     ("T_INCOMPLETE", "COPY INCOMPLETE"),
+-    ("T_FLASH_REPLACED", "FLASH REPLACED"),
+     ("T_SETTINGS_UPDATED", "SETTINGS UPDATED"),
+ ]
+ 
+@@ -36,17 +33,15 @@ RANGES = [
+     "897-1024",
+     "SETTINGS",
+     "ALL MEM+SET",
+-    "FLASH ?M",
+ ]
+ 
+ ROLES = ["RX", "TX"]
+-LINKS = ["AIR", "LINK"]
+ 
+-# Indexed directly by AC_* status. READY and CONFIRM never reach a transfer
++# Indexed directly by AC_* status. READY and DENIED never reach a transfer
+ # leaf, but keeping every enum value makes the lookup branch-free.
+ STATUSES = [
+     "READY",
+-    "CONFIRM",
++    "DENIED",
+     "TRANSFER",
+     "TRANSFER OK",
+     "TRANSFER FAILED",
+@@ -62,10 +57,9 @@ for name, text in UI:
+     ui_size += len(text) + 1 + pad
+ a.table("T_RANGE", RANGES, stride=16)
+ a.table("T_ROLE", ROLES, stride=4)
+-a.table("T_LINK", LINKS, stride=5)
+ a.table("T_STATUS", STATUSES, stride=16)
+-a.u8("RANGE_WIDTH", [20, 28, 28, 28, 28, 28, 28, 32, 32, 44, 32])
+-ui_size += (len(RANGES) * 16 + len(ROLES) * 4 + len(LINKS) * 5 +
++a.u8("RANGE_WIDTH", [20, 28, 28, 28, 28, 28, 28, 32, 32, 44])
++ui_size += (len(RANGES) * 16 + len(ROLES) * 4 +
+             len(STATUSES) * 16 + len(RANGES))
+ a.const("UI_SIZE", ui_size)
+ a.main()
+diff --git a/App/apps/aircopy/transfer.c b/App/apps/aircopy/transfer.c
+index 0353b00a..4693c59a 100644
+--- a/App/apps/aircopy/transfer.c
++++ b/App/apps/aircopy/transfer.c
+@@ -2,7 +2,11 @@
+  * protocol shape: a 100-word HASH/DATA frame in the forward direction, an
+  * eight-word ACK in the reverse direction, grouped CRC probes and idempotent
+  * retries.  It is self-contained in the loaded leaf so a full-Flash receiver
+- * can overwrite every external app page and keep going. */
++ * can overwrite every external app page and keep going.
++ *
++ * Modified by AislanJefferson for KLEANFW, 2026: settings have a wire version
++ * of their own, and the flash is reached by aircopy_flash(). Only the AIR
++ * leaves are built: the cable and full Flash need services KLEANFW lacks. */
+ 
+ #include "aircopy.h"
+ 
+@@ -51,6 +55,10 @@
+ #define AC_TYPE_FLASH_DATA_ACK (AC_TYPE_BASE + 7u)
+ #define AC_TYPE_DONE    (AC_TYPE_BASE + 8u)
+ #define AC_TYPE_DONE_ACK (AC_TYPE_BASE + 9u)
++/* Added to the type of every frame of a copy with settings, SETTINGS and ALL:
++ * the two firmwares give those bytes different meanings, so neither may take
++ * the other's. Channels are the same in both and keep F4HWN's types. */
++#define AC_TYPE_KLEAN   0x10u
+ #define AC_END          0x1FCAu
+ #define AC_CTRL_WORDS   8u
+ #define AC_DATA_WORDS   AC_FRAME_WORDS
+@@ -148,8 +156,14 @@ static void frame_begin(aircopy_ctx_t *c, uint16_t type)
+     c->frame[0] = type;
+ }
+ 
++static uint16_t frame_own(const aircopy_ctx_t *c)
++{
++    return c->selection >= AC_BANKS ? AC_TYPE_KLEAN : 0u;
++}
++
+ static void frame_finish(aircopy_ctx_t *c)
+ {
++    c->frame[0] += frame_own(c);
+     c->frame[AC_TX_WORDS - 2u] = crc16(
+         c->frame, (AC_TX_WORDS - 2u) * sizeof(uint16_t));
+     c->frame[AC_TX_WORDS - 1u] = AC_END;
+@@ -158,12 +172,16 @@ static void frame_finish(aircopy_ctx_t *c)
+ 
+ static bool frame_valid(aircopy_ctx_t *c)
+ {
+-    if ((c->frame[0] & 0xFFF0u) != AC_TYPE_BASE ||
++    const uint16_t own = frame_own(c);
++    if ((c->frame[0] & 0xFFF0u) != AC_TYPE_BASE + own ||
+         c->frame[AC_RX_WORDS - 1u] != AC_END)
+         return false;
+     frame_whiten(c, AC_RX_WORDS);
+-    return c->frame[AC_RX_WORDS - 2u] ==
+-           crc16(c->frame, (AC_RX_WORDS - 2u) * sizeof(uint16_t));
++    if (c->frame[AC_RX_WORDS - 2u] !=
++        crc16(c->frame, (AC_RX_WORDS - 2u) * sizeof(uint16_t)))
++        return false;
++    c->frame[0] -= own;
++    return true;
+ }
+ 
+ static bool expired(uint32_t now, uint32_t deadline)
+@@ -459,9 +477,9 @@ static uint32_t normal_address(uint8_t selection, uint16_t block)
+ static bool normal_read(aircopy_ctx_t *c, uint16_t block, uint8_t *data)
+ {
+     const uint32_t logical = normal_address(c->selection, block);
+-    const uint32_t physical = logical < 0x10000u ? c->flash.bank_base + logical
++    const uint32_t physical = logical < 0x10000u ? c->bank_base + logical
+                                                  : logical;
+-    if (c->api->flash_ctl(APP_FLASH_READ, physical, data, 64u) != APP_FLASH_OK)
++    if (aircopy_flash(APP_FLASH_READ, physical, data, 64u) != APP_FLASH_OK)
+         return false;
+     if (logical == 0xA180u) {
+         data[11] = data[12] = data[13] = 0xFFu; /* per-radio BatCal */
+@@ -1032,21 +1050,20 @@ static bool receive_hash(aircopy_ctx_t *c, aircopy_normal_rx_t *s)
+ #if AC_RX_PHASE == AC_RX_PHASE_DATA
+ static uint32_t normal_physical(const aircopy_ctx_t *c, uint32_t logical)
+ {
+-    return logical < 0x10000u ? c->flash.bank_base + logical : logical;
++    return logical < 0x10000u ? c->bank_base + logical : logical;
+ }
+ 
+-static bool stage_copy(aircopy_ctx_t *c, uint32_t sector,
+-                       uint16_t from, uint16_t to)
++static bool stage_copy(uint32_t sector, uint16_t from, uint16_t to)
+ {
+     uint8_t chunk[APP_FLASH_CHUNK_MAX];
+     while (from < to) {
+         uint16_t size = APP_FLASH_CHUNK_MAX -
+                         (from & (APP_FLASH_CHUNK_MAX - 1u));
+         if (size > to - from) size = to - from;
+-        if (c->api->flash_ctl(APP_FLASH_READ, sector + from, chunk, size) !=
++        if (aircopy_flash(APP_FLASH_READ, sector + from, chunk, size) !=
+                 APP_FLASH_OK ||
+-            c->api->flash_ctl(APP_FLASH_PROGRAM,
+-                c->flash.scratch_base + from, chunk, size) != APP_FLASH_OK)
++            aircopy_flash(APP_FLASH_PROGRAM,
++                AC_WORK_SECTOR + from, chunk, size) != APP_FLASH_OK)
+             return false;
+         from += size;
+     }
+@@ -1062,23 +1079,23 @@ static bool stage_blocks(aircopy_ctx_t *c, uint32_t sector, uint16_t *filled,
+         if ((address & ~(APP_FLASH_SECTOR_SIZE - 1u)) != sector)
+             return false;
+         const uint16_t offset = (uint16_t)(address - sector);
+-        if (offset < *filled || !stage_copy(c, sector, *filled, offset))
++        if (offset < *filled || !stage_copy(sector, *filled, offset))
+             return false;
+         const uint8_t *source = data + (uint16_t)i * AC_BLOCK_SIZE;
+         if (logical == 0xA180u) {
+             uint8_t preserved[AC_BLOCK_SIZE];
+-            if (c->api->flash_ctl(APP_FLASH_READ, address, preserved,
++            if (aircopy_flash(APP_FLASH_READ, address, preserved,
+                                   sizeof(preserved)) != APP_FLASH_OK)
+                 return false;
+             for (uint8_t j = 0u; j < 11u; j++) preserved[j] = source[j];
+             for (uint8_t j = 14u; j < 28u; j++) preserved[j] = source[j];
+             source = preserved;
+-            if (c->api->flash_ctl(APP_FLASH_PROGRAM,
+-                    c->flash.scratch_base + offset, (void *)source,
++            if (aircopy_flash(APP_FLASH_PROGRAM,
++                    AC_WORK_SECTOR + offset, (void *)source,
+                     AC_BLOCK_SIZE) != APP_FLASH_OK)
+                 return false;
+-        } else if (c->api->flash_ctl(APP_FLASH_PROGRAM,
+-                       c->flash.scratch_base + offset, (void *)source,
++        } else if (aircopy_flash(APP_FLASH_PROGRAM,
++                       AC_WORK_SECTOR + offset, (void *)source,
+                        AC_BLOCK_SIZE) != APP_FLASH_OK) {
+             return false;
+         }
+@@ -1090,28 +1107,29 @@ static bool stage_blocks(aircopy_ctx_t *c, uint32_t sector, uint16_t *filled,
+ static bool stage_commit(aircopy_ctx_t *c, uint32_t sector, uint16_t filled)
+ {
+     uint8_t chunk[APP_FLASH_CHUNK_MAX];
+-    if (!stage_copy(c, sector, filled, APP_FLASH_SECTOR_SIZE)) return false;
++    if (!stage_copy(sector, filled, APP_FLASH_SECTOR_SIZE)) return false;
+     uint16_t expected = 0u;
+     for (uint16_t offset = 0u; offset < APP_FLASH_SECTOR_SIZE;
+          offset += sizeof(chunk)) {
+-        if (c->api->flash_ctl(APP_FLASH_READ,
+-                c->flash.scratch_base + offset, chunk, sizeof(chunk)) !=
++        if (aircopy_flash(APP_FLASH_READ,
++                AC_WORK_SECTOR + offset, chunk, sizeof(chunk)) !=
+                 APP_FLASH_OK)
+             return false;
+         expected = crc16_update(expected, chunk, sizeof(chunk));
+     }
+     if (c->selection >= AC_BANKS) c->reboot_required = true;
+-    if (c->api->flash_ctl(APP_FLASH_ERASE, sector, NULL, 0u) != APP_FLASH_OK)
++    c->written = true;
++    if (aircopy_flash(APP_FLASH_ERASE, sector, NULL, 0u) != APP_FLASH_OK)
+         return false;
+     uint16_t actual = 0u;
+     for (uint16_t offset = 0u; offset < APP_FLASH_SECTOR_SIZE;
+          offset += sizeof(chunk)) {
+-        if (c->api->flash_ctl(APP_FLASH_READ,
+-                c->flash.scratch_base + offset, chunk, sizeof(chunk)) !=
++        if (aircopy_flash(APP_FLASH_READ,
++                AC_WORK_SECTOR + offset, chunk, sizeof(chunk)) !=
+                 APP_FLASH_OK ||
+-            c->api->flash_ctl(APP_FLASH_PROGRAM, sector + offset, chunk,
++            aircopy_flash(APP_FLASH_PROGRAM, sector + offset, chunk,
+                               sizeof(chunk)) != APP_FLASH_OK ||
+-            c->api->flash_ctl(APP_FLASH_READ, sector + offset, chunk,
++            aircopy_flash(APP_FLASH_READ, sector + offset, chunk,
+                               sizeof(chunk)) != APP_FLASH_OK)
+             return false;
+         actual = crc16_update(actual, chunk, sizeof(chunk));
+@@ -1157,18 +1175,12 @@ static bool receive_data(aircopy_ctx_t *c, aircopy_normal_rx_t *s)
+             transfer_error(c);
+             continue;
+         }
+-        if (c->selection >= AC_BANKS && !c->resume_disarmed) {
+-                if (c->api->flash_ctl(APP_FLASH_DISARM_RESUME, 0u, NULL, 0u) !=
+-                        APP_FLASH_OK)
+-                    return false;
+-                c->resume_disarmed = true;
+-        }
+         const uint8_t *const received = (const uint8_t *)&c->frame[2];
+         const uint32_t sector = normal_physical(c,
+             normal_address(c->selection, start)) &
+             ~(APP_FLASH_SECTOR_SIZE - 1u);
+         if (!staging) {
+-            if (c->api->flash_ctl(APP_FLASH_ERASE, c->flash.scratch_base,
++            if (aircopy_flash(APP_FLASH_ERASE, AC_WORK_SECTOR,
+                                   NULL, 0u) != APP_FLASH_OK) {
+                 c->errors = 91u;
+                 return false;
+diff --git a/App/apps/aircopy/ui.c b/App/apps/aircopy/ui.c
+index 87a113b6..d12f1043 100644
+--- a/App/apps/aircopy/ui.c
++++ b/App/apps/aircopy/ui.c
+@@ -1,6 +1,9 @@
+-/* AirCopy selection/confirmation leaf. It is replaced by the selected
+- * transfer leaf after MENU, so this ready-screen code consumes no active RAM
+- * budget while AIR or K-plug transfer code and its progress gauge run. */
++/* AirCopy selection leaf. It is replaced by the selected transfer leaf after
++ * MENU, so this ready-screen code consumes no active RAM budget while the
++ * transfer code and its progress gauge run.
++ *
++ * Modified by AislanJefferson for KLEANFW, 2026: no cable and no full Flash,
++ * the reason when a copy cannot start, and what EXIT does after one. */
+ 
+ #include "aircopy.h"
+ #include "aircopy_assets.h"
+@@ -17,49 +20,35 @@ static void wait_key_release(void)
+     }
+ }
+ 
++/* The receiver answers every frame: both radios must be able to transmit. */
+ static bool start_allowed(void)
+ {
+-    int32_t flash_flags = APP_FLASH_OK;
+-    if (C->selection == AC_FLASH_SELECTION)
+-        flash_flags = A->flash_ctl(APP_FLASH_SECTOR_FLAGS,
+-                                   C->flash.scratch_base, NULL, 0u);
+-    if ((C->selection == AC_FLASH_SELECTION && C->link != AC_LINK_KPLUG) ||
+-        (C->selection == AC_FLASH_SELECTION &&
+-         (C->flash.size == 0u || C->flash.size > APP_FLASH_MAX_SIZE ||
+-          (C->flash.size & (APP_FLASH_SECTOR_SIZE - 1u)) != 0u ||
+-          C->flash.sector_size != APP_FLASH_SECTOR_SIZE ||
+-          flash_flags == APP_FLASH_ERROR ||
+-          (flash_flags & APP_FLASH_SECTOR_PRESERVE) == 0)) ||
+-        (C->link == AC_LINK_AIR &&
+-         (A->rx_freq() != AC_AIR_FREQUENCY ||
+-          A->tx_freq() != AC_AIR_FREQUENCY || A->tx_state() != 0u))) {
+-        A->play_tone(500u, 60u);
+-        return false;
++    const uint8_t tx = A->tx_state();
++    if (tx == 1u) C->note = T_DENIED_LOCK;
++    else if (tx != 0u) C->note = T_DENIED_BATTERY;
++    else if (!aircopy_bank()) C->note = T_NO_BANK;
++    else {
++        wait_key_release();
++        return true;
+     }
+-    wait_key_release();
+-    return true;
++    C->status = AC_DENIED;
++    C->dirty = true;
++    A->play_tone(500u, 60u);
++    return false;
+ }
+ 
+ static void draw_selection(const char *range)
+ {
+     const char *const role = TXT(T_ROLE + C->role * T_ROLE_STRIDE);
+-    const char *const link = TXT(T_LINK + C->link * T_LINK_STRIDE);
+     A->print_inverse(role, 2u, 5u, false, true, 10u);
+-    A->print_inverse(link, 15u, 5u, false, true,
+-                     C->link == AC_LINK_AIR ? 27u : 31u);
++    A->print_inverse(TXT(T_LINK), 15u, 5u, false, true, 27u);
+     A->print_inverse(range, 2u, 6u, false, true,
+                      (uint8_t)(2u + C->ui[RANGE_WIDTH + C->selection]));
+-    A->print_normal(TXT(C->link == AC_LINK_AIR ? T_AIR_FREQ : T_UART),
+-                    C->link == AC_LINK_AIR ? 63u : 49u, 0u, 6u);
++    A->print_normal(TXT(T_AIR_FREQ), 63u, 0u, 6u);
+ }
+ 
+ void aircopy_ui_draw(void)
+ {
+-    /* Both strings reserve one digit for the capacity reported by the host.
+-     * Keep the asset pack common to K1 (2 MiB) and K10 Pro (4 MiB). */
+-    const char flash_mib = (char)('0' + (C->flash.size >> 20));
+-    C->ui[T_REPLACE_ALL + 13u] = flash_mib;
+-    C->ui[T_RANGE + AC_FLASH_SELECTION * T_RANGE_STRIDE + 6u] = flash_mib;
+     const char *const range = TXT(T_RANGE + C->selection * T_RANGE_STRIDE);
+     C->draw = aircopy_ui_draw;
+ 
+@@ -68,78 +57,43 @@ void aircopy_ui_draw(void)
+     A->print_inverse(TXT(T_TITLE), 2u, 0u, true, true, 30u);
+     A->draw_battery();
+ 
+-    if (C->status == AC_READY) {
+-        draw_selection(range);
+-    } else if (C->status == AC_CONFIRM) {
+-        A->print_inverse(TXT(T_FLASH_CONTEXT), 38u, 0u, true, true, 66u);
+-        A->print_normal(TXT(T_REPLACE_ALL), 2u, 125u, 1u);
+-        A->print_inverse(TXT(T_RESTART_AFTER),
+-                         10u, 3u, false, true, 118u);
+-        A->print_inverse(TXT(T_EXIT), 4u, 6u, false, true, 20u);
+-        A->print_tiny(TXT(T_CANCEL), 25u, 49u, false, true);
+-        A->print_inverse(TXT(T_MENU), 78u, 6u, false, true, 94u);
+-        A->print_tiny(TXT(T_STATUS + AC_CONFIRM * T_STATUS_STRIDE),
+-                      99u, 49u, false, true);
+-    } else {
+-        A->print_bold(TXT(T_STATUS + AC_FAILED * T_STATUS_STRIDE),
+-                      2u, 125u, 0u);
+-        A->print_normal(range, 2u, 125u, 2u);
+-        draw_selection(range);
+-    }
++    if (C->status == AC_DENIED)
++        A->print_normal(TXT(C->note), 0u, 127u, 2u);
++    else if (C->written)
++        A->print_normal(TXT(T_RESTART), 0u, 127u, 2u);
++    draw_selection(range);
+     A->blit_status();
+     A->blit_full();
+ }
+ 
+ /* Returns true only when the root must replace this UI leaf by a transfer
+- * leaf.  Keeping the complete ready/confirm key map here leaves resident root
+- * space for the normal-RX leaf orchestrator. */
++ * leaf.  Keeping the complete ready key map here leaves resident root space for
++ * the normal-RX leaf orchestrator. */
+ bool aircopy_ui_key(uint8_t key)
+ {
+-    if (C->status == AC_CONFIRM) {
+-        if (key == APP_KEY_MENU) {
+-            C->status = AC_READY;
+-            return start_allowed();
+-        }
+-        if (key == APP_KEY_EXIT) {
+-            C->status = AC_READY;
+-            C->dirty = true;
+-        }
+-        return false;
++    if (C->status == AC_DENIED) {        /* read: any key is as usual again */
++        C->status = AC_READY;
++        C->dirty = true;
+     }
+     switch (key) {
+     case APP_KEY_1:
+         C->role ^= 1u;
+         C->dirty = true;
+         break;
+-    case APP_KEY_2:
+-        if (C->selection != AC_FLASH_SELECTION) {
+-            C->link ^= 1u;
+-            C->dirty = true;
+-        } else {
+-            C->api->play_tone(500u, 60u);
+-        }
+-        break;
+     case APP_KEY_UP:
+     case APP_KEY_DOWN:
+         {
+             const int8_t direction = A->nav_dir(key);
+-            const uint8_t count = C->link == AC_LINK_AIR
+-                                ? AC_FLASH_SELECTION : AC_SELECTIONS;
+             if (direction > 0)
+-                C->selection = C->selection + 1u < count
++                C->selection = C->selection + 1u < AC_SELECTIONS
+                              ? C->selection + 1u : 0u;
+             else if (direction < 0)
+                 C->selection = C->selection == 0u
+-                             ? count - 1u : C->selection - 1u;
++                             ? AC_SELECTIONS - 1u : C->selection - 1u;
+             C->dirty = direction != 0;
+         }
+         break;
+     case APP_KEY_MENU:
+-        if (C->selection == AC_FLASH_SELECTION && C->role == AC_ROLE_RX) {
+-            C->status = AC_CONFIRM;
+-            C->dirty = true;
+-            break;
+-        }
+         return start_allowed();
+     case APP_KEY_EXIT:
+         C->running = false;

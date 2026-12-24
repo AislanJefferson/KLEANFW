@@ -21,7 +21,7 @@ The script compares those with the files F4HWN published
 |---|---|---|
 | FlashMap | Shows the Messenger data and the FM station names as free space | Names them, and marks as unused what only F4HWN writes |
 | RF Log | Opens an empty list: KLEANFW keeps no RX/TX log | Left out |
-| AirCopy | Refused: `CHECK APP/FIRMWARE` | Not adapted yet, left out |
+| AirCopy | Refused: `CHECK APP/FIRMWARE` | Copies channels and settings over the air, see below |
 | APRS | Closes at once: it needs a receiver inside the firmware | Has its own receiver, see below |
 
 Adapted apps keep their name and have `-klean` in their version. The screens of
@@ -42,6 +42,34 @@ differs:
   installed. `MENU` opens it in GeoNav, as in the original.
 - F4HWN's firmware refuses this version (`NOT SUPPORTED`): with both firmwares in
   the radio, the app list is shared.
+
+### AirCopy
+
+Copies one bank of 128 channels, the settings, or all of it from one radio to
+another on 434.5 MHz. The screens, the keys and the way a copy goes are F4HWN's.
+What differs:
+
+- Over the air only: no cable, and no copy of the whole flash.
+- Channels can also be copied from and to F4HWN v8 with its own AirCopy. One with
+  `No FSK TX` or `No Roger` reaches F4HWN without them and with a 12.5 kHz step.
+  `SETTINGS` and `ALL MEM+SET` work between two KLEANFW radios only, because the
+  two firmwares give some of those bytes different meanings: each refuses the
+  other's.
+- After receiving something, leaving the app restarts the radio
+  (`EXIT WILL RESTART`): the firmware still has the old channels and settings in
+  RAM, and would write them back.
+- When a copy cannot start, the screen says why. The radio that receives answers
+  every frame, so both must be allowed to transmit on 434.5 MHz: `F Lock` on
+  `STOCK` or `UNLOCK ALL`.
+- It writes only to the channels and settings of the settings bank in use, and to
+  one work sector (`0x017000`). Messenger data, keys, FM station names,
+  calibration, firmware slots and apps are neither copied nor touched.
+- `SETTINGS` carries the sender's `F Lock` and callsign, as in the original. Each
+  radio keeps its own battery calibration.
+- F4HWN's firmware refuses this version (`NOT SUPPORTED`).
+
+What is already equal is not written again. A bank that is different from end to
+end takes about a minute and 10 sector erases, as in the original.
 
 ## Good to know
 
