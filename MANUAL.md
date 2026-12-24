@@ -1975,6 +1975,7 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | Sempre `?` em Sent | `MsgAck` OFF no remetente | Ligue `MsgAck` |
 | Sempre `x` em Sent | `MsgAck` OFF no receptor, CryKey diferente ou fora de alcance | Ligue `MsgAck` no receptor, confira a CryKey, faça um SEND PING |
 | Mensagens sumiram | Inbox/Sent ficam só na RAM | Comportamento normal após desligar |
+| VFO em `NAR` ou `N` sem você ter escolhido | Até a versão 0.5.0, uma tecla apertada enquanto uma mensagem chegava podia gravar o VFO como estreito | Ajuste `W/N` para WIDE de novo |
 | Última configuração não ficou salva | Rádio desligado menos de 2 s após a mudança | Espere cerca de 2 s antes de desligar |
 | Áudio picota e o LED verde apaga num sinal forte de repetidora | `STE` ON detectando em falso o fim de transmissão | Use `STE` OFF nesse canal (e `RP STE` para a cauda da repetidora) |
 | Tons/offset sumiram ao digitar uma frequência | Frequência digitada entra em simplex limpo | Configure tons e offset depois de digitar, ou use F+1 a partir de um canal |

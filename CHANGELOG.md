@@ -3,6 +3,21 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- **Messenger and W/N**: while a message, a PING or an ACK was arriving, the
+  radio changed the W/N of the channel to Narrow, and gave it back later. On a
+  Wide channel, if the signal dropped in the middle of a message, and with
+  **MsgAck** OFF possibly after a whole one too, the next voice was heard through
+  the narrow filter, which distorts a Wide signal. A key pressed at that moment
+  found the wrong width: **F+6**, **UP** and **DOWN** could save the VFO as
+  Narrow, and **WIDE NARROW** did nothing. Receiving no longer touches the
+  channel. Messages still go out with the narrow deviation. A W/N already saved
+  wrong does not come back by itself: if a VFO shows `NAR` or `N` and you did not
+  choose it, set **W/N** to WIDE again.
+
 ## KLEANFW 0.5.0 — 2026-12-24
 
 The radio runs the apps of F4HWN v8, keys and menus used during a scan no longer
