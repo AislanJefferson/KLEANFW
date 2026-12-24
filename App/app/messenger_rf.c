@@ -319,9 +319,12 @@ static void MSG_RF_EnsureStoreInitialized(void)
 
 static void MSG_RF_NarrowLockBegin(void)
 {
-    /* Temporary Messenger RF narrow-lock: do not persist to EEPROM.
-     * This only changes runtime VFO bandwidth while a Messenger FSK TX/RX
-     * operation is active, then restores the user setting. */
+    /* A Messenger frame goes out with Narrow deviation whatever the W/N of
+     * the channel. The lock changes the VFO itself, so it is only for the
+     * blocking set-up and TX of one frame, where nothing else can read,
+     * save or replace the VFO before MSG_RF_NarrowLockEnd(). Never hold it
+     * while receiving: a key would save the Narrow, and the end of the
+     * signal would leave it in the receive filter. */
     if (s_bw_lock_active) return;
     if (!gTxVfo) return;
 
@@ -807,7 +810,6 @@ void MSG_RF_OnRadioSetupRegisters(void)
     /* The stock setup has already rebuilt audio/filter registers. Drop any
      * temporary Messenger ownership without restoring pre-setup values. */
     s_fsk_audio_muted = false;
-    MSG_RF_NarrowLockEnd();
     s_sidecar_armed = false;
     s_rx_capture_active = false;
     s_rx_stale_ticks = 0u;
@@ -832,7 +834,6 @@ void MSG_RF_PrepareVoxVoiceTx(void)
      * detected audio; just release the FSK sidecar so the following stock
      * RADIO_PrepareTX() call owns the TX microphone/modulation setup. */
     MSG_RF_RestoreFskAudioMute();
-    MSG_RF_NarrowLockEnd();
     if (s_sidecar_armed || s_rx_capture_active) {
         MSG_RF_DisarmSidecarNoRadioReset();
         BK4819_ResetFSK();
@@ -867,7 +868,6 @@ void MSG_RF_OnVoxModeChanged(bool enabled)
 void MSG_RF_HardRestoreVoicePath(void)
 {
     MSG_RF_RestoreFskAudioMute();
-    MSG_RF_NarrowLockEnd();
     MSG_RF_DisarmSidecarNoRadioReset();
     BK4819_ResetFSK();
     MSG_RF_RestoreFskCleanupSnapshot();
@@ -985,7 +985,7 @@ static void MSG_RF_FinishRxAttempt(bool parsed)
      * that tail escape through the speaker. The 10 ms task releases the mute
      * only after REG_0C reports an idle channel; normal squelch and speaker
      * ownership remain entirely with the stock radio state machine. */
-    MSG_RF_NarrowLockEnd();
+
     /* RF7 showed that dropping REG_59 to 0x0068 kills FIFO/decode even though
      * sync keeps increasing. Keep FSK RX enabled and just reset our local
      * capture/FIFO state. This should preserve the "open RX decodes all"
@@ -1453,7 +1453,6 @@ static void MSG_RF_RangeTxWarmupCurrentVfo(VFO_Info_t *target)
      * Messenger SEND/ACK path remains unchanged. */
     MSG_RF_CaptureFskCleanupSnapshot();
     MSG_RF_DisarmSidecarNoRadioReset();
-    MSG_RF_NarrowLockEnd();
     BK4819_ResetFSK();
 
     s_rx_capture_active = false;
@@ -1908,7 +1907,6 @@ void MSG_RF_OnRadioInterrupt(uint16_t status)
         }
         s_rx_capture_active = true;
         s_rx_stale_ticks = MSG_RF_RX_STALE_TICKS;
-        MSG_RF_NarrowLockBegin();
         MSG_RF_MuteFskAudio();
     }
 
@@ -1919,7 +1917,6 @@ void MSG_RF_OnRadioInterrupt(uint16_t status)
         gFSKWriteIndex = s_rx_words;
         s_rx_capture_active = true;
         s_rx_stale_ticks = MSG_RF_RX_STALE_TICKS;
-        MSG_RF_NarrowLockBegin();
         MSG_RF_MuteFskAudio();
 #ifdef ENABLE_GOGUFW_CRYPTO
         if (gScrHop.rx_wait) {
@@ -1932,7 +1929,6 @@ void MSG_RF_OnRadioInterrupt(uint16_t status)
                 s_rx_words = 0;
                 gFSKWriteIndex = 0;
                 MSG_RF_KeepFskRxEnabled();
-                MSG_RF_NarrowLockEnd();
                 SYSTEM_DelayMs(20);   // burst CRC tail stays muted
                 MSG_RF_RestoreFskAudioMute();
                 return;

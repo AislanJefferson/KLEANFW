@@ -817,9 +817,8 @@ void RADIO_SetRxFilter(ModulationMode_t modulation, BK4819_FilterBandwidth_t bw)
 BK4819_FilterBandwidth_t RADIO_GetFmBandwidth(const VFO_Info_t *pVfo, bool tx)
 {
 #ifdef ENABLE_GOGUFW_CRYPTO
-    /* The stored W/N is kept for when HOP is off. The RX never defers to the
-     * narrow-lock: RADIO_SetupRegisters() drops the lock without re-applying
-     * the filter, which would leave a HOP receiver narrow. */
+    /* The stored W/N is kept for when HOP is off. Only the TX of a Messenger
+     * frame, which is always Narrow, does not use Wide. */
     if (SCR_HOP_VfoUsesHop(pVfo) && !(tx && MSG_RF_NarrowLockActive()))
         return BK4819_FILTER_BW_WIDE;
 #else
