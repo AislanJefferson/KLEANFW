@@ -18,6 +18,24 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   wrong does not come back by itself: if a VFO shows `NAR` or `N` and you did not
   choose it, set **W/N** to WIDE again.
 
+### Added
+
+- **F4HWN's apps, built for KLEANFW**: `tools/f4hwn_apps/build.sh` builds 50 apps
+  from a clone of F4HWN's repository. For v8.0.0, 47 of them are the official
+  files byte for byte. The other three are adapted. The official AirCopy and APRS
+  still do not work on KLEANFW, and RFLog is left out because its list would
+  always be empty.
+- **AirCopy, adapted**: copies channels and settings from one radio to another on
+  434.5 MHz. Channels can also be copied from and to F4HWN v8. The radio that
+  receives restarts on leaving the app, so that the new channels and settings are
+  the ones in use. Messages, CryKey, FM station names, calibration and apps are
+  not copied.
+- **APRS, adapted**: F4HWN's all-in-one app, with its own receiver. It receives,
+  exchanges messages with acknowledgement and repeats packets while it is open,
+  and opens a received position in QR Map or in F4HWN's GeoNav.
+- **FlashMap, adapted**: names the Messenger data and the FM station names, which
+  the official one shows as free space.
+
 ## KLEANFW 0.5.0 — 2026-12-24
 
 The radio runs the apps of F4HWN v8, keys and menus used during a scan no longer

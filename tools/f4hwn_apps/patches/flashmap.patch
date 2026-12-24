@@ -1,0 +1,239 @@
+diff --git a/App/apps/flashmap/build.sh b/App/apps/flashmap/build.sh
+index 8144af55..79821c7a 100755
+--- a/App/apps/flashmap/build.sh
++++ b/App/apps/flashmap/build.sh
+@@ -1,9 +1,10 @@
+ #!/usr/bin/env bash
++# Modified by AislanJefferson for KLEANFW, 2026: the version.
+ set -euo pipefail
+ 
+ APP="$(basename "$PWD")"
+ APP_NAME="FlashMap"
+-APP_VER="1.6"
++APP_VER="1.6+klean"
+ APP_API_MIN=5                       # the app pool and the APRS log
+ APP_VMA=${APP_VMA:-0x20000280}
+ OUT="${APP_NAME// /}"
+diff --git a/App/apps/flashmap/flashmap_app.c b/App/apps/flashmap/flashmap_app.c
+index 474f9410..8f9a2137 100644
+--- a/App/apps/flashmap/flashmap_app.c
++++ b/App/apps/flashmap/flashmap_app.c
+@@ -17,6 +17,9 @@
+  * they sit in their own address space, which the storage API cannot reach,
+  * so they are read here with RDSCUR on SPI2. Nothing is ever erased or
+  * programmed, and the OTP lock bits are only read.
++ *
++ * Modified by AislanJefferson for KLEANFW, 2026: the zones KLEANFW keeps its
++ * Messenger data and FM station names in, and the ones only F4HWN uses.
+  */
+ 
+ #include <stdint.h>
+@@ -35,7 +38,12 @@
+ #define NAV_REPEAT_MS       120u
+ #define DESC_MAX            32u
+ 
+-#define FW_SLOT_FIRST       7u
++/* The first zones, in flash order; 0 to 3 are CONFIG 0 to BOOT LOGO. */
++#define KLEANFW_ENTRY       4u            /* MESSENGER, then FM NAMES */
++#define FREE_ENTRY          6u
++#define AIRCOPY_ENTRY       7u
++#define RXTX_LOG_ENTRY      8u
++#define FW_SLOT_FIRST       9u
+ #define FW_SLOT_COUNT       5u
+ #define CONFIG_FIRST        (FW_SLOT_FIRST + FW_SLOT_COUNT)
+ #define CONFIG_COUNT        4u
+@@ -63,6 +71,12 @@
+ #define FW_FLAG_COMMITTED   0x0001u
+ #define FW_IMAGE_MAX        0x0001D800u
+ 
++/* KLEANFW's own data (App/app/messenger_store.c, App/app/fm_embedded.c). In
++ * the banks 1..4 both sectors are inside the bank, at 0xB000 and 0xC000. */
++#define KLEANFW_DATA_BASE   0x00012000u
++#define KLEANFW_DATA_STRIDE 0x00001000u
++#define KLEANFW_DATA_END    (KLEANFW_DATA_BASE + 2u * KLEANFW_DATA_STRIDE)
++
+ #define AIRCOPY_WORK_BASE   0x00017000u
+ #define AIRCOPY_WORK_SIZE   0x00001000u
+ 
+@@ -237,9 +251,10 @@ static const run_t runs[] = {
+     RUN(1u, 1u, 0x010000u, 0x000200u),                          /* CALIBRATION */
+     RUN(2u, 3u, 0x010200u, 0x000E00u),                          /* CAL RESERVE */
+     RUN(3u, 2u, 0x011000u, 0x001000u),                          /* BOOT LOGO   */
+-    RUN(4u, 3u, 0x012000u, AIRCOPY_WORK_BASE - 0x012000u),      /* FREE        */
+-    RUN(5u, 13u, AIRCOPY_WORK_BASE, AIRCOPY_WORK_SIZE),         /* AIRCOPY WORK */
+-    RUN(6u, 4u, 0x018000u, 0x008000u),                          /* RX/TX LOG   */
++    RUN(KLEANFW_ENTRY, 0u, KLEANFW_DATA_BASE, KLEANFW_DATA_STRIDE),
++    RUN(FREE_ENTRY, 3u, KLEANFW_DATA_END, AIRCOPY_WORK_BASE - KLEANFW_DATA_END),
++    RUN(AIRCOPY_ENTRY, 13u, AIRCOPY_WORK_BASE, AIRCOPY_WORK_SIZE),
++    RUN(RXTX_LOG_ENTRY, 4u, 0x018000u, 0x008000u),
+     RUN(FW_SLOT_FIRST, 5u, FW_SLOT_BASE, FW_SLOT_STRIDE),
+     RUN(CONFIG_FIRST, 0u, CONFIG_BASE, CONFIG_STRIDE),
+     RUN(STATE_FIRST, 6u, STATE_BASE, STATE_SECTOR),
+@@ -256,7 +271,7 @@ static const run_t runs[] = {
+ /* Entry shown at the top for keys 0..9: 1..9 in flash order, 0 the end. */
+ static const uint8_t section_entries[10] = {
+     BREAK_ENTRY,                        /* SECURITY REGISTERS, then 1 to 3 */
+-    0u, 1u, 3u, 6u,                     /* CONFIG 0, CALIBRATION, LOGO, LOG */
++    0u, 1u, 3u, RXTX_LOG_ENTRY,         /* CONFIG 0, CALIBRATION, LOGO, LOG */
+     FW_SLOT_FIRST, CONFIG_FIRST, STATE_FIRST, APP_SLOT_FIRST, APP_POOL_HIGH_ENTRY,
+ };
+ 
+@@ -547,7 +562,7 @@ static void format_fw_description(uint8_t slot, char *out)
+ {
+     fw_header_t header;
+     if (!read_fw_header(slot, &header)) {
+-        asset_text(T_DESC + 7u * T_DESC_STRIDE, out, T_DESC_STRIDE);
++        asset_text(T_DESC + 9u * T_DESC_STRIDE, out, T_DESC_STRIDE);
+         return;
+     }
+     char *tail = copy_printable(out, header.version, 10u);
+@@ -562,7 +577,7 @@ static void format_app_description(uint8_t slot, char *out)
+ {
+     app_header_t header;
+     if (!read_app_header(slot, &header)) {
+-        asset_text(T_DESC + 9u * T_DESC_STRIDE, out, T_DESC_STRIDE);
++        asset_text(T_DESC + 11u * T_DESC_STRIDE, out, T_DESC_STRIDE);
+         return;
+     }
+     char *tail = copy_printable(out, header.version, 6u);
+@@ -629,6 +644,14 @@ static void format_state_description(uint8_t sector, char *out)
+     tail[LIVE_PAIR_CFG] = (char)(tail[LIVE_PAIR_CFG] + record.config_bank);
+ }
+ 
++/* The firmware running now: only F4HWN has the resident APRS service, and only
++ * F4HWN keeps the two logs and the font zones. With multiboot both can share
++ * this flash, and this app. */
++static bool on_f4hwn(void)
++{
++    return A->aprs_ctl != NULL;
++}
++
+ /* Pick the record the resident would boot from and mark its four cards. */
+ static void load_live(void)
+ {
+@@ -650,7 +673,8 @@ static void load_live(void)
+         return;
+     g.live_state = (uint8_t)(STATE_FIRST + chosen);
+     g.live_fw = (uint8_t)(FW_SLOT_FIRST + live->firmware_slot);
+-    g.live_asset = (uint8_t)(FW_ASSET_FIRST + live->firmware_slot);
++    if (on_f4hwn())
++        g.live_asset = (uint8_t)(FW_ASSET_FIRST + live->firmware_slot);
+     g.live_cfg = live->config_bank == 0u
+         ? 0u : (uint8_t)(CONFIG_FIRST + live->config_bank - 1u);
+ }
+@@ -668,17 +692,17 @@ static void format_label(uint16_t entry, char *out)
+     } else if (entry < CONFIG_FIRST) {
+         format_slot((uint8_t)(entry - FW_SLOT_FIRST), true, out);
+     } else if (entry < STATE_FIRST) {
+-        const uint16_t zone = 7u + entry - CONFIG_FIRST;
++        const uint16_t zone = 9u + entry - CONFIG_FIRST;
+         asset_text(T_ZONE + zone * T_ZONE_STRIDE, out, T_ZONE_STRIDE);
+     } else if (entry < APP_SLOT_FIRST) {
+-        const uint16_t zone = 11u + entry - STATE_FIRST;
++        const uint16_t zone = 13u + entry - STATE_FIRST;
+         asset_text(T_ZONE + zone * T_ZONE_STRIDE, out, T_ZONE_STRIDE);
+     } else if (entry < APP_POOL_TAIL) {
+         format_slot((uint8_t)(entry - APP_SLOT_FIRST), false, out);
+     } else {
+         /* the pool's pages 96..127, FREE, APRS LOG, its pages 128..191, then
+          * past them; the break has no label */
+-        const uint16_t zone = 13u + entry - APP_POOL_TAIL - (entry > BREAK_ENTRY);
++        const uint16_t zone = 15u + entry - APP_POOL_TAIL - (entry > BREAK_ENTRY);
+         asset_text(T_ZONE + zone * T_ZONE_STRIDE, out, T_ZONE_STRIDE);
+     }
+ }
+@@ -692,7 +716,7 @@ static void format_description(uint16_t entry, char *out)
+         format_fw_description((uint8_t)(entry - FW_SLOT_FIRST), out);
+         return;
+     } else if (entry < STATE_FIRST) {
+-        description = 8u;
++        description = 10u;
+     } else if (entry < APP_SLOT_FIRST) {
+         format_state_description((uint8_t)(entry - STATE_FIRST), out);
+         return;
+@@ -700,17 +724,17 @@ static void format_description(uint16_t entry, char *out)
+         format_app_description((uint8_t)(entry - APP_SLOT_FIRST), out);
+         return;
+     } else if (entry == APP_POOL_TAIL) {
+-        description = 14u;
++        description = 16u;
+     } else if (entry == APP_FREE_ENTRY) {
+-        description = 4u;
++        description = 6u;
+     } else if (entry == APRS_LOG_ENTRY) {
+-        description = 10u;
++        description = 12u;
+     } else if (entry == APP_POOL_HIGH_ENTRY) {
+-        description = 15u;
++        description = 17u;
+     } else if (entry < SONIC_FIRST) {
+-        description = 11u;
++        description = 13u;
+     } else if (entry == SONIC_FIRST) {
+-        description = 12u;
++        description = 14u;
+     } else {
+         /* "37 bytes written", or "Blank, all bytes FF" */
+         const uint16_t used = g.sec_used[entry - SEC_FIRST];
+@@ -718,7 +742,7 @@ static void format_description(uint16_t entry, char *out)
+             asset_text(T_SEC_USED, put_u32(out, used), T_SEC_USED_LEN);
+             return;
+         }
+-        description = 13u;
++        description = 15u;
+     }
+     asset_text(T_DESC + description * T_DESC_STRIDE, out, T_DESC_STRIDE);
+ }
+@@ -742,7 +766,11 @@ static void draw_type_capsule(uint16_t entry, uint8_t line)
+ 
+ static bool entry_is_unused(uint16_t entry)
+ {
+-    return entry == 2u || entry == 4u || entry == APP_FREE_ENTRY;
++    if (!on_f4hwn() &&
++        (entry == RXTX_LOG_ENTRY || entry == APRS_LOG_ENTRY ||
++         (entry >= FW_ASSET_FIRST && entry < SONIC_FIRST)))
++        return true;
++    return entry == 2u || entry == FREE_ENTRY || entry == APP_FREE_ENTRY;
+ }
+ 
+ static void draw_ribbon(bool separator, uint8_t line)
+diff --git a/App/apps/flashmap/gen_assets.py b/App/apps/flashmap/gen_assets.py
+index 6def5202..805f8280 100755
+--- a/App/apps/flashmap/gen_assets.py
++++ b/App/apps/flashmap/gen_assets.py
+@@ -1,4 +1,5 @@
+ #!/usr/bin/env python3
++# Modified by AislanJefferson for KLEANFW, 2026: the names of KLEANFW's zones.
+ import os, sys
+ sys.dont_write_bytecode = True
+ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+@@ -7,7 +8,8 @@ from app_assets import Assets
+ a = Assets("FLASHMAP")
+ a.text("T_TITLE", "FLASH MAP")
+ a.table("T_ZONE", [
+-    "CONFIG 0", "CALIBRATION", "CAL RESERVE", "BOOT LOGO", "FREE",
++    "CONFIG 0", "CALIBRATION", "CAL RESERVE", "BOOT LOGO",
++    "MESSENGER", "FM NAMES", "FREE",
+     "AIRCOPY WORK", "RX/TX LOG",
+     "CONFIG 1", "CONFIG 2", "CONFIG 3", "CONFIG 4",
+     "STATE A", "STATE B", "POOL 96-127", "FREE", "APRS LOG", "POOL 128-191",
+@@ -19,14 +21,16 @@ a.table("T_DESC", [
+     "Shared radio calibration",
+     "Unused calibration space",
+     "128 x 64 startup bitmap",
++    "KLEANFW Messenger data",
++    "KLEANFW FM station names",
+     "Unallocated flash space",
+     "AirCopy transaction sector",
+-    "RX/TX log, 1024 records",
++    "RX/TX log, F4HWN only",
+     "Multiboot slot, 128 KB",
+     "Private channels + settings",
+     "Free, or another app's page",
+-    "Resident APRS RX log",
+-    "Firmware fonts + UI data",
++    "APRS RX log, F4HWN only",
++    "Fonts + UI data, F4HWN only",
+     "Sonic 4K interop area",
+     "Blank, all bytes FF",
+     "App pages: code, assets, logs",

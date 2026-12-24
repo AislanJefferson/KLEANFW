@@ -1,0 +1,18 @@
+diff --git a/App/apps/pack_app.py b/App/apps/pack_app.py
+index b48942bb..0698daf7 100644
+--- a/App/apps/pack_app.py
++++ b/App/apps/pack_app.py
+@@ -1,4 +1,5 @@
+ #!/usr/bin/env python3
++# Modified by AislanJefferson for KLEANFW, 2026: the "gogu" capability.
+ # Pack an overlay-app raw binary into a .app blob: 64-byte header + code
+ # [+ read-only assets]. The host installer gives the app the pages of the app
+ # pool it needs (app_overlay.h: its header page, then the code, the assets past
+@@ -85,6 +86,7 @@ CAPABILITIES = {
+     "cfgproxy": cdefine("app_overlay.h", "APP_CAP_CFG_PROXY"),
+     "serial": cdefine("app_overlay.h", "APP_CAP_SERIAL"),
+     "flashrw": cdefine("app_overlay.h", "APP_CAP_FLASH_RW"),
++    "gogu": 0x20000000,     # KLEANFW's own (APP_CAP_GOGU_EXT2): F4HWN refuses the app
+ }
+ 
+ def field(s: str, n: int) -> bytes:
