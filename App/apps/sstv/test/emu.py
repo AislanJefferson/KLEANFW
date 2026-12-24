@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Modified by AislanJefferson for KLEANFW, 2026 (see git history).
 """Run the built SSTV overlay (sstv.elf, Thumb, Cortex-M0+) in Unicorn with a
 stubbed app_api_t and an emulated SysTick and ADC, and check it against
 model.py: the TX tone sequence (REG_71 writes) and the received picture, pixel

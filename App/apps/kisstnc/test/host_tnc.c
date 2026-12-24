@@ -1,3 +1,4 @@
+/* Modified by AislanJefferson for KLEANFW, 2026 (see git history). */
 /* Host harness for the KISS TNC (test_tnc.py): runs app_main against a mock
  * API. argv: assets.bin adc.bin (uint16 samples) host.bin (bytes from the KISS
  * client, available from the start). Prints the KISS bytes sent to the host

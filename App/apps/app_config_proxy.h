@@ -1,3 +1,4 @@
+/* Modified by AislanJefferson for KLEANFW, 2026 (see git history). */
 #ifndef APPS_APP_CONFIG_PROXY_H
 #define APPS_APP_CONFIG_PROXY_H
 

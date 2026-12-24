@@ -3,7 +3,13 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.5.0 — 2026-12-24
+
+The radio runs the apps of F4HWN v8, keys and menus used during a scan no longer
+leave it on a frequency the scan was passing, and AM and USB get a new sound
+profile, which the CHIRP module offers too. The app files are repacked for the
+new app memory; only ACARS RX and the apps in positions 49 to 64 have to be
+installed again. Image 119,512 / 120,832 bytes (1,320 bytes free).
 
 ### Fixed
 

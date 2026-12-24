@@ -87,11 +87,11 @@ What sets KLEANFW apart:
 
    | File | What it is for |
    | --- | --- |
-   | `KLEANFW-v0.4.7.bin` | The firmware |
-   | `KLEANFW-v0.4.7-multiboot.bin` | The same image, named for a multiboot slot |
-   | `KLEANFW_0.4.7_chirp_module.py` | CHIRP module for this version |
+   | `KLEANFW-v0.5.0.bin` | The firmware |
+   | `KLEANFW-v0.5.0-multiboot.bin` | The same image, named for a multiboot slot |
+   | `KLEANFW_0.5.0_chirp_module.py` | CHIRP module for this version |
    | `FM-Search-Apps.zip` | Only `FMVFO.app`, `FMMemory.app` and `Search.app` |
-   | `Apps.zip` | All 28 apps, those three included |
+   | `Apps.zip` | All 29 apps, those three included |
    | `SHA256SUMS.txt` | Checksums |
 
 3. **Flash** the firmware with your usual tool (UV Studio, DFU, k5prog).
@@ -168,7 +168,7 @@ default HOP sequence.
   settings. Only the ones in the last positions (49 to 64) have to be installed
   again.
 - **UV Studio and CHIRP** see `KLEANFW v8.0.0` over USB, which selects the F4HWN
-  v8 app catalog. The radio itself shows `KLEANFW v0.4.7`.
+  v8 app catalog. The radio itself shows `KLEANFW v0.5.0`.
 - **Left out to make room:** K5Viewer, Audio Scope, RF Log Lite, Action Picker,
   AirCopy, resume after power-off, the scan progress bar, and the PMR,
   GMRS/FRS/MURS and CA transmit plans.
@@ -185,7 +185,7 @@ start:
 - [Troubleshooting](MANUAL.md#28-solução-de-problemas) and
   [legal notices](MANUAL.md#30-avisos-legais-e-licenças)
 
-What changed: [0.4.7 release notes](docs/releases/v0.4.7.md) and the full
+What changed: [0.5.0 release notes](docs/releases/v0.5.0.md) and the full
 [CHANGELOG](CHANGELOG.md). Found a bug? Open a
 [GitHub issue](https://github.com/AislanJefferson/KLEANFW/issues) with the
 firmware version, the channel settings and the steps to reproduce.
@@ -200,8 +200,8 @@ firmware version, the channel settings and the steps to reproduce.
 cmake --preset Fusion --fresh && cmake --build --preset Fusion
 ```
 
-The image must fit in **120,832 bytes**, multiboot loader included; 0.4.7 uses
-120,716. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
+The image must fit in **120,832 bytes**, multiboot loader included; 0.5.0 uses
+119,512. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
 [native on macOS](BUILD_VSCODE_MAC.md).
 
 ## Credits and license

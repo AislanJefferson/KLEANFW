@@ -1,8 +1,8 @@
-# Manual do Usuário — KLEANFW 0.4.7
+# Manual do Usuário — KLEANFW 0.5.0
 
 Firmware customizado para **Quansheng UV-K1 / UV-K5 V3** (MCU PY32F071 + RF BK4829), baseado no **F4HWN 6.3.0**.
 O KLEANFW é uma versão modificada do **GOGUFW 3.6.2** (Gogu-Qs), que por sua vez é baseado no F4HWN. É um projeto independente, sem afiliação ou endosso do Gogu-Qs, do F4HWN ou da Quansheng.
-Este manual descreve o build **Fusion** (o preset oficial) do código atual, versão `v0.4.7`.
+Este manual descreve o build **Fusion** (o preset oficial) do código atual, versão `v0.5.0`.
 
 > [!CAUTION]
 > Instale somente em rádios **UV-K1 / UV-K5 V3** (PY32F071 + BK4829). **Não** instale em UV-K5 V1/V2 ou em outros rádios com BK4819.
@@ -89,7 +89,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 4. No CHIRP, carregue o **módulo da mesma versão** do firmware (seção 25).
 
 > [!IMPORTANT]
-> Apps feitos para a antiga API experimental GOGUFW 4–9 **não funcionam** e são rejeitados de propósito. Os apps oficiais do F4HWN v8 (API 5) e v7 (API 4) funcionam, com as exceções da seção 19.3. Os apps que usam a extensão do KLEANFW (FM VFO, FM Memory, Search, APRS RX/TX/Digi, ACARS RX, EPIRB 406 e Sonde MTS01) precisam do build feito para esta versão: os de versões anteriores abrem com `CHECK APP/FIRMWARE` e devem ser reinstalados.
+> Apps feitos para a antiga API experimental GOGUFW 4–9 **não funcionam** e são rejeitados de propósito. Os apps oficiais do F4HWN v8 (API 5) e v7 (API 4) funcionam, com as exceções da seção 19.3. Os apps que usam a extensão do KLEANFW (FM VFO, FM Memory, Search, APRS RX/TX/Digi, ACARS RX, EPIRB 406 e Sonde MTS01) precisam de um build da versão 0.3.0 ou mais nova: os da 0.2.5 ou anterior abrem com `CHECK APP/FIRMWARE` e devem ser reinstalados. Sobre os apps que já estão no rádio, veja a seção 19.4.
 
 ### 2.3 Primeiro boot após atualizar
 
@@ -1848,7 +1848,7 @@ Se as setas parecerem invertidas, ajuste `SetNav`.
 ## 25. CHIRP
 
 1. Abra o CHIRP e escolha **File → Load Module**.
-2. Selecione o `KLEANFW_0.4.7_chirp_module.py` (mesma versão do firmware).
+2. Selecione o `KLEANFW_0.5.0_chirp_module.py` (mesma versão do firmware).
 3. Baixe do rádio com **Quansheng → UV-K1 / UV-K5 V3 KLEANFW**.
 4. Edite canais, ações de teclas, configurações do Messenger/CALLTX, CryKey, nomes de FM, F Lock, `No FSK TX`, `No Roger`, `Scrambler` (incluindo HOP) e `Compander`.
 5. Envie para o rádio e **espere cerca de 2 s** antes de desligá-lo (veja a seção 27.5).
@@ -2006,7 +2006,7 @@ cmake --preset Fusion --fresh
 cmake --build --preset Fusion
 ```
 
-Saída em `build/Fusion/`: `kleanfw.bin` e a imagem multiboot `f4hwn.kleanfw.v0.4.7.bin`.
+Saída em `build/Fusion/`: `kleanfw.bin` e a imagem multiboot `f4hwn.kleanfw.v0.5.0.bin`.
 
 Veja também `BUILD_WITH_VSCODE.md`, `BUILD_VSCODE_MAC.md` e `compile-with-docker.sh` (build em Docker).
 
@@ -2024,7 +2024,7 @@ Para instalar pela linha de comando, com o rádio ligado e o cabo USB: `python3 
 
 ### 29.3 Espaço e otimizações de build
 
-A Flash interna é de **120.832 bytes**, e a versão 0.4.7 usa **120.716 bytes** (incluindo os 920 bytes do stub do multiboot): restam **116 bytes**. Recursos novos precisam liberar espaço.
+A Flash interna é de **120.832 bytes**, e a versão 0.5.0 usa **119.512 bytes** (incluindo os 920 bytes do stub do multiboot): restam **1.320 bytes**. Recursos novos precisam liberar espaço.
 
 Técnicas já usadas no projeto:
 

@@ -28,6 +28,8 @@
 //        Use this instead of the bloated standard/newlib printf cause these use
 //        malloc for printf (and may not be thread safe).
 //
+// Modified by AislanJefferson for KLEANFW, 2026 (see git history).
+//
 ///////////////////////////////////////////////////////////////////////////////
 
 #include <stdbool.h>
