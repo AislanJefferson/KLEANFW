@@ -1,8 +1,14 @@
 diff --git a/App/apps/aprs/app.ld b/App/apps/aprs/app.ld
-index 0c228f08..94e92ad6 100644
+index 0c228f08..ec60963a 100644
 --- a/App/apps/aprs/app.ld
 +++ b/App/apps/aprs/app.ld
-@@ -44,24 +44,30 @@ SECTIONS {
+@@ -1,3 +1,5 @@
++/* Modified by AislanJefferson for KLEANFW, 2026: the receiver is one more leaf, and
++ * no leaf may have writable data. */
+ APP_VMA       = DEFINED(APP_VMA) ? APP_VMA : 0x20000280;
+ APP_LENGTH    = 0x1000;
+ LEAF_WIN_SIZE = DEFINED(LEAF_WIN_SIZE) ? LEAF_WIN_SIZE : 0xB04;
+@@ -44,24 +46,30 @@ SECTIONS {
       * otherwise irrelevant. Give ld one explicit consecutive load range so
       * zero-sized orphan sections cannot reset it halfway through the overlay. */
      OVERLAY LEAF_WIN_VMA : NOCROSSREFS AT (APP_VMA + APP_LENGTH) {
@@ -408,15 +414,19 @@ index 861b63a3..c12813eb 100644
  /* Bit 7 selects Edit's placement; bits 0..6 carry an optional ASCII overlay. */
  #define APRS_SYMBOL_EDIT_FLAG 0x80u
 diff --git a/App/apps/aprs/build.sh b/App/apps/aprs/build.sh
-index 23ca2334..c717b5b0 100755
+index 23ca2334..58a01f91 100755
 --- a/App/apps/aprs/build.sh
 +++ b/App/apps/aprs/build.sh
-@@ -4,12 +4,12 @@ set -euo pipefail
+@@ -1,15 +1,16 @@
+ #!/usr/bin/env bash
+ # Paged APRS UI. Armel owns compilation and hardware validation.
++# Modified by AislanJefferson for KLEANFW, 2026: the receiver is one more leaf.
+ set -euo pipefail
  
  APP="$(basename "$PWD")"
  APP_NAME="APRS"
 -APP_VER="0.5"
-+APP_VER="0.5-klean"
++APP_VER="0.5+klean"
  APP_API_MIN=5
  APP_VMA=${APP_VMA:-0x20000280}
 -LEAF_WIN_SIZE=0xA24   # the largest leaf plus margin; the root gets the rest
@@ -428,7 +438,7 @@ index 23ca2334..c717b5b0 100755
  OUT="${APP_NAME// /}"
  
  CC=/opt/toolchain/bin/arm-none-eabi-gcc
-@@ -32,13 +32,13 @@ python3 ./gen_assets.py "${APP}_assets.bin" "${APP}_assets.h"
+@@ -32,13 +33,13 @@ python3 ./gen_assets.py "${APP}_assets.bin" "${APP}_assets.h"
  
  step 2 compile
  "$CC" $CFLAGS -c "${APP}_app.c" -o "${APP}_root.o"
@@ -444,7 +454,7 @@ index 23ca2334..c717b5b0 100755
  
  step 4 objcopy
  "$OBJCOPY" -O binary -j .app "${APP}.elf" "${APP}.bin"
-@@ -51,7 +51,7 @@ done
+@@ -51,7 +52,7 @@ done
  step 5 pack
  python3 ../pack_app.py "${APP}.bin" "${OUT}.app" --name "$APP_NAME" --ver "$APP_VER" \
      --api-min "$APP_API_MIN" --vma "$APP_VMA" --win-size "$LEAF_WIN_SIZE" \
@@ -454,19 +464,20 @@ index 23ca2334..c717b5b0 100755
      "${leaves[@]}" >/dev/null
  trap - ERR
 diff --git a/App/apps/aprs/gen_assets.py b/App/apps/aprs/gen_assets.py
-index 59e11865..a727b4be 100755
+index 59e11865..5bdd678b 100755
 --- a/App/apps/aprs/gen_assets.py
 +++ b/App/apps/aprs/gen_assets.py
-@@ -8,7 +8,7 @@ straight into the framebuffer, with no persistent RAM and no per-icon index.
+@@ -8,7 +8,8 @@ straight into the framebuffer, with no persistent RAM and no per-icon index.
  The paged app owns both its mutable station profile and its TX settings; the
  proxy at offset zero points back into this same asset block.
  """
 -import os, struct, sys
++# Modified by AislanJefferson for KLEANFW, 2026: the ACK text and the receiver's tables.
 +import math, os, struct, sys
  
  sys.dont_write_bytecode = True
  HERE = os.path.dirname(os.path.abspath(__file__))
-@@ -150,9 +150,9 @@ assert len(rx_ui) == 252
+@@ -150,9 +151,9 @@ assert len(rx_ui) == 252
  tx_ui, tx = block([
      ("TITLE", "APRS TX"), ("TX", "TRANSMIT"), ("DENIED", "TX denied"),
      ("NOCALL", "Set MyCall"),     # MyCall empty or not AX.25, as everywhere
@@ -478,7 +489,7 @@ index 59e11865..a727b4be 100755
  
  edit_ui, edit = block([
      ("TITLE", "APRS EDIT"), ("MODE_UP", "ABC"), ("MODE_LO", "abc"),
-@@ -240,6 +240,11 @@ path_calls = PATHS[1] + PATHS[2][1:] + sum(PATHS[3:], ())
+@@ -240,6 +241,11 @@ path_calls = PATHS[1] + PATHS[2][1:] + sum(PATHS[3:], ())
  AX25_PATHS_DATA = b"".join(addr(call) for call in path_calls)
  a.raw("AX25_PATHS", AX25_PATHS_DATA)
  a.raw("SYM_BITMAPS", PACKED_BITMAPS)
@@ -491,16 +502,19 @@ index 59e11865..a727b4be 100755
  for name, value in rx.items(): a.const("RX_T_" + name, value)
  for name, value in tx.items(): a.const("TX_T_" + name, value)
 diff --git a/App/apps/aprs/leaf_codec.c b/App/apps/aprs/leaf_codec.c
-index ce91b5e3..6eeaec25 100644
+index ce91b5e3..51206d28 100644
 --- a/App/apps/aprs/leaf_codec.c
 +++ b/App/apps/aprs/leaf_codec.c
-@@ -1,4 +1,4 @@
+@@ -1,4 +1,7 @@
 -/* Stateless AX.25 builder shared by visible and silent APRS transmissions. */
-+/* Stateless AX.25 builder shared by all APRS transmissions. */
++/* Stateless AX.25 builder shared by all APRS transmissions.
++ *
++ * Modified by AislanJefferson for KLEANFW, 2026: the automatic ACK comes from the app's
++ * own receiver, and there are no transmissions with the app closed. */
  #include "aprs_app.h"
  #include "aprs_assets.h"
  
-@@ -205,8 +205,7 @@ static bool service(void)
+@@ -205,8 +208,7 @@ static bool service(void)
      if(aprs.build_kind==APRS_BUILD_BEACON){ build_beacon(p,k); make_preview(); }
      else if(aprs.build_kind==APRS_BUILD_MESSAGE){ if(!build_message(k)) return false; }
      else if(aprs.build_kind==APRS_BUILD_ACK){
@@ -510,7 +524,7 @@ index ce91b5e3..6eeaec25 100644
          uint8_t *f=aprs.w->page.tx.frame;
          f[k++]=':'; addressee((char *)(f+k),job->source); k=(uint8_t)(k+9u);
          f[k++]=':'; f[k++]='a'; f[k++]='c'; f[k++]='k';
-@@ -221,9 +220,7 @@ static bool service(void)
+@@ -221,9 +223,7 @@ static bool service(void)
  }
  
  /* Launch, before any screen (the root's code is resident with every page, this
@@ -521,7 +535,7 @@ index ce91b5e3..6eeaec25 100644
  static void boot(uint8_t held_key,bool resume)
  {
      (void)held_key; (void)resume;
-@@ -238,26 +235,16 @@ static void boot(uint8_t held_key,bool resume)
+@@ -238,26 +238,16 @@ static void boot(uint8_t held_key,bool resume)
          aprs.tx_level=c[APRS_TX_CFG_LEVEL];
          aprs.tx_twist=(int8_t)c[APRS_TX_CFG_TWIST];
          aprs.tx_view=c[APRS_TX_CFG_VIEW];
@@ -553,17 +567,24 @@ index ce91b5e3..6eeaec25 100644
      /* The modem counts a beacon of APRS TX: this is not one. */
      if(service() && aprs_modem_send()) aprs.tx_sent--;
 diff --git a/App/apps/aprs/leaf_digi.c b/App/apps/aprs/leaf_digi.c
-index 07585fa6..56880572 100644
+index 07585fa6..78c3a6cc 100644
 --- a/App/apps/aprs/leaf_digi.c
 +++ b/App/apps/aprs/leaf_digi.c
-@@ -1,5 +1,5 @@
+@@ -1,17 +1,19 @@
  /* APRS DIGI page: a WIDE1-1 fill-in digipeater (W1), or WIDE1-1 and WIDE2-1
 - * (W12), on the firmware's resident receiver. A valid AX.25 UI frame is
 + * (W12), on the app's receiver. A valid AX.25 UI frame is
   * eligible when the mode's WIDE hop is its first unused path address; that
   * hop becomes the radio's MyCall callsign with SSID 3 and the H bit (no
   * MyCall usable in AX.25: Set MyCall, and nothing is relayed). One frame waits
-@@ -10,8 +10,7 @@
+  * at a time, in digi.frame: the page asks the root to send it
+  * (APRS_ACT_DIGI_SEND), which leaves the page, sends it with the transport
+- * bank's modem and resumes the page. */
++ * bank's modem and resumes the page.
++ *
++ * Modified by AislanJefferson for KLEANFW, 2026: frames come from the app's own
++ * receiver. */
+ #include "aprs_app.h"
  #include "aprs_assets.h"
  
  #define LOOP_MS        50u
@@ -573,7 +594,7 @@ index 07585fa6..56880572 100644
  #define FRAME_MIN      18u
  #define OWN_SSID       3u
  #define DUPE_MS        30000u
-@@ -158,23 +157,18 @@ static void accept(aprs_digi_t *d, const app_aprs_frame_t *record)
+@@ -158,23 +160,18 @@ static void accept(aprs_digi_t *d, const app_aprs_frame_t *record)
      d->state = ST_HOLD;
  }
  
@@ -606,7 +627,7 @@ index 07585fa6..56880572 100644
  }
  
  static void field(uint8_t x, uint8_t line, const char *label, uint16_t value)
-@@ -250,8 +244,6 @@ static bool make_own(aprs_digi_t *d)
+@@ -250,8 +247,6 @@ static bool make_own(aprs_digi_t *d)
  static void enter(uint8_t held, bool resume)
  {
      aprs_digi_t *const d = DIGI;
@@ -615,7 +636,7 @@ index 07585fa6..56880572 100644
      if (resume) {
          /* Back from transmit(), whose leave() stopped RX. The modem counted
           * the frame as a beacon of APRS TX: it is a repeat. */
-@@ -264,7 +256,6 @@ static void enter(uint8_t held, bool resume)
+@@ -264,7 +259,6 @@ static void enter(uint8_t held, bool resume)
              d->state = ST_DENIED;
          }
          aprs.tx_result = APRS_TX_RESULT_NONE;
@@ -623,7 +644,7 @@ index 07585fa6..56880572 100644
      } else {
          memset(d, 0, sizeof *d);
          d->state = make_own(d) ? ST_WAIT : ST_NOCALL;
-@@ -272,37 +263,21 @@ static void enter(uint8_t held, bool resume)
+@@ -272,37 +266,21 @@ static void enter(uint8_t held, bool resume)
      d->previous = held;
      d->free_at = 0u;
      d->refresh = REFRESH_SLOTS;
@@ -668,7 +689,7 @@ index 07585fa6..56880572 100644
  
      /* V/M and EXIT back to the opening screen are the root's. */
      if (key != APP_KEY_INVALID && key != d->previous) {
-@@ -334,6 +309,9 @@ static uint8_t step(uint8_t key)
+@@ -334,6 +312,9 @@ static uint8_t step(uint8_t key)
          }
      }
  
@@ -679,10 +700,21 @@ index 07585fa6..56880572 100644
      if (++d->refresh >= REFRESH_SLOTS) { d->refresh = 0u; draw(d); }
      A->backlight_update();
 diff --git a/App/apps/aprs/leaf_msg.c b/App/apps/aprs/leaf_msg.c
-index 405528a3..5d28a67f 100644
+index 405528a3..df8d044d 100644
 --- a/App/apps/aprs/leaf_msg.c
 +++ b/App/apps/aprs/leaf_msg.c
-@@ -9,7 +9,6 @@
+@@ -2,14 +2,16 @@
+  * entries on the left, the selected one on the right. MENU opens To or Text,
+  * where MENU confirms and EXIT cancels, and transmits on Send.  It owns no
+  * frame/modem code: Send asks the root to load TX for construction and MODEM
+- * for the one-shot transmission.  The draft is kept in the app's record log. */
++ * for the one-shot transmission.  The draft is kept in the app's record log.
++ *
++ * Modified by AislanJefferson for KLEANFW, 2026: the ACK of a message comes from the
++ * app's own receiver. */
+ #include "aprs_app.h"
+ #include "aprs_assets.h"
+ 
  #define SETTLE_TICKS   80u
  #define HOLD_TICKS     40u    /* a held number key inserts its digit, as in Edit */
  #define REPEAT_TICKS   32u    /* a held LEFT/RIGHT then repeats every 8 passes   */
@@ -690,7 +722,7 @@ index 405528a3..5d28a67f 100644
  #define ACK_WAIT_MS    30000u
  #define SEND_ATTEMPTS  3u
  #define DEST_MAX       9u
-@@ -29,13 +28,12 @@ enum { MSG_IDLE = 0u, MSG_TX, MSG_SENT, MSG_ACK, MSG_NO_ACK, MSG_FAILED, MSG_NO_
+@@ -29,13 +31,12 @@ enum { MSG_IDLE = 0u, MSG_TX, MSG_SENT, MSG_ACK, MSG_NO_ACK, MSG_FAILED, MSG_NO_
  
  typedef struct __attribute__((may_alias)) {
      const app_api_t *A;
@@ -705,7 +737,7 @@ index 405528a3..5d28a67f 100644
  } msg_state_t;
  
  _Static_assert(sizeof(msg_state_t) <= APRS_LEAF_STATE_MAX,
-@@ -162,11 +160,6 @@ static bool destination_ok(void)
+@@ -162,11 +163,6 @@ static bool destination_ok(void)
      return true;
  }
  
@@ -717,7 +749,7 @@ index 405528a3..5d28a67f 100644
  /* End one acknowledged, exhausted or user-cancelled retry sequence. */
  static void finish_pending(void)
  {
-@@ -462,40 +455,21 @@ static void msg_enter(uint8_t held_key, bool resume)
+@@ -462,40 +458,21 @@ static void msg_enter(uint8_t held_key, bool resume)
  {
      /* After an automatic ACK the root has put the state back as it was. */
      if (aprs.tx_result != APRS_TX_RESULT_ACK) msg_open(held_key, resume);
@@ -765,10 +797,19 @@ index 405528a3..5d28a67f 100644
      if (m.redraw) { m.redraw = false; draw(); }
      m.A->backlight_update();
 diff --git a/App/apps/aprs/leaf_tx.c b/App/apps/aprs/leaf_tx.c
-index a503d510..35d81537 100644
+index a503d510..e3863e68 100644
 --- a/App/apps/aprs/leaf_tx.c
 +++ b/App/apps/aprs/leaf_tx.c
-@@ -23,7 +23,7 @@ typedef struct __attribute__((may_alias)) {
+@@ -1,4 +1,7 @@
+-/* APRS TX page. The codec prepares both the frame and its compact preview. */
++/* APRS TX page. The codec prepares both the frame and its compact preview.
++ *
++ * Modified by AislanJefferson for KLEANFW, 2026: key 4 turns the automatic ACK on and
++ * off, which F4HWN has in a firmware menu. */
+ #include "aprs_app.h"
+ #include "aprs_assets.h"
+ 
+@@ -23,7 +26,7 @@ typedef struct __attribute__((may_alias)) {
      uint32_t due,loop_at;
      uint8_t previous,level,status,interval,view,row,limit,tick;
      int8_t twist;
@@ -777,7 +818,7 @@ index a503d510..35d81537 100644
  } tx_state_t;
  
  _Static_assert(sizeof(tx_state_t) <= APRS_LEAF_STATE_MAX,
-@@ -95,6 +95,7 @@ static void draw(void)
+@@ -95,6 +98,7 @@ static void draw(void)
          out=put(aprs.text,ui+TX_T_LVL); out=aprs_puti(out,g.level);
          out=put(out,ui+TX_T_TW); if(g.twist>0) *out++='+'; out=aprs_puti(out,g.twist);
          out=put(out,ui+TX_T_SENT); out=aprs_puti(out,aprs.tx_sent);
@@ -785,7 +826,7 @@ index a503d510..35d81537 100644
      }
      *out='\0'; A->print_tiny(aprs.text,0u,49u,false,true);
      A->blit_status(); A->blit_full();
-@@ -116,6 +117,7 @@ static void enter(uint8_t held,bool resume)
+@@ -116,6 +120,7 @@ static void enter(uint8_t held,bool resume)
      if(g.twist<TW_MIN || g.twist>TW_MAX) g.twist=0;
      g.view=aprs.tx_view==CW_COMPACT?CW_COMPACT:0u;
      g.interval=aprs.tx_interval<sizeof minutes?aprs.tx_interval:0u;
@@ -793,7 +834,7 @@ index a503d510..35d81537 100644
      g.status=aprs.tx_len?ST_IDLE:ST_NOCALL;
      if(resume) g.status=aprs.tx_result==1u?ST_IDLE:ST_DENIED;
      aprs.tx_result=0u; g.loop_at=g.A->ticks_ms(); arm(); g.A->backlight_on();   /* open_screen() unlocked the navigation */
-@@ -144,19 +146,21 @@ static uint8_t step(uint8_t key)
+@@ -144,19 +149,21 @@ static uint8_t step(uint8_t key)
              else if(g.twist<TW_MAX) g.twist++;
          }else if(key==APP_KEY_3){
              g.interval=(reverse||g.interval>=sizeof minutes-1u)?0u:(uint8_t)(g.interval+1u); arm();
@@ -819,7 +860,7 @@ index a503d510..35d81537 100644
          A->cfg_save((uint8_t *)&aprs.w->store,sizeof aprs.w->store);
      }
      if(!g.running) return APRS_ACT_EXIT;
-@@ -169,5 +173,5 @@ static uint8_t step(uint8_t key)
+@@ -169,5 +176,5 @@ static uint8_t step(uint8_t key)
  }
  
  const aprs_leaf_ops_t aprs_tx_ops APRS_LEAF_OPS={
@@ -827,10 +868,20 @@ index a503d510..35d81537 100644
 +    .enter=enter,.step=step,.leave=aprs_rx_leave,.service=NULL
  };
 diff --git a/App/apps/aprsrx/aprsrx_app.c b/App/apps/aprsrx/aprsrx_app.c
-index 89ffd336..9411c850 100644
+index 89ffd336..48050c05 100644
 --- a/App/apps/aprsrx/aprsrx_app.c
 +++ b/App/apps/aprsrx/aprsrx_app.c
-@@ -66,7 +66,7 @@
+@@ -1,6 +1,9 @@
+ /* Copyright 2026 Armel F4HWN
+  * https://github.com/armel
+  *
++ * Modified by AislanJefferson for KLEANFW, 2026: the packets come from the app's own
++ * receiver, and key 7 opens the position in QR Map.
++ *
+  * Licensed under the Apache License, Version 2.0 (the "License");
+  * you may not use this file except in compliance with the License.
+  * You may obtain a copy of the License at
+@@ -66,7 +69,7 @@
  
  #define SLOT_MS        50u     /* between key/screen slots                       */
  #define BUSY_MAX       60u     /* serve them anyway after 60 busy slots (3 s)    */
@@ -839,7 +890,7 @@ index 89ffd336..9411c850 100644
  #define REDRAW_ON      1u      /* g.redraw: a key or the periodic refresh        */
  #define REDRAW_FRAME   2u      /* g.redraw: a new frame, also wakes the backlight */
  
-@@ -91,9 +91,6 @@ typedef struct RX_STATE_ALIAS {
+@@ -91,9 +94,6 @@ typedef struct RX_STATE_ALIAS {
      uint16_t cur, count;               /* frame shown (0 = newest), frames in the log */
      uint16_t vrow;                     /* y of the next body row before scrolling */
      uint16_t top, lim;                 /* pixel scroll of the body, its limit     */
@@ -849,7 +900,7 @@ index 89ffd336..9411c850 100644
      const app_api_t *A;
      char *text;                        /* formatting buffer (app_main's stack)    */
      app_aprs_frame_t *frame;           /* the frame shown, on app_main's stack    */
-@@ -203,12 +200,10 @@ static void drawSymbol(void){
+@@ -203,12 +203,10 @@ static void drawSymbol(void){
  
  /* ---- show the frame cur of the firmware's APRS log, from its first row ---- */
  static void load(unsigned cur){
@@ -864,7 +915,7 @@ index 89ffd336..9411c850 100644
      /* Never hand off the frame drawn before. Each draw() of a frame then fills
       * the same fields with the same values: it need not clear them again. */
      memset(g.target,0,sizeof *g.target);
-@@ -465,7 +460,7 @@ static void draw(void){
+@@ -465,7 +463,7 @@ static void draw(void){
      g.vrow=8;                            /* the body starts under the source */
      g.symTable=0;
  
@@ -873,7 +924,7 @@ index 89ffd336..9411c850 100644
          A->print_inverse(s+T_WAIT,WAIT_CAPS_X,0,true,true,(uint8_t)(WAIT_CAPS_X+T_WAIT_CHARS*4u));
      else {
          const uint8_t *f=frame->buf;
-@@ -530,7 +525,7 @@ static void draw(void){
+@@ -530,7 +528,7 @@ static void draw(void){
  
      /* bottom line: "-89dBm", RSSI of the frame shown (none captured yet: blank) */
      o=str;
@@ -882,7 +933,7 @@ index 89ffd336..9411c850 100644
      tiny(49,o);
  #ifdef APRS_BIG_APP
      drawSymbol(s);                           /* last: it takes over s, then str */
-@@ -556,13 +551,24 @@ static void handleKey(uint8_t key){
+@@ -556,13 +554,24 @@ static void handleKey(uint8_t key){
      g.redraw|=REDRAW_ON;
      if(key==APP_KEY_EXIT) g.running=false;
      else if(key==APP_KEY_2){                 /* g.lim: 0 at the redraw that follows */
@@ -910,7 +961,7 @@ index 89ffd336..9411c850 100644
  #ifndef APRS_BIG_APP
      A->cfg_save(&g.cw,2);        /* staged after each key: kept across a switch-off */
  #endif
-@@ -662,37 +668,29 @@ static void rx_enter(uint8_t held_key,bool resume){
+@@ -662,37 +671,29 @@ static void rx_enter(uint8_t held_key,bool resume){
      memset(&g,0,sizeof g);
      g.A=A;
      g.text=aprs.text;

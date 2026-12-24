@@ -1,13 +1,16 @@
 diff --git a/App/apps/flashmap/build.sh b/App/apps/flashmap/build.sh
-index 8144af55..4fb141e0 100755
+index 8144af55..79821c7a 100755
 --- a/App/apps/flashmap/build.sh
 +++ b/App/apps/flashmap/build.sh
-@@ -3,7 +3,7 @@ set -euo pipefail
+@@ -1,9 +1,10 @@
+ #!/usr/bin/env bash
++# Modified by AislanJefferson for KLEANFW, 2026: the version.
+ set -euo pipefail
  
  APP="$(basename "$PWD")"
  APP_NAME="FlashMap"
 -APP_VER="1.6"
-+APP_VER="1.6-klean"
++APP_VER="1.6+klean"
  APP_API_MIN=5                       # the app pool and the APRS log
  APP_VMA=${APP_VMA:-0x20000280}
  OUT="${APP_NAME// /}"
@@ -195,10 +198,16 @@ index 474f9410..8f9a2137 100644
  
  static void draw_ribbon(bool separator, uint8_t line)
 diff --git a/App/apps/flashmap/gen_assets.py b/App/apps/flashmap/gen_assets.py
-index 6def5202..a0b4d12b 100755
+index 6def5202..805f8280 100755
 --- a/App/apps/flashmap/gen_assets.py
 +++ b/App/apps/flashmap/gen_assets.py
-@@ -7,7 +7,8 @@ from app_assets import Assets
+@@ -1,4 +1,5 @@
+ #!/usr/bin/env python3
++# Modified by AislanJefferson for KLEANFW, 2026: the names of KLEANFW's zones.
+ import os, sys
+ sys.dont_write_bytecode = True
+ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+@@ -7,7 +8,8 @@ from app_assets import Assets
  a = Assets("FLASHMAP")
  a.text("T_TITLE", "FLASH MAP")
  a.table("T_ZONE", [
@@ -208,7 +217,7 @@ index 6def5202..a0b4d12b 100755
      "AIRCOPY WORK", "RX/TX LOG",
      "CONFIG 1", "CONFIG 2", "CONFIG 3", "CONFIG 4",
      "STATE A", "STATE B", "POOL 96-127", "FREE", "APRS LOG", "POOL 128-191",
-@@ -19,14 +20,16 @@ a.table("T_DESC", [
+@@ -19,14 +21,16 @@ a.table("T_DESC", [
      "Shared radio calibration",
      "Unused calibration space",
      "128 x 64 startup bitmap",

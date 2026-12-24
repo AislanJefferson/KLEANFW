@@ -351,7 +351,7 @@ index eb839288..6c2e4bf0 100644
  
      /DISCARD/ : { *(.ARM.exidx*) *(.ARM.extab*) *(.eh_frame*) *(.comment) *(.note.*) }
 diff --git a/App/apps/aircopy/build.sh b/App/apps/aircopy/build.sh
-index 84a52f4f..78e36203 100755
+index 84a52f4f..9d2b8ab7 100755
 --- a/App/apps/aircopy/build.sh
 +++ b/App/apps/aircopy/build.sh
 @@ -1,14 +1,14 @@
@@ -363,7 +363,7 @@ index 84a52f4f..78e36203 100755
  APP="$(basename "$PWD")"
  APP_NAME="AirCopy"
 -APP_VER="0.3"
-+APP_VER="0.3-klean"
++APP_VER="0.3+klean"
  APP_API_MIN=5
  APP_VMA=${APP_VMA:-0x20000280}
 -LEAF_WIN_SIZE=0x0900                 # balanced root and largest protocol leaf
@@ -425,10 +425,17 @@ index 84a52f4f..78e36203 100755
  
  . ../app_report.sh
 diff --git a/App/apps/aircopy/gen_assets.py b/App/apps/aircopy/gen_assets.py
-index 8dcdcccb..4c287ec2 100755
+index 8dcdcccb..36fc016e 100755
 --- a/App/apps/aircopy/gen_assets.py
 +++ b/App/apps/aircopy/gen_assets.py
-@@ -9,19 +9,16 @@ sys.path.insert(0, os.path.join(HERE, ".."))
+@@ -1,5 +1,6 @@
+ #!/usr/bin/env python3
+ """Packed AirCopy UI texts, preloaded once before a transfer."""
++# Modified by AislanJefferson for KLEANFW, 2026: the texts of the AIR copies only.
+ import os
+ import sys
+ 
+@@ -9,19 +10,16 @@ sys.path.insert(0, os.path.join(HERE, ".."))
  from app_assets import Assets
  
  UI = [
@@ -454,7 +461,7 @@ index 8dcdcccb..4c287ec2 100755
      ("T_SETTINGS_UPDATED", "SETTINGS UPDATED"),
  ]
  
-@@ -36,17 +33,15 @@ RANGES = [
+@@ -36,17 +34,15 @@ RANGES = [
      "897-1024",
      "SETTINGS",
      "ALL MEM+SET",
@@ -474,7 +481,7 @@ index 8dcdcccb..4c287ec2 100755
      "TRANSFER",
      "TRANSFER OK",
      "TRANSFER FAILED",
-@@ -62,10 +57,9 @@ for name, text in UI:
+@@ -62,10 +58,9 @@ for name, text in UI:
      ui_size += len(text) + 1 + pad
  a.table("T_RANGE", RANGES, stride=16)
  a.table("T_ROLE", ROLES, stride=4)

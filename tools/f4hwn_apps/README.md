@@ -24,7 +24,9 @@ The script compares those with the files F4HWN published
 | AirCopy | Refused: `CHECK APP/FIRMWARE` | Copies channels and settings over the air, see below |
 | APRS | Closes at once: it needs a receiver inside the firmware | Has its own receiver, see below |
 
-Adapted apps keep their name and have `-klean` in their version. The screens of
+Adapted apps keep their name and have `+klean` in their version. UV Studio takes
+`-klean` for a version older than the official one, and would offer to replace the
+app with it. The screens of
 F4HWN's APRS app (`aprsrx`, `aprstx`, `aprsedit`, `aprsdigi`) and its test
 helpers are not apps of their own there either.
 

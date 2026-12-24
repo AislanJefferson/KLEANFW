@@ -1618,7 +1618,7 @@ O KLEANFW oferece a mesma interface de apps do F4HWN v8 (API 5), e o UV Studio m
 
 ### 19.5 AirCopy, APRS e FlashMap adaptados
 
-Estes três apps do F4HWN têm uma versão para o KLEANFW, com o mesmo nome e `-klean` na versão. Gere os arquivos com o comando da seção 29.2 e instale-os como os outros: cada um substitui o oficial de mesmo nome. No multiboot, o F4HWN recusa o AirCopy e o APRS adaptados.
+Estes três apps do F4HWN têm uma versão para o KLEANFW, com o mesmo nome e `+klean` na versão. Gere os arquivos com o comando da seção 29.2 e instale-os como os outros: cada um substitui o oficial de mesmo nome. No multiboot, o F4HWN recusa o AirCopy e o APRS adaptados.
 
 **AirCopy**: copia canais e configurações de um rádio para outro em 434,5 MHz, com potência LOW1.
 

@@ -143,4 +143,4 @@ Needs a host C compiler, python3, and the `qrcode`, `opencv-python` and
 ## Version
 
 `APP_VER` in `build.sh` is bumped for every build that goes on a radio.
-Current source: **v1.1-klean** (F4HWN's QR Map 1.1, adapted for APRS RX).
+Current source: **v1.1+klean** (F4HWN's QR Map 1.1, adapted for APRS RX).
