@@ -3,7 +3,12 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.5.1 — 2026-12-24
+
+Receiving a message no longer changes the W/N of the channel, and F4HWN's
+AirCopy, APRS and FlashMap come adapted to KLEANFW, in `Apps.zip`. No installed
+app has to be replaced: eight have new files, but only their version text changed,
+because of UV Studio. Image 119,484 / 120,832 bytes (1,348 bytes free).
 
 ### Fixed
 
@@ -17,6 +22,14 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   channel. Messages still go out with the narrow deviation. A W/N already saved
   wrong does not come back by itself: if a VFO shows `NAR` or `N` and you did not
   choose it, set **W/N** to WIDE again.
+- **UV Studio and the adapted apps**: UV Studio compares the version of an
+  installed app with its catalog, and reads `-klean` at the end as a test version.
+  It offered to replace KLEANFW's ACARS RX, QR Map, Sonde M10, Sonde MRZ, Sonde
+  RS41, SSTV and SystemInfo with the official apps, and showed EPIRB 406 as
+  incompatible with the firmware. Their versions now end in `+klean`, which it
+  does not compare, so it will not announce new official versions of them. Nothing
+  else changed in them: install them again only to be rid of the notices. Their
+  settings are kept.
 
 ### Added
 
@@ -35,6 +48,15 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   and opens a received position in QR Map or in F4HWN's GeoNav.
 - **FlashMap, adapted**: names the Messenger data and the FM station names, which
   the official one shows as free space.
+
+### Changed
+
+- **`Apps.zip`** holds 27 apps. New in it: the adapted AirCopy, APRS and FlashMap,
+  and the official Spectrum, Sonde and PMR446 of F4HWN v8, which UV Studio leaves
+  out when it cannot read its catalog on the Internet. The games and demos
+  (Breakout, Minesweeper, RapidRoll, Snake, SpaceImpact, Tetris, Cube3D and
+  Plasma) are no longer in it: UV Studio always has them. The ones already on the
+  radio keep working.
 
 ## KLEANFW 0.5.0 — 2026-12-24
 

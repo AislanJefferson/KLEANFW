@@ -1,8 +1,8 @@
-# Manual do Usuário — KLEANFW 0.5.0
+# Manual do Usuário — KLEANFW 0.5.1
 
 Firmware customizado para **Quansheng UV-K1 / UV-K5 V3** (MCU PY32F071 + RF BK4829), baseado no **F4HWN 6.3.0**.
 O KLEANFW é uma versão modificada do **GOGUFW 3.6.2** (Gogu-Qs), que por sua vez é baseado no F4HWN. É um projeto independente, sem afiliação ou endosso do Gogu-Qs, do F4HWN ou da Quansheng.
-Este manual descreve o build **Fusion** (o preset oficial) do código atual, versão `v0.5.0`.
+Este manual descreve o build **Fusion** (o preset oficial) do código atual, versão `v0.5.1`.
 
 > [!CAUTION]
 > Instale somente em rádios **UV-K1 / UV-K5 V3** (PY32F071 + BK4829). **Não** instale em UV-K5 V1/V2 ou em outros rádios com BK4819.
@@ -79,13 +79,13 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 | `KLEANFW_X.Y.Z_chirp_module.py` | Módulo CHIRP da mesma versão |
 | `FM-Search-Apps.zip` | `FMVFO.app` + `FMMemory.app` (rádio FM, os **dois** são obrigatórios) e `Search.app` (necessário para F+4 e F+\*) |
 | `SHA256SUMS.txt` | Somas de verificação dos arquivos |
-| `Apps.zip` | Pacote de apps compatíveis (todos os do código) |
+| `Apps.zip` | Os apps do KLEANFW, o AirCopy, o APRS e o FlashMap adaptados (seção 19.5) e os oficiais Spectrum, Sonde e PMR446. Os jogos e as demonstrações ficam no catálogo do UV Studio |
 
 ### 2.2 Passo a passo
 
 1. Faça backup do rádio com o CHIRP (o módulo antigo serve para o backup).
 2. Grave o firmware pelo método de sua preferência (UV Studio, k5prog, DFU etc.).
-3. Ligue o rádio normalmente e instale os `.app` pela página **Apps** do UV Studio (Armel).
+3. Ligue o rádio normalmente e instale os `.app` pela página **Apps** do UV Studio (Armel). O AirCopy, o APRS e o FlashMap devem vir do `Apps.zip`, não do catálogo.
 4. No CHIRP, carregue o **módulo da mesma versão** do firmware (seção 25).
 
 > [!IMPORTANT]
@@ -1583,7 +1583,7 @@ O rádio guarda **até 96 apps** na Flash externa, numa área de 768 KiB dividid
 | **Sonde MTS01** | Decodifica radiossondas MTS01 |
 | **SSTV** | Recebe imagens SSTV (14 modos) |
 | **Spectrum3D** | Espectro em visualização 3D |
-| **Jogos e demos** | Breakout, Tetris, Snake, Minesweeper, RapidRoll, SpaceImpact, Cube3D, Plasma |
+| **Jogos e demos** | Breakout, Tetris, Snake, Minesweeper, RapidRoll, SpaceImpact, Cube3D, Plasma. Não vêm no `Apps.zip`: instale-os pelo catálogo do UV Studio |
 
 > [!NOTE]
 > **SSTV**, **Sonde M10 / MRZ / RS41**, **Spectrum3D** e **FoxHunt** (em F2A) recebem FM, mas herdam a modulação do VFO selecionado. Abra-os com o VFO em **FM**, não em AM ou USB.
@@ -1594,6 +1594,8 @@ O rádio guarda **até 96 apps** na Flash externa, numa área de 768 KiB dividid
 
 O KLEANFW oferece a mesma interface de apps do F4HWN v8 (API 5), e o UV Studio mostra o catálogo dessa versão. Entre as novidades estão o **Spectrum** e o **Sonde** (um só app para M10, M20, MRZ e RS41), o **Bad Apple** e os históricos do **POCSAG RX** e do **ACARS RX**, que continuam lá depois de sair do app ou desligar o rádio.
 
+Quando o UV Studio não consegue ler o catálogo na Internet, ele mostra uma lista mais antiga, sem o Spectrum, o Sonde e o PMR446. Por isso os três também vêm no `Apps.zip`.
+
 | App oficial | No KLEANFW |
 |---|---|
 | **AirCopy** | Recusado com `CHECK APP/FIRMWARE`: precisa de recursos que não estão neste firmware. Use a versão adaptada (seção 19.5) |
@@ -1603,7 +1605,7 @@ O KLEANFW oferece a mesma interface de apps do F4HWN v8 (API 5), e o UV Studio m
 
 - **F Lock** e **TXLock** valem para qualquer app, mesmo que ele não os consulte: fora do permitido, o amplificador do rádio não liga.
 - **Beam**: passa um canal de um rádio para outro em 434,5 MHz, entre KLEANFW e F4HWN v8 também. No rádio que recebe, aperte **UP** (`BEAM RX`) e **MENU**; no que envia, **MENU**. Quando aparecer `RECEIVED`, saia com **EXIT** para gravar: o canal vai para a primeira memória livre e já fica na tela, com `TXLock` OFF. É um canal por vez; para receber outro, abra o Beam de novo. Se o F Lock não permitir 434,5 MHz (`GMRS/FRS` e `DISABLE ALL`), o Beam mostra `TX DISABLE` e nada é transmitido.
-- **PMR446**: recebe com qualquer F Lock, mas só transmite com `UNLOCK ALL`.
+- **PMR446**: recebe com qualquer F Lock, mas só transmite com `UNLOCK ALL`. Estes rádios não são aprovados para o serviço PMR446: use o app para escutar.
 - **EPIRB 406** oficial: **8** e **9**, com **MENU** para confirmar, abrem o **Sig Finder** em 121,5 ou 243 MHz. Ao sair do Sig Finder, o EPIRB 406 volta e o VFO fica como estava; se o rádio estava numa memória, ele termina no modo VFO, com os dados dela. O EPIRB 406 do KLEANFW não tem essas teclas.
 - **F+4** e **F+\*** abrem sempre o **Search** do KLEANFW, mesmo com o RFLog ou o Beam oficiais instalados.
 - **F+0** abre os apps de FM do KLEANFW. Sem eles, abre o **BroadcastFM** oficial, se estiver instalado.
@@ -1618,9 +1620,9 @@ O KLEANFW oferece a mesma interface de apps do F4HWN v8 (API 5), e o UV Studio m
 
 ### 19.5 AirCopy, APRS e FlashMap adaptados
 
-Estes três apps do F4HWN têm uma versão para o KLEANFW, com o mesmo nome e `+klean` na versão. Gere os arquivos com o comando da seção 29.2 e instale-os como os outros: cada um substitui o oficial de mesmo nome. No multiboot, o F4HWN recusa o AirCopy e o APRS adaptados.
+Estes três apps do F4HWN têm uma versão para o KLEANFW, com o mesmo nome e `+klean` na versão. Eles vêm no `Apps.zip` e precisam do KLEANFW 0.5.0 ou mais novo. Instale-os como os outros, mas pelo arquivo do zip: o catálogo do UV Studio só tem os oficiais, e cada um substitui o de mesmo nome. No multiboot, o F4HWN recusa o AirCopy e o APRS adaptados.
 
-**AirCopy**: copia canais e configurações de um rádio para outro em 434,5 MHz, com potência LOW1.
+**AirCopy**: copia canais e configurações de um rádio para outro em 434,5 MHz, com potência LOW1. A cópia **substitui** o que estava no rádio que recebe: faça antes um backup dele com o CHIRP.
 
 1. Abra o AirCopy nos dois rádios. No que vai enviar, aperte **1** para trocar `RX` por `TX`.
 2. Com **UP/DOWN**, escolha a mesma opção nos dois: um banco de 128 canais (`1-128` a `897-1024`), `SETTINGS` (configurações) ou `ALL MEM+SET` (tudo).
@@ -1875,7 +1877,7 @@ Se as setas parecerem invertidas, ajuste `SetNav`.
 ## 25. CHIRP
 
 1. Abra o CHIRP e escolha **File → Load Module**.
-2. Selecione o `KLEANFW_0.5.0_chirp_module.py` (mesma versão do firmware).
+2. Selecione o `KLEANFW_0.5.1_chirp_module.py` (mesma versão do firmware).
 3. Baixe do rádio com **Quansheng → UV-K1 / UV-K5 V3 KLEANFW**.
 4. Edite canais, ações de teclas, configurações do Messenger/CALLTX, CryKey, nomes de FM, F Lock, `No FSK TX`, `No Roger`, `Scrambler` (incluindo HOP) e `Compander`.
 5. Envie para o rádio e **espere cerca de 2 s** antes de desligá-lo (veja a seção 27.5).
@@ -2013,6 +2015,7 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | F+4 / F+\* só dão bipe duplo | Falta `Search.app` | Instale-o |
 | `APP ERROR` ao abrir um app | App da API antiga, danificado ou que precisa de um recurso ausente (ex.: o AirCopy oficial) | Instale a versão compatível; veja as exceções na seção 19.3 |
 | AirCopy mostra `TRANSFER FAILED` | Opções diferentes nos dois rádios, `SETTINGS` ou `ALL MEM+SET` entre KLEANFW e F4HWN, ou sinal fraco | Escolha a mesma opção nos dois, aproxime os rádios e repita: o que já foi copiado não é enviado de novo |
+| O UV Studio oferece **Atualizar** para um app do KLEANFW, ou mostra o EPIRB 406 como incompatível | O app veio de um `Apps.zip` da 0.5.0 ou anterior, com `-klean` na versão, que o UV Studio compara com a do app oficial | Não aceite a troca. Instale de novo o app do `Apps.zip` atual: ele é o mesmo, só muda o texto da versão |
 | Faltam apps depois de atualizar | Estavam nas posições 49 a 64 da versão anterior | Reinstale-os (seção 19.4) |
 | Setas invertidas | `SetNav` | Ajuste no menu oculto |
 | Não acho o HEARD | Sem atalho de teclado | Atribua a ação HEARD a uma tecla lateral |
@@ -2035,7 +2038,7 @@ cmake --preset Fusion --fresh
 cmake --build --preset Fusion
 ```
 
-Saída em `build/Fusion/`: `kleanfw.bin` e a imagem multiboot `f4hwn.kleanfw.v0.5.0.bin`.
+Saída em `build/Fusion/`: `kleanfw.bin` e a imagem multiboot `f4hwn.kleanfw.v0.5.1.bin`.
 
 Veja também `BUILD_WITH_VSCODE.md`, `BUILD_VSCODE_MAC.md` e `compile-with-docker.sh` (build em Docker).
 
@@ -2049,13 +2052,13 @@ Cada app em `App/apps/<nome>/` tem um `build.sh` que gera o `.app`. Exemplos:
 
 Cada app tem no máximo 4 KiB de código, ou até 64 páginas de 4 KiB se for paginado: uma parte fica na RAM e as outras são carregadas quando necessárias (veja `App/apps/app_api.h`).
 
-Os apps do F4HWN v8 são gerados com `tools/f4hwn_apps/build.sh <pasta do repositório do F4HWN>` (requer Docker). São 50, incluindo o AirCopy, o APRS e o FlashMap adaptados (seção 19.5), e ficam em `build/Apps-F4HWN/`. Detalhes em `tools/f4hwn_apps/README.md`.
+Os apps do F4HWN v8 são gerados com `tools/f4hwn_apps/build.sh <pasta do repositório do F4HWN>` (requer Docker). São 50, incluindo o AirCopy, o APRS e o FlashMap adaptados (seção 19.5), que também vêm no `Apps.zip` do release, e ficam em `build/Apps-F4HWN/`. Detalhes em `tools/f4hwn_apps/README.md`.
 
 Para instalar pela linha de comando, com o rádio ligado e o cabo USB: `python3 App/apps/install_app.py /dev/ttyACM0 build/Apps/<Nome>.app` (`--list` mostra os apps instalados; no Windows, a porta é `COMn`).
 
 ### 29.3 Espaço e otimizações de build
 
-A Flash interna é de **120.832 bytes**, e a versão 0.5.0 usa **119.512 bytes** (incluindo os 920 bytes do stub do multiboot): restam **1.320 bytes**. Recursos novos precisam liberar espaço.
+A Flash interna é de **120.832 bytes**, e a versão 0.5.1 usa **119.484 bytes** (incluindo os 920 bytes do stub do multiboot): restam **1.348 bytes**. Recursos novos precisam liberar espaço.
 
 Técnicas já usadas no projeto:
 
@@ -2065,7 +2068,7 @@ Técnicas já usadas no projeto:
 - Recursos desligados no Fusion para liberar Flash/RAM: K5Viewer, RF Log Lite, Audio Scope, barra de progresso do scan (`SCAN_PROGRESS`), AirCopy (há um app, seção 19.5), NOAA, Voice, Alarm, TX1750, DTMF Calling e Resume State (retomar scan/Spectrum/FM ao ligar).
 - Memória do Spectrum alocada só enquanto ele está aberto.
 - Gravação adiada na Flash SPI (seção 27.5): o driver `App/driver/py25q16.c` mantém o setor alterado no cache e chama `PY25Q16_Flush()` no tick ocioso de 2 s, ao trocar de setor e antes de reset, troca de banco, apps, Spectrum e multiboot. Código novo que reinicie o rádio ou reaproveite o cache deve chamar `PY25Q16_Flush()` antes.
-- Pilha mínima de **4 KiB** verificada no link. A RAM está praticamente cheia (15.616 de 16.384 bytes no link, mais a reserva de pilha), então evite novos buffers globais.
+- Pilha mínima de **4 KiB** verificada no link. A RAM está praticamente cheia (15.768 de 16.384 bytes no link, com a reserva de pilha), então evite novos buffers globais.
 
 Os recursos ficam em flags `ENABLE_*` no `CMakePresets.json`. Para liberar espaço, desligue os que você não usa no preset `Fusion` (por exemplo `ENABLE_GOGUFW_CALLTX` ou `ENABLE_FEAT_F4HWN_SCAN_RSSI`) e recompile.
 

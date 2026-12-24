@@ -87,17 +87,18 @@ What sets KLEANFW apart:
 
    | File | What it is for |
    | --- | --- |
-   | `KLEANFW-v0.5.0.bin` | The firmware |
-   | `KLEANFW-v0.5.0-multiboot.bin` | The same image, named for a multiboot slot |
-   | `KLEANFW_0.5.0_chirp_module.py` | CHIRP module for this version |
+   | `KLEANFW-v0.5.1.bin` | The firmware |
+   | `KLEANFW-v0.5.1-multiboot.bin` | The same image, named for a multiboot slot |
+   | `KLEANFW_0.5.1_chirp_module.py` | CHIRP module for this version |
    | `FM-Search-Apps.zip` | Only `FMVFO.app`, `FMMemory.app` and `Search.app` |
-   | `Apps.zip` | All 29 apps, those three included |
+   | `Apps.zip` | 27 apps, those three included. Games and demos are in the UV Studio catalog |
    | `SHA256SUMS.txt` | Checksums |
 
 3. **Flash** the firmware with your usual tool (UV Studio, DFU, k5prog).
 4. **Install the apps** from the **Apps** page of UV Studio, with the radio
    running. Broadcast FM needs both FM apps; frequency and tone search need
-   `Search.app`.
+   `Search.app`. For AirCopy, APRS and FlashMap, use the files in `Apps.zip`,
+   which are adapted to KLEANFW, and not the ones in the UV Studio catalog.
 5. **Load the CHIRP module** with **File → Load Module**, then pick
    **Quansheng → UV-K1 / UV-K5 V3 KLEANFW**. Modules from other firmwares or
    versions can overwrite fields.
@@ -161,9 +162,9 @@ default HOP sequence.
 - **HOP** needs KLEANFW 0.2.0 or newer on every radio.
 - **Apps** use the official F4HWN API 5, so the apps of F4HWN v8 and v7 work.
   The exceptions: AirCopy is refused with `CHECK APP/FIRMWARE`, F4HWN's
-  all-in-one APRS closes at once and RFLog opens empty. AirCopy and APRS have a
-  version adapted to KLEANFW, which [this tool](tools/f4hwn_apps/README.md)
-  builds together with the other F4HWN apps. The apps built on the KLEANFW
+  all-in-one APRS closes at once and RFLog opens empty. `Apps.zip` has AirCopy
+  and APRS adapted to KLEANFW, and [this tool](tools/f4hwn_apps/README.md) builds
+  them together with the other F4HWN apps. The apps built on the KLEANFW
   extension need builds from 0.3.0 or newer; older ones show
   `CHECK APP/FIRMWARE`.
 - **AirCopy** between two KLEANFW radios copies channels and settings; between
@@ -172,7 +173,7 @@ default HOP sequence.
   settings. Only the ones in the last positions (49 to 64) have to be installed
   again.
 - **UV Studio and CHIRP** see `KLEANFW v8.0.0` over USB, which selects the F4HWN
-  v8 app catalog. The radio itself shows `KLEANFW v0.5.0`.
+  v8 app catalog. The radio itself shows `KLEANFW v0.5.1`.
 - **Left out to make room:** K5Viewer, Audio Scope, RF Log Lite, Action Picker,
   the built-in AirCopy, resume after power-off, the scan progress bar, and the
   PMR, GMRS/FRS/MURS and CA transmit plans.
@@ -189,7 +190,7 @@ start:
 - [Troubleshooting](MANUAL.md#28-solução-de-problemas) and
   [legal notices](MANUAL.md#30-avisos-legais-e-licenças)
 
-What changed: [0.5.0 release notes](docs/releases/v0.5.0.md) and the full
+What changed: [0.5.1 release notes](docs/releases/v0.5.1.md) and the full
 [CHANGELOG](CHANGELOG.md). Found a bug? Open a
 [GitHub issue](https://github.com/AislanJefferson/KLEANFW/issues) with the
 firmware version, the channel settings and the steps to reproduce.
@@ -204,8 +205,8 @@ firmware version, the channel settings and the steps to reproduce.
 cmake --preset Fusion --fresh && cmake --build --preset Fusion
 ```
 
-The image must fit in **120,832 bytes**, multiboot loader included; 0.5.0 uses
-119,512. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
+The image must fit in **120,832 bytes**, multiboot loader included; 0.5.1 uses
+119,484. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
 [native on macOS](BUILD_VSCODE_MAC.md).
 
 ## Credits and license
@@ -221,7 +222,8 @@ documented design reference.
 | [OneOfEleven](https://github.com/OneOfEleven/uv-k5-firmware-custom) | Core custom-radio work inherited through the firmware lineage, including the AM-fix, scrambler and low-level radio foundations. |
 | [fagci](https://github.com/fagci/uv-k5-firmware-fagci-mod) | Original Spectrum Analyzer implementation inherited and further adapted through egzumer, F4HWN, GOGUFW and KLEANFW. |
 | [egzumer](https://github.com/egzumer/uv-k5-firmware-custom) | The custom-firmware base that brought together the OneOfEleven modifications, fagci Spectrum and the broader extended radio feature set. |
-| [Armel / F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) | The Fusion base of GOGUFW, including the UV-K1/UV-K5 V3 integration, radio/UI improvements, menu categories, Action Picker, official multiboot implementation, overlay app ABI and UV Studio, and the original RF Log feature. |
+| [Armel / F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) | The Fusion base of GOGUFW, including the UV-K1/UV-K5 V3 integration, radio/UI improvements, menu categories, Action Picker, official multiboot implementation, overlay app ABI and UV Studio, and the original RF Log feature. Also the AirCopy, APRS and FlashMap apps (modified for KLEANFW) and the Sonde and Spectrum apps (unmodified) in `Apps.zip`. |
+| [Johan Denoyer F4WAT](https://github.com/jdenoy) | The EPIRB 406, KISS TNC and QR Map apps (modified for KLEANFW) and the PMR446 app (unmodified) in `Apps.zip`. |
 | [muzkr](https://github.com/muzkr/uv-k1-k5v3-firmware-custom) | Joint UV-K1/UV-K5 V3 PY32F071 port, board support, drivers and external SPI-flash/settings work used by the current platform. |
 | [mrkusypl](https://github.com/mrkusypl/uv-k1-k5v3-firmware-custom) and [Tunas1337](https://github.com/Tunas1337) | Upstream optimization, FM/UI/Spectrum and hardware-support work incorporated through the F4HWN base. |
 | [joaquimorg](https://github.com/joaquimorg/UV-KX-firmware) and [Kamil / NUNU](https://github.com/kamilsss655/uv-k5-firmware-custom) | Earlier UV-K5 radio-to-radio Messenger work that helped establish the feature and provided comparison material. NUNU's manual Spectrum behavior also served as a reference while correcting GOGUFW's manual mode. |

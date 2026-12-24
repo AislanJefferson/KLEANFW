@@ -26,6 +26,21 @@ other fixes listed in CHANGELOG.md. Modified source files carry a
 "Modified by AislanJefferson for KLEANFW" notice; the git history records
 every change. Files added by KLEANFW carry their own copyright header.
 
+F4HWN overlay apps
+------------------
+
+The Apps.zip file of the KLEANFW releases includes these apps of the F4HWN
+firmware v8.0.0, licensed under the Apache License, Version 2.0:
+
+  https://github.com/armel/uv-k1-k5v3-firmware-custom
+
+AirCopy, APRS and FlashMap (Copyright 2026 Armel F4HWN) are modified for
+KLEANFW. The changes are in tools/f4hwn_apps, and every changed file says so.
+
+Sonde and Spectrum, of the same project, and PMR446 (Copyright 2026 Johan
+Denoyer F4WAT, https://github.com/jdenoy) are not modified. The Spectrum app
+derives from the analyzer originally developed by fagci, credited below.
+
 CHIRP module
 ------------
 
