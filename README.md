@@ -205,9 +205,6 @@ default HOP sequence.
   again.
 - **UV Studio and CHIRP** see `KLEANFW v8.0.0` over USB, which selects the F4HWN
   v8 app catalog. The radio itself shows `KLEANFW v0.5.1`.
-- **Left out to make room:** K5Viewer, Audio Scope, RF Log Lite, Action Picker,
-  the built-in AirCopy, resume after power-off, the scan progress bar, and the
-  PMR, GMRS/FRS/MURS and CA transmit plans.
 
 ## Documentation
 
