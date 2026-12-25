@@ -31,6 +31,41 @@ What sets KLEANFW apart:
 - **Room for fixes.** Rarely used features were moved out of the build so that
   bug fixes still fit the 118 KiB program flash.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/kleanfw-receipts.png" width="384" alt="A sent message, Reached the top, back at camp 5 PM, with the line ACK: SWEEP BASE below it"><br>
+      <b>Know who got your message.</b> 36 characters from radio to
+      radio, no phone network. With receipts on, the radios that confirm it are
+      named at the bottom.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/kleanfw-heard.png" width="384" alt="The HEARD list with the radios LEAD, SWEEP and TRUCK, each with battery voltage, signal bars and signal level"><br>
+      <b>See who is in range.</b> Send a PING, and each radio that
+      answers shows up with its battery voltage and signal strength.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/kleanfw-hop.png" width="384" alt="The main screen receiving on the channel TRAIL TEAM, 464.500 MHz, with the wave icon inverted"><br>
+      <b>Keep the conversation in the group.</b> HOP changes the voice
+      scrambler every 500 ms. The inverted wave icon, next to the W, shows this
+      radio is in step. Only
+      <a href="#legal-notices">where the rules allow it</a>.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/kleanfw-spectrum.png" width="384" alt="The Spectrum of 48 memory channels, stopped on the peak of the channel SUMMIT RPT, 146.940 MHz"><br>
+      <b>Find the activity at a glance.</b> Spectrum sweeps a range or
+      your scan list, names the channel and lets you listen on the spot.
+    </td>
+  </tr>
+</table>
+
+<sub>Screens drawn by the KLEANFW 0.5.1 release firmware, running in an emulator
+of the radio. Names and signals are examples.</sub>
+
 ## Highlights
 
 **Talk**
@@ -73,10 +108,6 @@ What sets KLEANFW apart:
   shared memory pool as F4HWN v8.
 - The **Quansheng stock firmware** can run from a slot too, with the same
   selector and a settings bank of its own (`tools/stockpatch`).
-
-| Messenger home | Reading a message | Range Check answer |
-| --- | --- | --- |
-| ![Messenger home screen with Inbox, Compose, Sent and Drafts](docs/screenshots/messenger_mainpage.png) | ![An opened Inbox message](docs/screenshots/inbox_read.png) | ![HEARD list showing a station that answered a PING](docs/screenshots/heard_auto_result.png) |
 
 ## Get started
 
