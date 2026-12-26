@@ -41,6 +41,19 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   microphone, for about 0.8 s after the PTT and 0.3 s at each resync. The radio is
   already transmitting in that time.
 
+### Changed
+
+- **Settings of a first install**: a radio that comes from the original firmware or
+  from another one, a radio after `Reset ALL` and a settings bank never used
+  (`SetCfg`) now start with `F1Long` = SCRAMBLE, `Beep` = OFF, `SetRxA` = SOFT in AM
+  and USB, `SetTmr` = OFF, `BLMax` = 1, `SetMet` = CLASSIC and `SetGUI` = TINY.
+  `F1Shrt` = MONITOR, `F2Shrt` = COMPAND RX, `F2Long` = WIDE NARROW, `M Long` = MODE
+  and `BLMin` = 0 were already the defaults after `Reset ALL`, and are now set when
+  coming from another firmware too. **An upgrade of KLEANFW keeps every setting as it
+  is.** `BLMax` = 1 is the dimmest light: raise it if the screen is hard to read. With
+  `Beep` OFF, the double beep of a refused key and the low battery beep are silent
+  too; the battery icon still blinks.
+
 ## KLEANFW 0.5.1 — 2026-12-24
 
 Receiving a message no longer changes the W/N of the channel, and F4HWN's

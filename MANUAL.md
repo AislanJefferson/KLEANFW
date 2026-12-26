@@ -94,9 +94,37 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 ### 2.3 Primeiro boot após atualizar
 
 - Na primeira vez, o multiboot cria um backup do firmware principal no slot 0 (`Init Main`). **Não desligue o rádio durante essa etapa.**
-- Quando a versão muda (por exemplo, ao vir do GOGUFW 3.6.2 ou de um build de desenvolvimento `v3.6.2m`), o firmware zera uma vez KEY_LOCK, MENU_LOCK, SET_KEY e SET_INV, volta o `SetRxG` para ON e corrige linhas do logo com caracteres inválidos e correções de dBm apagadas. Canais, calibração e as demais configurações ficam.
+- **Quem já usava o KLEANFW mantém seus ajustes.** Quando a versão muda, o firmware só zera uma vez KEY_LOCK, MENU_LOCK, SET_KEY e SET_INV, volta o `SetRxG` para ON e corrige linhas do logo com caracteres inválidos e correções de dBm apagadas.
+- **Na primeira instalação**, além disso, os ajustes da tabela abaixo passam para os valores do KLEANFW. Os canais, a calibração e as demais configurações ficam.
 - Se você usava a CryKey pelo antigo `Crypto.app`, digite-a de novo em **MENU → Msg → CryKey** (seção 11).
 - O rádio liga direto, sem tela de boas-vindas, bipes ou atraso (a opção `POnMsg` foi removida).
+
+**Ajustes da primeira instalação:**
+
+| Ajuste | Valor |
+|---|---|
+| `F1Shrt` / `F1Long` | MONITOR / SCRAMBLE |
+| `F2Shrt` / `F2Long` | COMPAND RX / WIDE NARROW |
+| `M Long` | MODE |
+| `RxMode` | MAIN TX FULL RX |
+| `Beep` | OFF |
+| `SetRxA` | SOFT em AM e USB (em FM, não muda) |
+| `SetTmr` | OFF |
+| `BLMin` / `BLMax` | 0 / 1 |
+| `SetMet` / `SetGUI` | CLASSIC / TINY |
+| `ScPri` / `PriCh1` | ON / canal 1024, criado com 146.520 MHz. Se o canal 1024 já estiver em uso, ele e o `PriCh1` não mudam |
+| `F Lock` | STOCK |
+
+O rádio sabe que é a primeira instalação pela versão gravada na memória, que não existe ou é de outro firmware. Isso acontece:
+
+- ao instalar o KLEANFW pela primeira vez, vindo do firmware original;
+- ao vir de outro firmware, como o GOGUFW ou o F4HWN, mesmo que o rádio já tenha usado o KLEANFW antes dele;
+- depois de um `Reset ALL`;
+- num banco de configuração nunca usado (`SetCfg`, seção 20.1);
+- depois de enviar pelo CHIRP uma imagem feita em outro firmware.
+
+> [!TIP]
+> `BLMax` = 1 é o nível de luz mais fraco. Se a tela ficar difícil de ler, aumente-o em **MENU → Display → BLMax**.
 
 ---
 
@@ -144,7 +172,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 | Lista de scan (`ALL`, nome, `+`) | Lista ativa durante a varredura (`+` = prioridade ligada) |
 | Bateria | Nível, tensão ou porcentagem (conforme `BatTxt`) |
 
-Com `SetTmr = ON` (padrão), o cronômetro de RX/TX ocupa o lugar de `MO`/`XB`/`DWR`/`FWR`/`><` enquanto o rádio recebe ou transmite; o indicador volta quando a recepção ou a transmissão termina (com Dual/Full Watch, primeiro como `><` durante a pausa).
+Com `SetTmr = ON`, o cronômetro de RX/TX ocupa o lugar de `MO`/`XB`/`DWR`/`FWR`/`><` enquanto o rádio recebe ou transmite; o indicador volta quando a recepção ou a transmissão termina (com Dual/Full Watch, primeiro como `><` durante a pausa).
 
 ---
 
@@ -171,7 +199,7 @@ Com `SetTmr = ON` (padrão), o cronômetro de RX/TX ocupa o lugar de `MO`/`XB`/`
 | **Segurar F** | Bloqueia / desbloqueia o teclado |
 | **Segurar 0–4, 6** | Mesmo efeito de F + tecla |
 | **Segurar 5** | MR: muda a lista de scan do canal · VFO: liga/desliga a faixa de scan entre VFO A e B |
-| **Segurar 7** | Liga / desliga o **VOX** (com o HOP ativo, bipe duplo) |
+| **Segurar 7** | Liga / desliga o **VOX** (com o HOP ativo, não muda nada) |
 | **Segurar 8** | **Reverse** (troca as frequências de RX e TX) |
 | **Segurar 9** | Vai para o canal **1 Call** |
 | **Segurar \*** | Inicia o **scan** |
@@ -210,7 +238,7 @@ Com `SetTmr = ON` (padrão), o cronômetro de RX/TX ocupa o lugar de `MO`/`XB`/`
 | **MENU** | Confirma a digitação · sem digitação abre o menu · no scan, para no sinal |
 | **EXIT** | Apaga dígito · no scan, para e volta ao ponto de partida |
 | **PTT** | Transmite · no scan, só para · no modo DTMF, envia a sequência |
-| **SIDE1 / SIDE2** | Ações configuradas (padrão: SIDE1 = MONITOR, SIDE2 = COMPAND RX; SIDE2 segurado = WIDE NARROW) |
+| **SIDE1 / SIDE2** | Ações configuradas (padrão: SIDE1 = MONITOR, segurado = SCRAMBLE; SIDE2 = COMPAND RX, segurado = WIDE NARROW) |
 
 ### 5.3 Modo DTMF (após **\*** curto)
 
@@ -300,7 +328,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 - **O que faz**: a função do item, em palavras simples.
 - **Opções**: o que significa cada valor.
-- **Padrão**: o valor depois de um `Reset ALL`. Num rádio já usado, vale o que estiver gravado.
+- **Padrão**: o valor depois de um `Reset ALL`. Num rádio já usado, vale o que estiver gravado (a seção 2.3 lista o que muda na primeira instalação).
 - **Quando mudar**: uma situação prática.
 - **Atenção**: cuidados e itens relacionados.
 
@@ -413,7 +441,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Quando mudar**: use a mesma largura dos outros rádios da conversa. Um rádio em WIDE ouve um sinal NARROW sem distorcer, só mais baixo e com um pouco mais de ruído; um rádio em NARROW distorce um sinal WIDE. Nos canais GMRS/FRS, use NARROW (seção 21.3).
 - **Atenção**:
   - A tabela completa de filtros está na seção 13. A ação lateral **WIDE NARROW** troca a largura temporariamente.
-  - Num canal com `Scramb = HOP` (em FM), o rádio usa sempre **WIDE** no TX e no RX, e a tela mostra `W`. O valor de `W/N` continua gravado e volta a valer quando o HOP é desligado (seção 12.3).
+  - Num canal com `Scramb = HOP` (em FM), o rádio usa sempre **WIDE** no TX e no RX, e a tela mostra `W` (ou `WIDE`, com `SetGUI` TINY). O valor de `W/N` continua gravado e volta a valer quando o HOP é desligado (seção 12.3).
 
 #### `SetNFM`: significado de "Narrow"
 
@@ -581,7 +609,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 | Item | Opções | Padrão | Resumo |
 |---|---|---|---|
-| **F1Shrt / F1Long** | Ações (seção 7) | MONITOR / NONE | SIDE1 curto / segurado |
+| **F1Shrt / F1Long** | Ações (seção 7) | MONITOR / SCRAMBLE | SIDE1 curto / segurado |
 | **F2Shrt / F2Long** | Ações (seção 7) | COMPAND RX / WIDE NARROW | SIDE2 curto / segurado |
 | **M Long** | Ações (seção 7) | MODE | MENU segurado |
 | **KeyLck** | OFF, 15 s a 10 min | OFF | Bloqueio automático do teclado |
@@ -595,8 +623,8 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
   - `F1` = **SIDE1**, o botão de cima.
   - `F2` = **SIDE2**, o botão de baixo.
 - **Opções**: a lista de ações da seção 7 (MONITOR, SCAN, POWER, MESSENGER, HEARD, CALLTX, SCRAMBLE, COMPANDER RX…).
-- **Padrão**: F1Shrt = MONITOR, F1Long = NONE, F2Shrt = COMPAND RX, F2Long = WIDE NARROW.
-- **Quando mudar**: coloque nos botões o que você mais usa. Exemplos: `F1Long = MESSENGER`, para abrir o Messenger sem passar pelo menu; `F2Long = SCRAMBLE`, para ligar o scrambler na hora.
+- **Padrão**: F1Shrt = MONITOR, F1Long = SCRAMBLE, F2Shrt = COMPAND RX, F2Long = WIDE NARROW.
+- **Quando mudar**: coloque nos botões o que você mais usa. Exemplos: `F2Shrt = MESSENGER`, para abrir o Messenger sem passar pelo menu; `F2Long = HEARD`, para abrir a lista HEARD, que não tem atalho no teclado.
 
 #### `M Long`: MENU segurado
 
@@ -674,12 +702,12 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | **ChDisp** | FREQ, CHANNEL NUMBER, NAME, NAME+FREQ | NAME+FREQ | Como os canais aparecem |
 | **BLTime** | OFF, 5 s a 5 min, ON | 1 min | Tempo da luz de fundo |
 | **BLMin** | 0–9 | 0 | Brilho com a luz "apagada" |
-| **BLMax** | 1–10 | 10 | Brilho com a luz acesa |
+| **BLMax** | 1–10 | 1 | Brilho com a luz acesa |
 | **BLTxRx** | OFF, TX, RX, TX/RX | TX/RX | Acende a luz em TX/RX |
 | **SetCtr** | 1–15 | 15 | Contraste do LCD |
 | **SetInv** | OFF, ON | OFF | Inverte as cores do LCD |
-| **SetMet** | TINY, CLASSIC | TINY | Estilo do S-meter |
-| **SetGUI** | TINY, CLASSIC | CLASSIC | Estilo da tela principal |
+| **SetMet** | TINY, CLASSIC | CLASSIC | Estilo do S-meter |
+| **SetGUI** | TINY, CLASSIC | TINY | Estilo da tela principal |
 
 #### `ChDisp`: exibição dos canais
 
@@ -706,9 +734,9 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **O que faz**:
   - `BLMax` é o brilho com a luz acesa.
   - `BLMin` é o brilho que fica quando o tempo de `BLTime` acaba.
-- **Opções**: `BLMin` de 0 a 9; `BLMax` de 1 a 10. O `BLMin` sempre fica abaixo do `BLMax`.
-- **Padrão**: BLMin = 0 (luz apagada), BLMax = 10.
-- **Quando mudar**: `BLMin = 1` ou `2` deixa a tela legível no escuro sem gastar muito. `BLMax` menor evita ofuscar à noite.
+- **Opções**: `BLMin` de 0 a 9; `BLMax` de 1 a 10. O `BLMin` sempre fica abaixo do `BLMax`: se preciso, mudar um muda o outro.
+- **Padrão**: BLMin = 0 (luz apagada), BLMax = 1 (o nível mais fraco).
+- **Quando mudar**: aumente o `BLMax` se a tela estiver difícil de ler. `BLMin = 1` ou `2` deixa a tela legível no escuro sem gastar muito.
 - **Atenção**: o novo brilho aparece na hora, enquanto você ajusta.
 
 #### `BLTxRx`: luz em TX/RX
@@ -736,7 +764,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 - **O que faz**: escolhe o desenho das barras de sinal durante a recepção e da barra do microfone (`MicBar`) durante a transmissão. Só o desenho muda; a posição das barras é a mesma.
 - **Opções**: `TINY` (barras baixas, todas da mesma altura), `CLASSIC` (barras que crescem de altura, até 6 px).
-- **Padrão**: TINY.
+- **Padrão**: CLASSIC.
 - **Atenção**: em AM, o medidor e a seta de RX da tela principal são atualizados a cada 2 s, e não a cada 0,5 s, para reduzir cliques no áudio de sinais fracos.
 
 #### `SetGUI`: estilo da tela principal
@@ -745,7 +773,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Opções**:
   - `TINY`: fonte 3x5 com textos longos, como `LOW1` e `NAR+`. Mostra o valor do tom (ou o passo, sem tom) em todos os RxModes;
   - `CLASSIC`: fonte maior com textos curtos, como `L1` e `N+`. Com dois VFOs na tela, mostra só o tipo do tom (`CT`/`DC`), sem o valor nem o passo; no modo MAIN ONLY, o tom e o passo aparecem na linha de baixo.
-- **Padrão**: CLASSIC.
+- **Padrão**: TINY.
 - **Também muda**: o valor do sinal na recepção (`-93 dBm` na fonte 3x5 no TINY, `-93` na fonte maior no CLASSIC).
 - **Atenção**: a seção 13 mostra como a largura de banda aparece em cada estilo. No TX, o VFO que transmite mostra a modulação (`FM`/`AM`/`USB`) como no RX, e a potência continua em texto (`L1`…`H` / `LOW1`…`HIGH`), com a seta `USER` também no TINY.
 
@@ -756,7 +784,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | **TxTOut** | 30 s a 15 min | 1 min | Limite de tempo de transmissão |
 | **SetTOT** | OFF, SOUND, VISUAL, ALL | OFF | Aviso de fim do tempo de TX |
 | **SetEOT** | OFF, SOUND, VISUAL, ALL | OFF | Aviso de fim de recepção |
-| **SetTmr** | OFF, ON | ON | Cronômetro de RX/TX na barra de status |
+| **SetTmr** | OFF, ON | OFF | Cronômetro de RX/TX na barra de status |
 
 #### `TxTOut`: tempo máximo de TX
 
@@ -783,7 +811,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 - Na barra de status, o cronômetro mostra o tempo decorrido em RX e o tempo restante até o limite de `TxTOut` em TX, em minutos e segundos (`MM:SS`).
 - **Opções**: `OFF`, `ON`.
-- **Padrão**: ON.
+- **Padrão**: OFF.
 - **Atenção**: durante RX/TX, o cronômetro ocupa o lugar dos indicadores do canto esquerdo.
 
 ### 6.9 Audio
@@ -792,9 +820,9 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 |---|---|---|---|
 | **Mic** | +1.5 a +31.5 dB (9 níveis) | +16.0 dB | Ganho do microfone |
 | **MicBar** | OFF, ON | ON | Barra de áudio do microfone no TX |
-| **Beep** | OFF, ON | ON | Bipe das teclas |
+| **Beep** | OFF, ON | OFF | Bipe das teclas |
 | **SetVol** | OFF, 01–63 | 58 | Volume de RX |
-| **SetRxA** | FM: FLAT, CLEAN, MID, BOOST, MAX · AM e USB: SHARP, STOCK, OPEN, SOFT | FLAT / SHARP | Perfil de áudio de RX |
+| **SetRxA** | FM: FLAT, CLEAN, MID, BOOST, MAX · AM e USB: SHARP, STOCK, OPEN, SOFT | FLAT / SOFT | Perfil de áudio de RX |
 | **SetRxG** | OFF, ON | ON | Gate de áudio de RX |
 | **CllVol** | LOW, HIGH | HIGH | Nível do tom do CALLTX |
 
@@ -816,8 +844,8 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 - **O que faz**: liga ou desliga o bipe de confirmação das teclas.
 - **Opções**: `OFF`, `ON`.
-- **Padrão**: ON.
-- **Atenção**: com `OFF`, o bipe duplo de "ação recusada" (por exemplo, SCRAMBLE num canal AM) também fica mudo. Com `ON`, o rádio não lê o teclado durante o bipe (cerca de 0,2 s): uma tecla apertada e solta nesse intervalo se perde.
+- **Padrão**: OFF.
+- **Atenção**: com `OFF`, também ficam mudos o bipe duplo de "ação recusada" (por exemplo, SCRAMBLE num canal AM) e o de bateria fraca; o ícone da bateria continua piscando. Os avisos com ajuste próprio (`SetTOT`, `SetEOT` e `MsgBeep`) continuam tocando. Com `ON`, o rádio não lê o teclado durante o bipe (cerca de 0,2 s): uma tecla apertada e solta nesse intervalo se perde.
 
 #### `SetVol`: volume de RX
 
@@ -833,7 +861,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Opções**:
   - FM: `FLAT` (sem alteração), `CLEAN` (menos chiado), `MID`, `BOOST` (mais presença), `MAX`.
   - AM e USB: `SHARP` (corta os graves, som mais claro e mais chiado), `STOCK` (mantém os graves e corta acima de 3 kHz), `OPEN` (experimental), `SOFT` (o ajuste do firmware original do UV-K1: menos chiado e voz mais abafada).
-- **Padrão**: FLAT (FM) e SHARP (AM e USB).
+- **Padrão**: FLAT (FM) e SOFT (AM e USB).
 - **Quando mudar**: `CLEAN` em sinais com muito chiado; `BOOST`/`MAX` em ambientes barulhentos.
 - **Atenção**:
   - AM e USB dividem a mesma escolha: mudar o perfil em um muda no outro.
@@ -1294,7 +1322,7 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 
 **Como funciona:**
 
-- Enquanto o HOP está ativo, o canal opera sempre em **WIDE** (25 kHz) no TX e no RX, seja qual for o `W/N` do canal ou o `SetNFM`. Assim os dois lados sempre usam o mesmo filtro. Na tela aparece `W`. O `W/N` gravado não muda e volta a valer quando o HOP é desligado. A ação **WIDE NARROW** dá bipe duplo num canal HOP. As mensagens do Messenger e o burst continuam saindo com o desvio estreito de sempre.
+- Enquanto o HOP está ativo, o canal opera sempre em **WIDE** (25 kHz) no TX e no RX, seja qual for o `W/N` do canal ou o `SetNFM`. Assim os dois lados sempre usam o mesmo filtro. Na tela aparece `W` (ou `WIDE`, com `SetGUI` TINY). O `W/N` gravado não muda e volta a valer quando o HOP é desligado. A ação **WIDE NARROW** não muda nada num canal HOP. As mensagens do Messenger e o burst continuam saindo com o desvio estreito de sempre.
 - O burst é lido pelo receptor do Messenger, que `MsgRx = OFF` ou `VOX` ligado desligam. Por isso, enquanto o HOP está ativo, o rádio põe **`MsgRx = ON`** e **`VOX = OFF`** e grava os dois, assim que estiver parado (fora de RX e TX). O HOP está ativo quando o canal em escuta ou o de TX está em HOP (com Dual/Full Watch, também o VFO A ou B), fora de scan. Nesse tempo o menu (`MsgRx`, `VOX`) e a ação **VOX** dão bipe duplo (mudo com `Beep` OFF). Ao sair do HOP os dois continuam assim; mude de novo se quiser.
 - A cada PTT, o rádio envia a semente num curto **burst FSK** (cerca de 0,25 s) e o repete 0,5 s depois, porque o receptor FSK do UV-K1 às vezes perde um quadro isolado. Quem perdeu o primeiro sincroniza no segundo. O microfone fica mudo durante os dois bursts e só se abre por cerca de 0,2 s entre eles: **só fale quando o LED vermelho acender**, cerca de 0,8 s depois de apertar o PTT. O rádio já está transmitindo antes disso.
 - A portadora salta entre **8 valores de 2600 a 3500 Hz** (128,6 Hz entre eles), a faixa inteira que o chip permite.
@@ -1346,7 +1374,7 @@ Com **CryKey diferente**, o burst chega e é recusado: o câmbio fica **mudo** (
 - Na tela: `W` / `N` / `N+` (GUI CLASSIC) ou `WIDE` / `NAR` / `NAR+` (GUI TINY).
 - **Padrões**: canais e VFOs novos ficam em **Wide** (mesmo padrão do firmware F4HWN). O mesmo vale para o Reset e para o Search Frequency + SAVE; o Search Tone mantém o `W/N` do canal. Canais e VFOs já gravados mantêm o `W/N` escolhido. O Reset deixa `SetNFM = NARROW`.
 - N e N+ usam o mesmo filtro para sinal fraco, então **N+ não aumenta o alcance** e reduz o desvio de TX.
-- **Exceção, HOP**: num canal com `Scramb = HOP` (em FM), TX e RX usam sempre Wide, e a tela mostra `W`. O `W/N` gravado volta a valer quando o HOP é desligado (seção 12.3).
+- **Exceção, HOP**: num canal com `Scramb = HOP` (em FM), TX e RX usam sempre Wide, e a tela mostra `W` (ou `WIDE`). O `W/N` gravado volta a valer quando o HOP é desligado (seção 12.3).
 
 ---
 
@@ -1365,7 +1393,7 @@ Com **CryKey diferente**, o burst chega e é recusado: o câmbio fica **mudo** (
 
 ## 15. Rádio FM comercial
 
-Requer **os dois** apps `FMVFO.app` e `FMMemory.app`. Sem eles, F+0 dá bipe duplo.
+Requer **os dois** apps `FMVFO.app` e `FMMemory.app`. Sem eles, F+0 não abre nada e dá bipe duplo (mudo com `Beep` OFF).
 
 ### 15.1 Abrir e fechar
 
@@ -1665,7 +1693,7 @@ Permite manter até 5 firmwares no rádio: o slot **M** (0, backup do principal)
 ### 20.1 Bancos de configuração
 
 - Cada slot usa o próprio banco de configurações (incluindo configurações, rascunhos e CryKey do Messenger e nomes de FM).
-- **`SetCfg`** (Channels) associa o slot atual a outro banco (`CFG M`, `CFG 1`–`CFG 4`). Pede `SURE?` e reinicia.
+- **`SetCfg`** (Channels) associa o slot atual a outro banco (`CFG M`, `CFG 1`–`CFG 4`). Pede `SURE?` e reinicia. Um banco nunca usado começa sem canais, só com o 1024, e com os ajustes da primeira instalação (seção 2.3).
 - **Compartilhados entre slots**: calibração, logo de boot e a área de apps.
 
 ### 20.2 Firmware stock da Quansheng num slot
@@ -1820,7 +1848,7 @@ O acesso dura até o próximo boot normal.
 > [!WARNING]
 > **As duas opções de Reset (VFO e ALL) apagam a memória de canais.** ALL também apaga as configurações. Faça backup com o CHIRP antes.
 
-Depois do reset: VFO A = 145,500 MHz, VFO B = 433,500 MHz, ambos em Wide, e `SetNFM = NARROW`. O rádio pede `SURE?`, mostra `WAIT!` e reinicia.
+Depois do reset: VFO A = 145,500 MHz, VFO B = 433,500 MHz, ambos em Wide, e `SetNFM = NARROW`. O `ALL` também traz de volta os ajustes da primeira instalação (seção 2.3). O rádio pede `SURE?`, mostra `WAIT!` e reinicia.
 
 ---
 
@@ -1906,6 +1934,7 @@ O módulo CHIRP é licenciado pela GNU GPL v2 ou posterior (`LICENSE-GPL-2.0.txt
 **Observações:**
 
 - A **CryKey** diferencia maiúsculas e minúsculas e aceita os mesmos caracteres do editor do rádio (letras, números, espaço e `.,?!`). O rádio passa a usar a chave nova quando reinicia, logo após o envio.
+- Uma imagem feita em outro firmware leva junto a versão dele: ao reiniciar, o rádio aplica de novo os ajustes da primeira instalação (seção 2.3).
 - `POnMsg` não aparece: a opção foi removida do firmware. As linhas de mensagem continuam editáveis porque os apps APRS as usam como indicativo de reserva.
 
 ---
@@ -1958,7 +1987,7 @@ O módulo CHIRP é licenciado pela GNU GPL v2 ou posterior (`LICENSE-GPL-2.0.txt
 |---|---|
 | `BatSav` | Mantenha 1:4 ou 1:5 em escuta longa. O WAKE do Messenger acorda rádios em economia. Em canal HOP a economia fica suspensa |
 | `BLTime` | 10–30 s; use **F+8** para acender sob demanda |
-| `BLMax` | Reduza (5–7) em ambientes internos |
+| `BLMax` | O padrão (1) é o que menos gasta: aumente só o necessário para ler a tela |
 | `BLTxRx` | OFF ou só RX se não precisar da luz no TX |
 | `SetOff` | Ative o modo sono (30 min–1 h) para rádios esquecidos ligados |
 | `Power` | Use a menor potência que dá o alcance: LOW em curta distância, HIGH só quando necessário |
@@ -2018,8 +2047,8 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | HOP sai embaralhado | Receptor perdeu o burst (entrou no meio do câmbio), ou entrou no canal HOP durante um câmbio com MsgRx OFF ou VOX ON gravados (o rádio só os ajusta quando o RX acaba) | Confira os requisitos da seção 12.3 e espere o próximo resync (até 16 s) |
 | HOP sai mudo (ou embaralhado) o câmbio todo | CryKey diferente, sinal fraco (os dois bursts do início chegaram com erros), firmware de versão anterior em um dos rádios (outra sequência de HOP), ou canal do receptor fora de HOP (Scramb ≠ HOP ou ScraEn OFF) com MsgRx ON: o burst é tratado como mensagem e o áudio costuma ficar mudo até o sinal acabar (com CTCSS/DCS no receptor pode sair embaralhado) | Use a mesma CryKey, a mesma versão do firmware e Scramb = HOP no canal de RX |
 | Início da fala cortado no HOP | Mic mudo durante os dois bursts do início | Só fale quando o LED vermelho acender, cerca de 0,8 s após o PTT |
-| F+0 só dá bipe duplo | Faltam `FMVFO.app` / `FMMemory.app` | Instale os dois |
-| F+4 / F+\* só dão bipe duplo | Falta `Search.app` | Instale-o |
+| F+0 não abre nada (com `Beep` ON, dá bipe duplo) | Faltam `FMVFO.app` / `FMMemory.app` | Instale os dois |
+| F+4 / F+\* não abrem nada (com `Beep` ON, dão bipe duplo) | Falta `Search.app` | Instale-o |
 | `APP ERROR` ao abrir um app | App da API antiga, danificado ou que precisa de um recurso ausente (ex.: o AirCopy oficial) | Instale a versão compatível; veja as exceções na seção 19.3 |
 | AirCopy mostra `TRANSFER FAILED` | Opções diferentes nos dois rádios, `SETTINGS` ou `ALL MEM+SET` entre KLEANFW e F4HWN, ou sinal fraco | Escolha a mesma opção nos dois, aproxime os rádios e repita: o que já foi copiado não é enviado de novo |
 | O UV Studio oferece **Atualizar** para um app do KLEANFW, ou mostra o EPIRB 406 como incompatível | O app veio de um `Apps.zip` da 0.5.0 ou anterior, com `-klean` na versão, que o UV Studio compara com a do app oficial | Não aceite a troca. Instale de novo o app do `Apps.zip` atual: ele é o mesmo, só muda o texto da versão |
@@ -2028,6 +2057,7 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | Não acho o HEARD | Sem atalho de teclado | Atribua a ação HEARD a uma tecla lateral |
 | Service não aparece no menu | Boot normal | Ligue segurando PTT + SIDE1 |
 | Configurações "sumiram" após trocar de slot | Cada slot tem seu banco | Use `SetCfg` para escolher o banco |
+| Luz da tela muito fraca | `BLMax` = 1 (o padrão) é o nível mais fraco | Aumente o `BLMax` (Display) |
 | Tela escura ou clara demais | `SetCtr` / `SetInv` | Ajuste o contraste |
 
 ---
