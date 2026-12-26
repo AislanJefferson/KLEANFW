@@ -1301,7 +1301,7 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 - A ordem é escolhida para ficar longe de um scrambler fixo: cada valor sai uma vez a cada 4 s, e a portadora seguinte fica a pelo menos 386 Hz da anterior (257 Hz dois slots depois), exceto na troca de bloco, que cai num resync silenciado. Um rádio com scrambler fixo, em qualquer valor, passa a pegar em geral só trechos curtos e soltos de fala, em vez dos longos trechos quase claros de antes.
 - Aos **8 s** de TX e depois a cada **16 s** (24 s, 40 s…), um novo burst ressincroniza os receptores. O microfone fica mudo cerca de 0,3 s em cada um, e o receptor fica em silêncio nesse instante (em vez de tocar o tom de dados).
 - No RX, um leve "tique" a cada 0,5 s é normal (o áudio é silenciado ±8 ms em cada troca).
-- O receptor tolera desvanecimentos: a sessão só termina 2 s após o último sinal.
+- O receptor tolera desvanecimentos: a sessão só termina 2 s após o último sinal. Quando o câmbio acaba de fato, com `STE` ON nos dois rádios, ela termina em 0,5 s, e uma resposta sem scrambler é ouvida em claro.
 - **Sincronismo na tela**: o ícone de onda dupla fica **invertido** enquanto a sessão HOP está ativa naquele VFO. No RX isso significa que o burst foi recebido e conferido; no TX, que foi enviado. Com o ícone normal num câmbio HOP, o receptor não sincronizou: confira os requisitos abaixo e espere o próximo resync (até 16 s).
 - Em câmbios longos, a partir do primeiro resync (8 s) o receptor mede a diferença de relógio para o transmissor e passa a acompanhá-la entre os resyncs.
 - Num canal HOP o receptor não entra em economia de bateria (BatSav), para não perder o burst.

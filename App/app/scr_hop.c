@@ -43,8 +43,10 @@
 #define HOP_RESYNC1_MS 8000u    /* first full resync: drift measured early */
 #define HOP_RESYNC_MS  16000u   /* then one every HOP_RESYNC_MS */
 #define HOP_POS_MS     290u
-/* RX keeps hopping through fades: stop only after this long without RX. */
+/* RX keeps hopping through fades: stop only after this long without RX. Less
+ * after the 55 Hz tail that ends an over (SCR_HOP_OverEnded()). */
 #define HOP_HANG_MS    2000u
+#define HOP_END_MS     500u
 /* RX guard mute around each slot boundary. Covers the chips' internal
  * latencies and one byte of REG_59 preamble uncertainty (6.7 ms). */
 #define HOP_GUARD_MS   8u
@@ -340,6 +342,14 @@ void SCR_HOP_Stop(void)
      * DW within the hang): restore its state instead of forcing REG_31<1> off. */
     if (rx_session)
         RADIO_ApplyScramble(gRxVfo, false);
+}
+
+/* The tail came: an answer in the clear must not be descrambled, so do not wait
+ * for the whole HOP_HANG_MS. But wait a little: a strong signal can fake a tail.
+ * It then opens the squelch again, and SCR_HOP_Tick() starts the count anew. */
+void SCR_HOP_OverEnded(void)
+{
+    gScrHop.last_rx -= HOP_HANG_MS - HOP_END_MS;
 }
 
 bool SCR_HOP_VfoUsesHop(const VFO_Info_t *vfo)

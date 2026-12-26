@@ -71,6 +71,7 @@ bool SCR_HOP_RxStart(const uint16_t *words, uint32_t stamp_ms, bool precise);
 /* An RX session is in one of the slots where the TX sends a burst. */
 bool SCR_HOP_InResyncSlot(void);
 void SCR_HOP_Stop(void);
+void SCR_HOP_OverEnded(void);
 void SCR_HOP_Tick(void);
 /* HOP is active on this VFO: same rule as RADIO_ApplyScramble() (FM only,
  * ScraEn on). Every HOP path that bypasses RADIO_ApplyScramble() uses it. */

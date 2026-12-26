@@ -666,6 +666,10 @@ Skip:
             break;
 
         case END_OF_RX_MODE_END:
+#ifdef ENABLE_GOGUFW_CRYPTO
+            if (gEndOfRxDetectedMaybe)
+                SCR_HOP_OverEnded();
+#endif
             RADIO_SetupRegisters(true);
 
             #ifdef ENABLE_NOAA
