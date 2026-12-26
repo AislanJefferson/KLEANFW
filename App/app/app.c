@@ -875,6 +875,14 @@ void APP_StartListening(FUNCTION_Type_t function)
 #endif
         RADIO_SetModulation(gRxVfo->Modulation);  // no need, set it now
 
+#ifdef ENABLE_GOGUFW_CRYPTO
+    /* Opened inside a HOP resync slot (its tone was just found, or the squelch
+     * came back): the burst stays silent, and SCR_HOP_Tick() ends the mute. Our
+     * own TX ends the session and leaves rs_mute set until it stops. */
+    if (gScrHop.active && gScrHop.rs_mute)
+        BK4819_SetAF(BK4819_AF_MUTE);
+#endif
+
     FUNCTION_Select(function);
 
     bool selectMain = function == FUNCTION_MONITOR;
