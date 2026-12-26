@@ -98,6 +98,14 @@ static void SETTINGS_ApplyVersionChanges(uint8_t config[16])
     }
 
     if (firstInstall) {
+        // The defaults of a first install are written here and in the display
+        // options below. The fallbacks for erased bytes in SETTINGS_InitEEPROM
+        // must not follow them: they also serve a KLEANFW radio that upgrades
+        // without ever having saved its settings.
+#ifdef ENABLE_FEAT_F4HWN_AUDIO
+        config[0] = (config[0] & 0x0F) | 0x30;   // SetRxA SOFT in AM and USB
+#endif
+        config[8] = 0x01;                        // BLMin 0, BLMax 1
         // MAIN TX FULL RX. Leave BatSav (byte 11) alone.
         config[10] = CROSS_BAND_CHAN_A;
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
@@ -118,25 +126,23 @@ static void SETTINGS_ApplyVersionChanges(uint8_t config[16])
 
         // Keep PriCh1 if CH-1024 was occupied. Preserve the AES key and
         // Spectrum settings between the scan bytes and F Lock.
-        uint8_t scan[0x21];
-        PY25Q16_ReadBuffer(0x00A130, scan, sizeof(scan));
-        scan[0] |= 0x80;                      // ScPri ON
+        uint8_t data[0x21];
+        PY25Q16_ReadBuffer(0x00A130, data, sizeof(data));
+        data[0] |= 0x80;                      // ScPri ON
         if (chFree) {
-            scan[1] = MR_CHANNEL_LAST & 0xFF; // PriCh1
-            scan[2] = MR_CHANNEL_LAST >> 8;
+            data[1] = MR_CHANNEL_LAST & 0xFF; // PriCh1
+            data[2] = MR_CHANNEL_LAST >> 8;
         }
-        scan[0x20] = F_LOCK_STORED_STOCK;     // 0xA150
-        PY25Q16_WriteBuffer(0x00A130, scan, sizeof(scan), false);
-    }
+        data[0x20] = F_LOCK_STORED_STOCK;     // 0xA150
+        PY25Q16_WriteBuffer(0x00A130, data, sizeof(data), false);
 
-#ifdef ENABLE_FEAT_F4HWN
-    // Version is a zero-padded char[16] (version.c)
-    PY25Q16_WriteBuffer(0x00A160, Version, 16, false);
-#else
-    char newVersion[16] = {0};
-    strncpy(newVersion, Version, sizeof(newVersion));
-    PY25Q16_WriteBuffer(0x00A160, newVersion, sizeof(newVersion), false);
-#endif
+        data[0] = ACTION_OPT_SWITCH_DEMODUL << 1; // M Long MODE, Beep OFF (bit 0)
+        data[1] = ACTION_OPT_MONITOR;         // F1Shrt
+        data[2] = ACTION_OPT_SCRAMBLE;        // F1Long
+        data[3] = ACTION_OPT_COMPANDER_RX;    // F2Shrt
+        data[4] = ACTION_OPT_WN;              // F2Long
+        PY25Q16_WriteBuffer(0x00A0A8, data, 5, false);
+    }
 
     config[4] &= 0xC0;  // Clear KEY_LOCK, MENU_LOCK and SET_KEY, keep SET_NAV.
     PY25Q16_WriteBuffer(0x00A000, config, 16, false);
@@ -145,6 +151,14 @@ static void SETTINGS_ApplyVersionChanges(uint8_t config[16])
         uint8_t displayByte[8];
         PY25Q16_ReadBuffer(0x00A158, displayByte, sizeof(displayByte));
         displayByte[5] &= (uint8_t)~0x10;  // Reset SET_INV
+        if (firstInstall) {
+            displayByte[4] &= (uint8_t)~0x01;  // SetTmr OFF, keep SetOff
+            displayByte[5] = (displayByte[5] & 0x3F) | 0x40;  // SetMet CLASSIC, SetGUI TINY
+            // While this byte is erased SetMet loads as TINY. Store what a save
+            // would: SetPwr, SetPTT and SetScn at the defaults they already have.
+            if (displayByte[7] == 0xFF)
+                displayByte[7] = 0;
+        }
         PY25Q16_WriteBuffer(0x00A158, displayByte, sizeof(displayByte), false);
     }
 
@@ -185,6 +199,17 @@ static void SETTINGS_ApplyVersionChanges(uint8_t config[16])
      * noise gate once; subsequent saves keep the user's SetRxG value. */
     uint8_t rxg = 1u;
     PY25Q16_WriteBuffer(0x00A0C0, &rxg, 1u, false);
+
+    // The stamp goes last: if the power fails before it, the next boot does
+    // all of this again.
+#ifdef ENABLE_FEAT_F4HWN
+    // Version is a zero-padded char[16] (version.c)
+    PY25Q16_WriteBuffer(0x00A160, Version, 16, false);
+#else
+    char newVersion[16] = {0};
+    strncpy(newVersion, Version, sizeof(newVersion));
+    PY25Q16_WriteBuffer(0x00A160, newVersion, sizeof(newVersion), false);
+#endif
 }
 
 #ifdef ENABLE_FEAT_F4HWN
@@ -221,8 +246,9 @@ static void SETTINGS_LoadF4HWNOptions(const uint8_t *display)
 #endif
     gSetting_set_lck = (flags >> 1) & 0x01;
     /* Erased record (display[7] is never 0xFF once saved: set_pwr < 7): TINY.
-     * display[5] can't tell, 0xFF is valid there and the version hook clears
-     * its bit 4 on the first boot. */
+     * Only a KLEANFW that never saved its settings still has one, a first
+     * install writes display[7]. display[5] can't tell, 0xFF is valid there
+     * and the version hook clears its bit 4 on the first boot. */
     gSetting_set_met = set_ptt_scn_sav_erased ? 0 : (flags >> 2) & 0x01;
     gSetting_set_gui = (flags >> 3) & 0x01;
 
@@ -372,7 +398,8 @@ void SETTINGS_InitEEPROM(void)
     // 0E90..0E97
     PY25Q16_ReadBuffer(0x00A0A8, Data, 8);
     gEeprom.BEEP_CONTROL                 = Data[0] & 1;
-    // Erased defaults: M Long MODE, F1 MONITOR / NONE, F2 COMPAND RX / WIDE NARROW.
+    // Erased (a first install writes its own, see SETTINGS_ApplyVersionChanges):
+    // M Long MODE, F1 MONITOR / NONE, F2 COMPAND RX / WIDE NARROW.
     gEeprom.KEY_M_LONG_PRESS_ACTION      = ((Data[0] >> 1) < ACTION_OPT_LEN) ? (Data[0] >> 1) : ACTION_OPT_SWITCH_DEMODUL;
     gEeprom.KEY_1_SHORT_PRESS_ACTION     = (Data[1] < ACTION_OPT_LEN) ? Data[1] : ACTION_OPT_MONITOR;
     gEeprom.KEY_1_LONG_PRESS_ACTION      = (Data[2] < ACTION_OPT_LEN) ? Data[2] : ACTION_OPT_NONE;

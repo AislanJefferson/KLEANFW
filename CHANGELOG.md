@@ -30,9 +30,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Added
 
-- **HOP on a weak signal**: a burst with a single wrong bit is corrected and used,
-  so more overs start in step. By calculation, with 1% of the bits wrong the
-  chance goes from 62% to 86%.
+- **HOP on a weak signal**: a burst with a single wrong bit in its data is corrected
+  and used, so more overs start in step. By calculation, with 1% of the bits wrong
+  the chance goes from 62% to 86%.
 - **Answer in the clear after a HOP over**: whoever answered without the scrambler
   less than 2 s after a HOP over was heard scrambled from start to end. The radio
   now leaves the HOP session 0.5 s after the over, if **STE** is ON in both radios,
@@ -40,6 +40,19 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 - **Red LED in HOP**: it tells when to talk. It stays off while the bursts cut the
   microphone, for about 0.8 s after the PTT and 0.3 s at each resync. The radio is
   already transmitting in that time.
+
+### Changed
+
+- **Settings of a first install**: a radio that comes from the original firmware or
+  from another one, a radio after `Reset ALL` and a settings bank never used
+  (`SetCfg`) now start with `F1Long` = SCRAMBLE, `Beep` = OFF, `SetRxA` = SOFT in AM
+  and USB, `SetTmr` = OFF, `BLMax` = 1, `SetMet` = CLASSIC and `SetGUI` = TINY.
+  `F1Shrt` = MONITOR, `F2Shrt` = COMPAND RX, `F2Long` = WIDE NARROW, `M Long` = MODE
+  and `BLMin` = 0 were already the defaults after `Reset ALL`, and are now set when
+  coming from another firmware too. **An upgrade of KLEANFW changes none of these
+  settings.** `BLMax` = 1 is the dimmest light: raise it if the screen is hard to
+  read. With `Beep` OFF, the double beep of a refused key and the low battery beep are
+  silent too; the battery icon still blinks.
 
 ## KLEANFW 0.5.1 — 2026-12-24
 
