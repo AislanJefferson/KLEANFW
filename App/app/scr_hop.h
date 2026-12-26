@@ -68,6 +68,8 @@ void SCR_HOP_TxBurst(uint16_t idx);
 /* Validate the first 4 FIFO words of a received burst and start hopping.
  * precise: stamp_ms came from the REG_0C spin (used for drift tracking). */
 bool SCR_HOP_RxStart(const uint16_t *words, uint32_t stamp_ms, bool precise);
+/* An RX session is in one of the slots where the TX sends a burst. */
+bool SCR_HOP_InResyncSlot(void);
 void SCR_HOP_Stop(void);
 void SCR_HOP_Tick(void);
 /* HOP is active on this VFO: same rule as RADIO_ApplyScramble() (FM only,

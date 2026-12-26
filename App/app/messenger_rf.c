@@ -1921,16 +1921,27 @@ void MSG_RF_OnRadioInterrupt(uint16_t status)
 #ifdef ENABLE_GOGUFW_CRYPTO
         if (gScrHop.rx_wait) {
             gScrHop.rx_wait = 0;
-            if (s_rx_words == 4u && SCR_HOP_RxStart(g_FSK_Buffer, gScrHop.stamp,
-                                                     gScrHop.stamp_ok)) {
-                /* Seed burst: drop the capture and give the audio back. */
+            const bool seed = SCR_HOP_RxStart(g_FSK_Buffer, gScrHop.stamp,
+                                              gScrHop.stamp_ok);
+            /* A seed burst, or nothing for the Messenger either (its parser
+             * only takes the header in words 0 to 2): a burst that arrived
+             * damaged, or with another CryKey. Drop the capture: it would run
+             * for the 100 bytes of REG_5D, over the repeat burst 0.5 s later. */
+            if (seed || (g_FSK_Buffer[0] != 0xABCDu && g_FSK_Buffer[1] != 0xABCDu &&
+                         g_FSK_Buffer[2] != 0xABCDu)) {
                 s_rx_capture_active = false;
-                s_rx_stale_ticks = 0;
                 s_rx_words = 0;
                 gFSKWriteIndex = 0;
                 MSG_RF_KeepFskRxEnabled();
-                SYSTEM_DelayMs(20);   // burst CRC tail stays muted
-                MSG_RF_RestoreFskAudioMute();
+                /* Give the audio back, also after a damaged resync of the
+                 * running session, whose clock is still good. Without a session
+                 * it stays muted, and s_rx_stale_ticks keeps Dual/Full Watch on
+                 * this channel for the repeat burst. */
+                if (seed || SCR_HOP_InResyncSlot()) {
+                    s_rx_stale_ticks = 0;
+                    SYSTEM_DelayMs(20);   // burst CRC tail stays muted
+                    MSG_RF_RestoreFskAudioMute();
+                }
                 return;
             }
             if (g_FSK_Buffer[0] == 0xABCDu)

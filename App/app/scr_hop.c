@@ -82,6 +82,12 @@ static uint32_t resync_ms(uint32_t k)
     return k < 2u ? k * HOP_SLOT_MS : HOP_RESYNC1_MS + (k - 2u) * HOP_RESYNC_MS;
 }
 
+bool SCR_HOP_InResyncSlot(void)
+{
+    return gScrHop.active && gScrHop.rx &&
+           (gScrHop.slot == 1u || (gScrHop.slot & 31u) == 16u);
+}
+
 static uint16_t carrier(uint32_t seed, uint32_t slot)
 {
     /* 8 carriers over the whole 2600..3500 Hz the BK4819 note allows, 128.6 Hz
@@ -366,7 +372,7 @@ void SCR_HOP_Tick(void)
          * its mic and sends the burst, which the descrambler would play as a
          * whistle. Mute the audio output (REG_47, not the REG_48 gain that the
          * guard and the Messenger save and restore) until HOP_RS_MUTE_MS. */
-        if (gScrHop.slot == 1u || (gScrHop.slot & 31u) == 16u) {
+        if (SCR_HOP_InResyncSlot()) {
             gScrHop.rs_mute = 1;
             BK4819_SetAF(BK4819_AF_MUTE);
         }
