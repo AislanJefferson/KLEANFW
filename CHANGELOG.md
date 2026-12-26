@@ -3,7 +3,13 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.5.2 — 2026-12-26
+
+HOP no longer goes silent for seconds after a damaged burst, more of its overs start
+in step on a weak signal, and the red LED tells when to talk. A first install starts
+with settings chosen for KLEANFW. HOP sends the same as before, so it works with
+radios from 0.2.0 on. The apps are those of 0.5.1. Image 119,976 / 120,832 bytes
+(856 bytes free).
 
 ### Fixed
 

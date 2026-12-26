@@ -51,7 +51,7 @@ What sets KLEANFW apart:
     <td width="50%" valign="top">
       <img src="docs/screenshots/kleanfw-hop.png" width="384" alt="The main screen receiving on the channel TRAIL TEAM, 464.500 MHz, with the wave icon inverted"><br>
       <b>Keep the conversation in the group.</b> HOP changes the voice
-      scrambler every 500 ms. The inverted wave icon, next to the W, shows this
+      scrambler every 500 ms. The inverted wave icon, next to WIDE, shows this
       radio is in step. Only
       <a href="#legal-notices">where the rules allow it</a>.
     </td>
@@ -63,7 +63,7 @@ What sets KLEANFW apart:
   </tr>
 </table>
 
-<sub>Screens drawn by the KLEANFW 0.5.1 release firmware, running in an emulator
+<sub>Screens drawn by the KLEANFW 0.5.2 release firmware, running in an emulator
 of the radio. Names and signals are examples.</sub>
 
 ## Highlights
@@ -118,9 +118,9 @@ of the radio. Names and signals are examples.</sub>
 
    | File | What it is for |
    | --- | --- |
-   | `KLEANFW-v0.5.1.bin` | The firmware |
-   | `KLEANFW-v0.5.1-multiboot.bin` | The same image, named for a multiboot slot |
-   | `KLEANFW_0.5.1_chirp_module.py` | CHIRP module for this version |
+   | `KLEANFW-v0.5.2.bin` | The firmware |
+   | `KLEANFW-v0.5.2-multiboot.bin` | The same image, named for a multiboot slot |
+   | `KLEANFW_0.5.2_chirp_module.py` | CHIRP module for this version |
    | `FM-Search-Apps.zip` | Only `FMVFO.app`, `FMMemory.app` and `Search.app` |
    | `Apps.zip` | 27 apps, those three included. Games and demos are in the UV Studio catalog |
    | `SHA256SUMS.txt` | Checksums |
@@ -138,7 +138,11 @@ of the radio. Names and signals are examples.</sub>
 > The first boot copies the firmware to the multiboot backup slot and shows
 > `Init Main`: **do not switch the radio off** until it finishes. A version
 > change also unlocks the keypad, turns display inversion off and turns
-> `SetRxG` back ON. Channels, calibration and your other settings stay.
+> `SetRxG` back ON. Coming from KLEANFW, your other settings stay. Coming from
+> the original or another firmware, the side keys, light, beep and display start
+> with [KLEANFW's own values](MANUAL.md#23-primeiro-boot-após-instalar-ou-atualizar),
+> and `TXLock` is turned off on every channel: turn it on again where you only
+> want to receive. Channels and calibration stay.
 
 ## Essential keys
 
@@ -171,9 +175,10 @@ On **every** radio of the group:
 3. Do not scan while you listen. While HOP is active the radio sets
    **MsgRx ON** and **VOX OFF** by itself.
 
-After pressing PTT, **wait about 1 s before talking**: the sync burst is sent
-twice and the microphone stays muted until the second one ends. A soft tick
-every half second on receive is normal.
+After pressing PTT, **wait for the red LED before talking**, about 0.8 s: the
+sync burst is sent twice and the microphone stays muted until the second one
+ends. In a long transmission the LED goes off for a moment at each resync: pause
+until it is back. A soft tick every half second on receive is normal.
 
 With a CryKey set, message **text** is encrypted. Callsigns, message IDs,
 receipts, PING/PONG and battery voltage still go out in clear, and there is no
@@ -204,7 +209,7 @@ default HOP sequence.
   settings. Only the ones in the last positions (49 to 64) have to be installed
   again.
 - **UV Studio and CHIRP** see `KLEANFW v8.0.0` over USB, which selects the F4HWN
-  v8 app catalog. The radio itself shows `KLEANFW v0.5.1`.
+  v8 app catalog. The radio itself shows `KLEANFW v0.5.2`.
 
 ## Documentation
 
@@ -218,7 +223,7 @@ start:
 - [Troubleshooting](MANUAL.md#28-solução-de-problemas) and
   [legal notices](MANUAL.md#30-avisos-legais-e-licenças)
 
-What changed: [0.5.1 release notes](docs/releases/v0.5.1.md) and the full
+What changed: [0.5.2 release notes](docs/releases/v0.5.2.md) and the full
 [CHANGELOG](CHANGELOG.md). Found a bug? Open a
 [GitHub issue](https://github.com/AislanJefferson/KLEANFW/issues) with the
 firmware version, the channel settings and the steps to reproduce.
@@ -233,8 +238,8 @@ firmware version, the channel settings and the steps to reproduce.
 cmake --preset Fusion --fresh && cmake --build --preset Fusion
 ```
 
-The image must fit in **120,832 bytes**, multiboot loader included; 0.5.1 uses
-119,484. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
+The image must fit in **120,832 bytes**, multiboot loader included; 0.5.2 uses
+119,976. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
 [native on macOS](BUILD_VSCODE_MAC.md).
 
 ## Credits and license
