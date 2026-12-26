@@ -1318,8 +1318,9 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 - **O primeiro do câmbio**: o receptor sincroniza na repetição, 0,5 s depois.
 - **Os dois primeiros**, ou se você entrou no meio do câmbio: o áudio sai embaralhado, ou mudo se o burst chegou com erros, até o próximo ressincronismo, em até 16 s.
 - **Um ressincronismo**: a voz continua, com o relógio que o receptor já tinha.
+- **Com um único bit errado**, qualquer burst é corrigido e aproveitado.
 
-Com **CryKey diferente**, o burst chega e é recusado: o câmbio fica **mudo**.
+Com **CryKey diferente**, o burst chega e é recusado: o câmbio fica **mudo** (muito raramente, embaralhado).
 
 **Outros detalhes:**
 

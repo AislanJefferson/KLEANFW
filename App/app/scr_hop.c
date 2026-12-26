@@ -237,17 +237,41 @@ void SCR_HOP_TxBurst(uint16_t idx)
     BK4819_ExitTxMute();
 }
 
+static uint32_t burst_seed(const uint16_t *w)
+{
+    return (uint32_t)w[1] | ((uint32_t)w[2] << 16);
+}
+
+static bool burst_ok(const uint16_t *w)
+{
+    return (w[0] >> 8) == HOP_MAGIC &&
+           w[3] == (uint16_t)CRYPTO_Word(burst_seed(w), HOP_CHECK_N ^ w[0]);
+}
+
 bool SCR_HOP_RxStart(const uint16_t *words, uint32_t stamp_ms, bool precise)
 {
-    const uint32_t seed = (uint32_t)words[1] | ((uint32_t)words[2] << 16);
-    const uint8_t  idx  = (uint8_t)words[0];
+    /* As received or, on a weak signal, with one of its 64 bits wrong: the check
+     * tells which one. A burst of another CryKey passes as such once in ~1150. */
+    uint16_t w[4];
+    uint8_t  n = 0;
+    memcpy(w, words, sizeof(w));
+    while (!burst_ok(w)) {
+        if (n == 64u)
+            return false;
+        memcpy(w, words, sizeof(w));
+        w[n >> 4] ^= (uint16_t)(1u << (n & 15u));
+        n++;
+    }
 
-    if ((words[0] >> 8) != HOP_MAGIC ||
-        words[3] != (uint16_t)CRYPTO_Word(seed, HOP_CHECK_N ^ words[0]))
+    const uint32_t seed = burst_seed(w);
+    const uint8_t  idx  = (uint8_t)w[0];
+    const bool     same = gScrHop.active && gScrHop.rx && gScrHop.seed == seed;
+
+    /* A corrected resync of the running session can only bring its own seed. */
+    if (n && !same && SCR_HOP_InResyncSlot())
         return false;
 
     /* A new over (or another transmitter) starts without a clock correction. */
-    const bool same = gScrHop.active && gScrHop.rx && gScrHop.seed == seed;
     if (!same) {
         gScrHop.adj    = 0;
         gScrHop.ref_ok = 0;

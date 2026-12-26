@@ -25,6 +25,12 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   start of every hop was heard scrambled until the next resync. It now keeps the
   timing it already had. The first resync of an over, at 8 s, can still be affected.
 
+### Added
+
+- **HOP on a weak signal**: a burst with a single wrong bit is corrected and used,
+  so more overs start in step. By calculation, with 1% of the bits wrong the
+  chance goes from 62% to 86%.
+
 ## KLEANFW 0.5.1 — 2026-12-24
 
 Receiving a message no longer changes the W/N of the channel, and F4HWN's
