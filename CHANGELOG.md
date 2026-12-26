@@ -24,6 +24,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   saved just as a burst arrived put the receiver's hops up to 0.3 s late, and the
   start of every hop was heard scrambled until the next resync. It now keeps the
   timing it already had. The first resync of an over, at 8 s, can still be affected.
+- **Roger MDC**: the microphone stayed on while the MDC signal was sent at the end
+  of a transmission, and about 0.2 s of voice went out without the scrambler, on HOP
+  channels too. It is now cut.
 
 ### Added
 
