@@ -24,6 +24,22 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   saved just as a burst arrived put the receiver's hops up to 0.3 s late, and the
   start of every hop was heard scrambled until the next resync. It now keeps the
   timing it already had. The first resync of an over, at 8 s, can still be affected.
+- **Roger MDC**: the microphone stayed on while the MDC signal was sent at the end
+  of a transmission, and about 0.2 s of voice went out without the scrambler, on HOP
+  channels too. It is now cut.
+
+### Added
+
+- **HOP on a weak signal**: a burst with a single wrong bit is corrected and used,
+  so more overs start in step. By calculation, with 1% of the bits wrong the
+  chance goes from 62% to 86%.
+- **Answer in the clear after a HOP over**: whoever answered without the scrambler
+  less than 2 s after a HOP over was heard scrambled from start to end. The radio
+  now leaves the HOP session 0.5 s after the over, if **STE** is ON in both radios,
+  as it is by default.
+- **Red LED in HOP**: it tells when to talk. It stays off while the bursts cut the
+  microphone, for about 0.8 s after the PTT and 0.3 s at each resync. The radio is
+  already transmitting in that time.
 
 ## KLEANFW 0.5.1 — 2026-12-24
 

@@ -43,8 +43,10 @@
 #define HOP_RESYNC1_MS 8000u    /* first full resync: drift measured early */
 #define HOP_RESYNC_MS  16000u   /* then one every HOP_RESYNC_MS */
 #define HOP_POS_MS     290u
-/* RX keeps hopping through fades: stop only after this long without RX. */
+/* RX keeps hopping through fades: stop only after this long without RX. Less
+ * after the 55 Hz tail that ends an over (SCR_HOP_OverEnded()). */
 #define HOP_HANG_MS    2000u
+#define HOP_END_MS     500u
 /* RX guard mute around each slot boundary. Covers the chips' internal
  * latencies and one byte of REG_59 preamble uncertainty (6.7 ms). */
 #define HOP_GUARD_MS   8u
@@ -169,6 +171,9 @@ void SCR_HOP_TxBurst(uint16_t idx)
         gScrHop.active = 0;
         gScrHop.adj    = 0;
     }
+    /* The red LED tells when to talk: off from here until the mic is back for
+     * good, after the repeat burst (~0.8 s) and after each resync. */
+    BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, false);
     BK4819_EnterTxMute();   // silent setup, as the tone routines do
     BK4819_DisableScramble();
     /* HOP voice always runs Wide (RADIO_GetFmBandwidth). Same narrow-lock as
@@ -232,22 +237,47 @@ void SCR_HOP_TxBurst(uint16_t idx)
         /* A late tick runs the resync before the slot switch: catch up. */
         gScrHop.slot = (uint16_t)(elapsed() / HOP_SLOT_MS);
         SCR_HOP_Apply(true);
+        BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, true);
     } else
         start(seed, t_start + HOP_ANCHOR_MS, HOP_POS_MS, false);
     BK4819_ExitTxMute();
 }
 
+static uint32_t burst_seed(const uint16_t *w)
+{
+    return (uint32_t)w[1] | ((uint32_t)w[2] << 16);
+}
+
+static bool burst_ok(const uint16_t *w)
+{
+    return (w[0] >> 8) == HOP_MAGIC &&
+           w[3] == (uint16_t)CRYPTO_Word(burst_seed(w), HOP_CHECK_N ^ w[0]);
+}
+
 bool SCR_HOP_RxStart(const uint16_t *words, uint32_t stamp_ms, bool precise)
 {
-    const uint32_t seed = (uint32_t)words[1] | ((uint32_t)words[2] << 16);
-    const uint8_t  idx  = (uint8_t)words[0];
+    /* As received or, on a weak signal, with one of its 64 bits wrong: the check
+     * tells which one. A burst of another CryKey passes as such once in ~1150. */
+    uint16_t w[4];
+    uint8_t  n = 0;
+    memcpy(w, words, sizeof(w));
+    while (!burst_ok(w)) {
+        if (n == 64u)
+            return false;
+        memcpy(w, words, sizeof(w));
+        w[n >> 4] ^= (uint16_t)(1u << (n & 15u));
+        n++;
+    }
 
-    if ((words[0] >> 8) != HOP_MAGIC ||
-        words[3] != (uint16_t)CRYPTO_Word(seed, HOP_CHECK_N ^ words[0]))
+    const uint32_t seed = burst_seed(w);
+    const uint8_t  idx  = (uint8_t)w[0];
+    const bool     same = gScrHop.active && gScrHop.rx && gScrHop.seed == seed;
+
+    /* A corrected resync of the running session can only bring its own seed. */
+    if (n && !same && SCR_HOP_InResyncSlot())
         return false;
 
     /* A new over (or another transmitter) starts without a clock correction. */
-    const bool same = gScrHop.active && gScrHop.rx && gScrHop.seed == seed;
     if (!same) {
         gScrHop.adj    = 0;
         gScrHop.ref_ok = 0;
@@ -316,6 +346,14 @@ void SCR_HOP_Stop(void)
      * DW within the hang): restore its state instead of forcing REG_31<1> off. */
     if (rx_session)
         RADIO_ApplyScramble(gRxVfo, false);
+}
+
+/* The tail came: an answer in the clear must not be descrambled, so do not wait
+ * for the whole HOP_HANG_MS. But wait a little: a strong signal can fake a tail.
+ * It then opens the squelch again, and SCR_HOP_Tick() starts the count anew. */
+void SCR_HOP_OverEnded(void)
+{
+    gScrHop.last_rx -= HOP_HANG_MS - HOP_END_MS;
 }
 
 bool SCR_HOP_VfoUsesHop(const VFO_Info_t *vfo)

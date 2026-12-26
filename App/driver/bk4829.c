@@ -1925,6 +1925,10 @@ void BK4819_PlayRogerMDC(void)
     const uint16_t sync_a = BK4819_ReadRegister(BK4819_REG_5A);
     const uint16_t sync_b = BK4819_ReadRegister(BK4819_REG_5B);
 
+    /* Mic off: the scrambler already is, and the voice would go on the air in
+     * the clear with the burst. BK4819_ExitDTMF_TX(), next in the end of the
+     * transmission, sets REG_30 again. */
+    BK4819_EnableTXLink();
     BK4819_SetAF(BK4819_AF_MUTE);
 
     for (unsigned int i = 0; i < ARRAY_SIZE(RogerMDC_Configuration); i++) {
