@@ -49,10 +49,10 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   and USB, `SetTmr` = OFF, `BLMax` = 1, `SetMet` = CLASSIC and `SetGUI` = TINY.
   `F1Shrt` = MONITOR, `F2Shrt` = COMPAND RX, `F2Long` = WIDE NARROW, `M Long` = MODE
   and `BLMin` = 0 were already the defaults after `Reset ALL`, and are now set when
-  coming from another firmware too. **An upgrade of KLEANFW keeps every setting as it
-  is.** `BLMax` = 1 is the dimmest light: raise it if the screen is hard to read. With
-  `Beep` OFF, the double beep of a refused key and the low battery beep are silent
-  too; the battery icon still blinks.
+  coming from another firmware too. **An upgrade of KLEANFW changes none of these
+  settings.** `BLMax` = 1 is the dimmest light: raise it if the screen is hard to
+  read. With `Beep` OFF, the double beep of a refused key and the low battery beep are
+  silent too; the battery icon still blinks.
 
 ## KLEANFW 0.5.1 — 2026-12-24
 

@@ -1693,7 +1693,7 @@ Permite manter até 5 firmwares no rádio: o slot **M** (0, backup do principal)
 ### 20.1 Bancos de configuração
 
 - Cada slot usa o próprio banco de configurações (incluindo configurações, rascunhos e CryKey do Messenger e nomes de FM).
-- **`SetCfg`** (Channels) associa o slot atual a outro banco (`CFG M`, `CFG 1`–`CFG 4`). Pede `SURE?` e reinicia. Um banco nunca usado começa sem canais, só com o 1024, e com os ajustes da primeira instalação (seção 2.3).
+- **`SetCfg`** (Channels) associa o slot atual a outro banco (`CFG M`, `CFG 1`–`CFG 4`). Pede `SURE?` e reinicia. Um banco nunca usado começa com os ajustes da primeira instalação (seção 2.3), sem canais além do 1024 e com os VFOs em 400,000 MHz, onde o TX é bloqueado: digite uma frequência para começar.
 - **Compartilhados entre slots**: calibração, logo de boot e a área de apps.
 
 ### 20.2 Firmware stock da Quansheng num slot
