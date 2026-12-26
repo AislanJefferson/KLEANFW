@@ -2184,6 +2184,7 @@ static void test_sweep_receiver(void)
 static void test_profile_storage(void)
 {
     reset();
+    SETTINGS_InitEEPROM(); // stamp the flash: a first install sets its own profile
     for (unsigned fm = 0; fm < 5; ++fm)
         for (unsigned am = 0; am < ARRAY_SIZE(gSubMenu_SET_AUD_AM); ++am)
         {
@@ -2197,6 +2198,90 @@ static void test_profile_storage(void)
     flash[0xA000] = 0xFF; // erased: the defaults
     SETTINGS_InitEEPROM();
     assert(!gSetting_set_audio_fm && !gSetting_set_audio_am);
+}
+
+// The settings that a first install writes: byte by byte, the bits that belong
+// to them. Everything else in the sector goes on as an upgrade leaves it.
+static uint8_t first_install_bits(uint32_t addr, uint8_t before)
+{
+    switch (addr)
+    {
+        case 0xA000: return 0xF0;            // SetRxA in AM and USB, not in FM
+        case 0xA008:                         // BLMin, BLMax
+        case 0xA00A: case 0xA00C:            // RxMode
+        case 0xA0A8 ... 0xA0AC:              // Beep, M Long, F1 and F2
+        case 0xA131: case 0xA132:            // PriCh1
+        case 0xA150: return 0xFF;            // F Lock
+        case 0xA130: return 0x80;            // ScPri
+        case 0xA15C: return 0x01;            // SetTmr, not SetOff
+        case 0xA15D: return 0xC0;            // SetMet, SetGUI
+        case 0xA15F: return before == 0xFF ? 0xFF : 0; // see SetMet when loading
+        default: return 0;
+    }
+}
+
+// Coming from another firmware, or from erased flash (new radio, Reset ALL),
+// the radio starts with the defaults below. A KLEANFW upgrade keeps them all,
+// with the old fallbacks for a radio that never saved its settings.
+static void test_first_install(void)
+{
+    static const char upgrades[][16] = {"v0.3.3", "KLEANFW v0.4.0", "KLEANFW v0.5.0"};
+    static const char others[][16] = {"v3.6.2", "v5.7.0", "", "\xff\xff\xff\xff\xff\xff\xff\xff"};
+    enum { SECTOR = 0xA000, STAMP = 0xA160, SIZE = STAMP - SECTOR };
+    static uint8_t start[sizeof(flash)], kept[SIZE];
+
+    for (unsigned seed = 0; seed <= 200; ++seed)
+    {
+        reset();
+        srand(seed);
+        for (unsigned i = SECTOR; i < STAMP; ++i)
+            flash[i] = seed ? rand() : 0xFF;
+        memcpy(start, flash, sizeof(flash));
+
+        for (unsigned i = 0; i < ARRAY_SIZE(upgrades) + ARRAY_SIZE(others); ++i)
+        {
+            const bool first = i >= ARRAY_SIZE(upgrades);
+            memcpy(flash, start, sizeof(flash));
+            memcpy(flash + STAMP, first ? others[i - ARRAY_SIZE(upgrades)] : upgrades[i], 16);
+            MR_InitChannelAttributesCache();
+            SETTINGS_InitEEPROM();
+            if (i == 0)
+                memcpy(kept, flash + SECTOR, SIZE);
+            for (unsigned a = SECTOR; a < STAMP; ++a)
+                assert(!((flash[a] ^ kept[a - SECTOR]) & (first ? ~first_install_bits(a, start[a]) : 0xFF)));
+
+            if (first)
+            {
+                assert(gEeprom.KEY_1_SHORT_PRESS_ACTION == ACTION_OPT_MONITOR);
+                assert(gEeprom.KEY_1_LONG_PRESS_ACTION == ACTION_OPT_SCRAMBLE);
+                assert(gEeprom.KEY_2_SHORT_PRESS_ACTION == ACTION_OPT_COMPANDER_RX);
+                assert(gEeprom.KEY_2_LONG_PRESS_ACTION == ACTION_OPT_WN);
+                assert(gEeprom.KEY_M_LONG_PRESS_ACTION == ACTION_OPT_SWITCH_DEMODUL);
+                assert(gEeprom.DUAL_WATCH == DUAL_WATCH_FULL && gEeprom.CROSS_BAND_RX_TX);
+                assert(gEeprom.BACKLIGHT_MIN == 0 && gEeprom.BACKLIGHT_MAX == 1);
+                assert(!gEeprom.BEEP_CONTROL && !gSetting_set_tmr);
+                assert(gSetting_set_audio_am == 3);           // SOFT
+                assert(gSetting_set_met && !gSetting_set_gui); // CLASSIC, TINY
+            }
+            else if (seed == 0) // never saved
+            {
+                assert(gEeprom.KEY_1_LONG_PRESS_ACTION == ACTION_OPT_NONE);
+                assert(gEeprom.BACKLIGHT_MIN == 0 && gEeprom.BACKLIGHT_MAX == 10);
+                assert(gEeprom.BEEP_CONTROL && gSetting_set_tmr);
+                assert(gSetting_set_audio_am == 0);           // SHARP
+                assert(!gSetting_set_met && gSetting_set_gui); // TINY, CLASSIC
+            }
+            else // the hook left them as they were
+                for (unsigned a = SECTOR; a < STAMP; ++a)
+                    assert(!((flash[a] ^ start[a]) & first_install_bits(a, start[a])));
+
+            // From now on it is a KLEANFW like any other.
+            static uint8_t after[sizeof(flash)];
+            memcpy(after, flash, sizeof(flash));
+            SETTINGS_InitEEPROM();
+            assert(!memcmp(after, flash, sizeof(flash)));
+        }
+    }
 }
 
 // F+1 on the 470 MHz band: RX and TX go to 1 GHz, the selection stays and
@@ -3847,6 +3932,7 @@ int main(void)
     test_demodulators();
     test_sweep_receiver();
     test_profile_storage();
+    test_first_install();
     test_main_filters();
     test_jump_to_1ghz();
     test_keys_during_scan();
