@@ -30,9 +30,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ### Added
 
-- **HOP on a weak signal**: a burst with a single wrong bit is corrected and used,
-  so more overs start in step. By calculation, with 1% of the bits wrong the
-  chance goes from 62% to 86%.
+- **HOP on a weak signal**: a burst with a single wrong bit in its data is corrected
+  and used, so more overs start in step. By calculation, with 1% of the bits wrong
+  the chance goes from 62% to 86%.
 - **Answer in the clear after a HOP over**: whoever answered without the scrambler
   less than 2 s after a HOP over was heard scrambled from start to end. The radio
   now leaves the HOP session 0.5 s after the over, if **STE** is ON in both radios,
