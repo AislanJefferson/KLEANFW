@@ -43,7 +43,7 @@ typedef struct {
     uint8_t  rx_wait;   /* RX: sync seen, waiting for first FIFO     */
     uint8_t  stamp_ok;  /* stamp from the REG_0C spin (~1 ms), not a late sync */
     uint8_t  ref_idx;
-    uint8_t  ref_ok;
+    uint8_t  ref_ok;    /* RX: ref_* are valid; 2: drift measured too */
     uint8_t  rs_mute;   /* RX: audio output muted for a resync burst */
     uint8_t  watching;  /* SCR_HOP_Watching(), see SCR_HOP_UpdateWatching() */
     int16_t  adj;       /* RX: TX/RX clock ratio - 1, Q16 (0 on TX)  */
