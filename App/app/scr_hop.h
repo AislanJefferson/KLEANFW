@@ -43,7 +43,7 @@ typedef struct {
     uint8_t  rx_wait;   /* RX: sync seen, waiting for first FIFO     */
     uint8_t  stamp_ok;  /* stamp from the REG_0C spin (~1 ms), not a late sync */
     uint8_t  ref_idx;
-    uint8_t  ref_ok;
+    uint8_t  ref_ok;    /* RX: ref_* are valid; 2: drift measured too */
     uint8_t  rs_mute;   /* RX: audio output muted for a resync burst */
     uint8_t  watching;  /* SCR_HOP_Watching(), see SCR_HOP_UpdateWatching() */
     int16_t  adj;       /* RX: TX/RX clock ratio - 1, Q16 (0 on TX)  */
@@ -68,6 +68,8 @@ void SCR_HOP_TxBurst(uint16_t idx);
 /* Validate the first 4 FIFO words of a received burst and start hopping.
  * precise: stamp_ms came from the REG_0C spin (used for drift tracking). */
 bool SCR_HOP_RxStart(const uint16_t *words, uint32_t stamp_ms, bool precise);
+/* An RX session is in one of the slots where the TX sends a burst. */
+bool SCR_HOP_InResyncSlot(void);
 void SCR_HOP_Stop(void);
 void SCR_HOP_Tick(void);
 /* HOP is active on this VFO: same rule as RADIO_ApplyScramble() (FM only,

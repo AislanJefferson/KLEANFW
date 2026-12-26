@@ -967,6 +967,13 @@ static void MSG_RF_ArmSidecarIfIdle(void)
     /* Exact Aircopy FSK RX setup, but without BK4819_ResetFSK() or BK4819_RX_TurnOn(). */
     BK4819_SetupAircopy();
     BK4819_WriteRegister(BK4819_REG_5D, MSG_RF_REG5D_LEN_100_BYTES);
+    /* The reset drops the notices of the chip. Serve first those that came after
+     * the main loop looked: without the one of the squelch opening, the rest of
+     * the over is silent. Most of all on a HOP channel, armed with a signal on
+     * it, where SCR_HOP_Tick() has just held the loop for 20 ms if a hop was
+     * due. Those of the modem do not count until it is armed. */
+    if (!gRxIdleMode)
+        CheckRadioInterrupts();
     BK4819_WriteRegister(BK4819_REG_02, 0x0000);
     MSG_RF_EnsureFskIrqMask();
     BK4819_WriteRegister(BK4819_REG_59, MSG_RF_REG59_RX_CLEAR);
@@ -1921,16 +1928,27 @@ void MSG_RF_OnRadioInterrupt(uint16_t status)
 #ifdef ENABLE_GOGUFW_CRYPTO
         if (gScrHop.rx_wait) {
             gScrHop.rx_wait = 0;
-            if (s_rx_words == 4u && SCR_HOP_RxStart(g_FSK_Buffer, gScrHop.stamp,
-                                                     gScrHop.stamp_ok)) {
-                /* Seed burst: drop the capture and give the audio back. */
+            const bool seed = SCR_HOP_RxStart(g_FSK_Buffer, gScrHop.stamp,
+                                              gScrHop.stamp_ok);
+            /* A seed burst, or nothing for the Messenger either (its parser
+             * only takes the header in words 0 to 2): a burst that arrived
+             * damaged, or with another CryKey. Drop the capture: it would run
+             * for the 100 bytes of REG_5D, over the repeat burst 0.5 s later. */
+            if (seed || (g_FSK_Buffer[0] != 0xABCDu && g_FSK_Buffer[1] != 0xABCDu &&
+                         g_FSK_Buffer[2] != 0xABCDu)) {
                 s_rx_capture_active = false;
-                s_rx_stale_ticks = 0;
                 s_rx_words = 0;
                 gFSKWriteIndex = 0;
                 MSG_RF_KeepFskRxEnabled();
-                SYSTEM_DelayMs(20);   // burst CRC tail stays muted
-                MSG_RF_RestoreFskAudioMute();
+                /* Give the audio back, also after a damaged resync of the
+                 * running session, whose clock is still good. Without a session
+                 * it stays muted, and s_rx_stale_ticks keeps Dual/Full Watch on
+                 * this channel for the repeat burst. */
+                if (seed || SCR_HOP_InResyncSlot()) {
+                    s_rx_stale_ticks = 0;
+                    SYSTEM_DelayMs(20);   // burst CRC tail stays muted
+                    MSG_RF_RestoreFskAudioMute();
+                }
                 return;
             }
             if (g_FSK_Buffer[0] == 0xABCDu)

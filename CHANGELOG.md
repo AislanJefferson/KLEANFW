@@ -3,6 +3,28 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+### Fixed
+
+- **HOP after a damaged burst**: when a HOP burst arrived with errors, as it can
+  on a weak signal, the receiver went silent until the next good one: up to 8 s at
+  the start of an over, and up to 16 s later on, even if it was already in step.
+  The voice now goes on right after the burst, and a first burst with errors no
+  longer keeps the radio from using its repetition 0.5 s later, in Dual and Full
+  Watch too. With another CryKey the over stays mute, as before. What goes on the
+  air did not change: only the radio that listens needs this version.
+- **Whistle at the start of a HOP over**: on a channel with CTCSS or DCS, or when
+  the squelch opened late, the second burst could be heard. It is now silent.
+- **HOP over that went silent**: when the radio took something in a strong signal
+  for the end of the transmission, or `Sql` was changed during a HOP over, the rest
+  of that over could stay silent: 2 times in 100, in simulation. The radio now
+  notices that the signal is still there.
+- **HOP and saving a setting**: on a radio whose memory is slow to write, a setting
+  saved just as a burst arrived put the receiver's hops up to 0.3 s late, and the
+  start of every hop was heard scrambled until the next resync. It now keeps the
+  timing it already had. The first resync of an over, at 8 s, can still be affected.
+
 ## KLEANFW 0.5.1 — 2026-12-24
 
 Receiving a message no longer changes the W/N of the channel, and F4HWN's

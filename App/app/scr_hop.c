@@ -52,6 +52,7 @@
  * RX FIFO (threshold 4 words, REG_5E 0x3204) reports as "almost full".
  * 1200 bps -> 20/3 ms per byte. */
 #define HOP_ANCHOR_MS  (((16u + 4u + 8u) * 20u + 1u) / 3u)
+#define HOP_DATA_MS    ((8u * 20u) / 3u)     /* from the sync to that anchor */
 /* Whole burst on air: preamble + sync + 8 data + 2 CRC bytes. */
 #define HOP_BURST_MS   (((16u + 4u + 8u + 2u) * 20u + 2u) / 3u)
 /* RX audio output stays muted this long into a resync slot: the TX sends no
@@ -80,6 +81,12 @@ void SCR_HOP_Reset(void)
 static uint32_t resync_ms(uint32_t k)
 {
     return k < 2u ? k * HOP_SLOT_MS : HOP_RESYNC1_MS + (k - 2u) * HOP_RESYNC_MS;
+}
+
+bool SCR_HOP_InResyncSlot(void)
+{
+    return gScrHop.active && gScrHop.rx &&
+           (gScrHop.slot == 1u || (gScrHop.slot & 31u) == 16u);
 }
 
 static uint16_t carrier(uint32_t seed, uint32_t slot)
@@ -240,7 +247,8 @@ bool SCR_HOP_RxStart(const uint16_t *words, uint32_t stamp_ms, bool precise)
         return false;
 
     /* A new over (or another transmitter) starts without a clock correction. */
-    if (!gScrHop.active || !gScrHop.rx || gScrHop.seed != seed) {
+    const bool same = gScrHop.active && gScrHop.rx && gScrHop.seed == seed;
+    if (!same) {
         gScrHop.adj    = 0;
         gScrHop.ref_ok = 0;
     }
@@ -254,15 +262,30 @@ bool SCR_HOP_RxStart(const uint16_t *words, uint32_t stamp_ms, bool precise)
             const uint32_t m   = stamp_ms - gScrHop.ref_stamp;
             const int32_t  err = (int32_t)(n - m);
             const uint32_t a   = err < 0 ? (uint32_t)-err : (uint32_t)err;
-            if (a <= HOP_DRIFT_DEAD_MS)
-                gScrHop.adj = 0;
-            else if (n > HOP_SLOT_MS && a <= n / 32u)   // not the 0.5 s repeat pair
-                gScrHop.adj = (int16_t)((err * 65536) / (int32_t)m);
+            if (n > HOP_SLOT_MS && a <= n / 32u) {   // not the 0.5 s repeat pair
+                gScrHop.ref_ok = 2;
+                gScrHop.adj    = a <= HOP_DRIFT_DEAD_MS ? 0 :
+                                 (int16_t)((err * 65536) / (int32_t)m);
+            }
         } else {
             gScrHop.ref_stamp = stamp_ms;
             gScrHop.ref_idx   = idx;
             gScrHop.ref_ok    = 1;
         }
+    } else if (same && (idx == 1u || gScrHop.ref_ok > 1u)) {
+        /* Late stamp: the main loop was busy (a setting being saved), and the
+         * burst ended at some moment between its last look at the chip (just
+         * before last_rx) and now. Take that moment from the running clock,
+         * within these limits: the stamp alone puts the clock back by the whole
+         * delay, until the next resync. Not before the drift is measured, but
+         * for the repeat burst, 0.5 s after a stamp: that clock may be off by
+         * more than the delay. */
+        int32_t ago = (int32_t)(elapsed() - resync_ms(idx) - HOP_POS_MS);
+        const int32_t max = (int32_t)(stamp_ms - gScrHop.last_rx - HOP_DATA_MS);
+        if (ago > max)
+            ago = max;
+        if (ago > 0)
+            stamp_ms -= (uint32_t)ago;
     }
     start(seed, stamp_ms, resync_ms(idx) + HOP_POS_MS, true);
     return true;
@@ -366,7 +389,7 @@ void SCR_HOP_Tick(void)
          * its mic and sends the burst, which the descrambler would play as a
          * whistle. Mute the audio output (REG_47, not the REG_48 gain that the
          * guard and the Messenger save and restore) until HOP_RS_MUTE_MS. */
-        if (gScrHop.slot == 1u || (gScrHop.slot & 31u) == 16u) {
+        if (SCR_HOP_InResyncSlot()) {
             gScrHop.rs_mute = 1;
             BK4819_SetAF(BK4819_AF_MUTE);
         }
