@@ -967,6 +967,13 @@ static void MSG_RF_ArmSidecarIfIdle(void)
     /* Exact Aircopy FSK RX setup, but without BK4819_ResetFSK() or BK4819_RX_TurnOn(). */
     BK4819_SetupAircopy();
     BK4819_WriteRegister(BK4819_REG_5D, MSG_RF_REG5D_LEN_100_BYTES);
+    /* The reset drops the notices of the chip. Serve first those that came after
+     * the main loop looked: without the one of the squelch opening, the rest of
+     * the over is silent. Most of all on a HOP channel, armed with a signal on
+     * it, where SCR_HOP_Tick() has just held the loop for 20 ms if a hop was
+     * due. Those of the modem do not count until it is armed. */
+    if (!gRxIdleMode)
+        CheckRadioInterrupts();
     BK4819_WriteRegister(BK4819_REG_02, 0x0000);
     MSG_RF_EnsureFskIrqMask();
     BK4819_WriteRegister(BK4819_REG_59, MSG_RF_REG59_RX_CLEAR);

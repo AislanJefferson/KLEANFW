@@ -1245,7 +1245,7 @@ static uint8_t DualwatchWindowsAfterCurrent(void)
     return 1u;
 }
 
-static void CheckRadioInterrupts(void)
+void CheckRadioInterrupts(void)
 {
     if (SCANNER_IsScanning())
         return;
