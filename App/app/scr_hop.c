@@ -171,6 +171,9 @@ void SCR_HOP_TxBurst(uint16_t idx)
         gScrHop.active = 0;
         gScrHop.adj    = 0;
     }
+    /* The red LED tells when to talk: off from here until the mic is back for
+     * good, after the repeat burst (~0.8 s) and after each resync. */
+    BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, false);
     BK4819_EnterTxMute();   // silent setup, as the tone routines do
     BK4819_DisableScramble();
     /* HOP voice always runs Wide (RADIO_GetFmBandwidth). Same narrow-lock as
@@ -234,6 +237,7 @@ void SCR_HOP_TxBurst(uint16_t idx)
         /* A late tick runs the resync before the slot switch: catch up. */
         gScrHop.slot = (uint16_t)(elapsed() / HOP_SLOT_MS);
         SCR_HOP_Apply(true);
+        BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, true);
     } else
         start(seed, t_start + HOP_ANCHOR_MS, HOP_POS_MS, false);
     BK4819_ExitTxMute();

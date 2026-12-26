@@ -1296,10 +1296,10 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 
 - Enquanto o HOP está ativo, o canal opera sempre em **WIDE** (25 kHz) no TX e no RX, seja qual for o `W/N` do canal ou o `SetNFM`. Assim os dois lados sempre usam o mesmo filtro. Na tela aparece `W`. O `W/N` gravado não muda e volta a valer quando o HOP é desligado. A ação **WIDE NARROW** dá bipe duplo num canal HOP. As mensagens do Messenger e o burst continuam saindo com o desvio estreito de sempre.
 - O burst é lido pelo receptor do Messenger, que `MsgRx = OFF` ou `VOX` ligado desligam. Por isso, enquanto o HOP está ativo, o rádio põe **`MsgRx = ON`** e **`VOX = OFF`** e grava os dois, assim que estiver parado (fora de RX e TX). O HOP está ativo quando o canal em escuta ou o de TX está em HOP (com Dual/Full Watch, também o VFO A ou B), fora de scan. Nesse tempo o menu (`MsgRx`, `VOX`) e a ação **VOX** dão bipe duplo (mudo com `Beep` OFF). Ao sair do HOP os dois continuam assim; mude de novo se quiser.
-- A cada PTT, o rádio envia a semente num curto **burst FSK** (cerca de 0,25 s) e o repete 0,5 s depois, porque o receptor FSK do UV-K1 às vezes perde um quadro isolado. Quem perdeu o primeiro sincroniza no segundo. O microfone fica mudo durante os dois bursts e só se abre por cerca de 0,2 s entre eles: **espere cerca de 1 s depois de apertar o PTT antes de falar**.
+- A cada PTT, o rádio envia a semente num curto **burst FSK** (cerca de 0,25 s) e o repete 0,5 s depois, porque o receptor FSK do UV-K1 às vezes perde um quadro isolado. Quem perdeu o primeiro sincroniza no segundo. O microfone fica mudo durante os dois bursts e só se abre por cerca de 0,2 s entre eles: **só fale quando o LED vermelho acender**, cerca de 0,8 s depois de apertar o PTT. O rádio já está transmitindo antes disso.
 - A portadora salta entre **8 valores de 2600 a 3500 Hz** (128,6 Hz entre eles), a faixa inteira que o chip permite.
 - A ordem é escolhida para ficar longe de um scrambler fixo: cada valor sai uma vez a cada 4 s, e a portadora seguinte fica a pelo menos 386 Hz da anterior (257 Hz dois slots depois), exceto na troca de bloco, que cai num resync silenciado. Um rádio com scrambler fixo, em qualquer valor, passa a pegar em geral só trechos curtos e soltos de fala, em vez dos longos trechos quase claros de antes.
-- Aos **8 s** de TX e depois a cada **16 s** (24 s, 40 s…), um novo burst ressincroniza os receptores. O microfone fica mudo cerca de 0,3 s em cada um, e o receptor fica em silêncio nesse instante (em vez de tocar o tom de dados).
+- Aos **8 s** de TX e depois a cada **16 s** (24 s, 40 s…), um novo burst ressincroniza os receptores. O microfone fica mudo cerca de 0,3 s em cada um, com o LED vermelho apagado, e o receptor fica em silêncio nesse instante (em vez de tocar o tom de dados).
 - No RX, um leve "tique" a cada 0,5 s é normal (o áudio é silenciado ±8 ms em cada troca).
 - O receptor tolera desvanecimentos: a sessão só termina 2 s após o último sinal. Quando o câmbio acaba de fato, com `STE` ON nos dois rádios, ela termina em 0,5 s, e uma resposta sem scrambler é ouvida em claro.
 - **Sincronismo na tela**: o ícone de onda dupla fica **invertido** enquanto a sessão HOP está ativa naquele VFO. No RX isso significa que o burst foi recebido e conferido; no TX, que foi enviado. Com o ícone normal num câmbio HOP, o receptor não sincronizou: confira os requisitos abaixo e espere o próximo resync (até 16 s).
@@ -1933,7 +1933,7 @@ O módulo CHIRP é licenciado pela GNU GPL v2 ou posterior (`LICENSE-GPL-2.0.txt
 
 - Combine a mesma **CryKey** em todos os rádios do grupo **antes** da atividade e confira trocando uma mensagem.
 - Lembre que indicativo, ACK, PING/PONG e tensão da bateria vão **em claro**.
-- **HOP**: aperte o PTT, espere cerca de 1 s e só então fale. Em câmbios longos, espere a pausa curta aos 8 s e depois a cada 16 s.
+- **HOP**: aperte o PTT e só fale quando o LED vermelho acender, cerca de 0,8 s depois. Em câmbios longos ele apaga por cerca de 0,3 s aos 8 s e depois a cada 16 s: espere ele voltar.
 - Quem entra no meio de um câmbio HOP ouve embaralhado por até 16 s: isso é normal.
 - Com **scrambler fixo** em N/N+, portadoras altas (como 3200 Hz) cortam os graves da voz: prefira as mais baixas ou use Wide. O **HOP** não tem esse problema, porque opera sempre em Wide, mas ocupa um canal de 25 kHz mesmo num canal programado como N/N+.
 
@@ -2017,7 +2017,7 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | Tons/offset sumiram ao digitar uma frequência | Frequência digitada entra em simplex limpo | Configure tons e offset depois de digitar, ou use F+1 a partir de um canal |
 | HOP sai embaralhado | Receptor perdeu o burst (entrou no meio do câmbio), ou entrou no canal HOP durante um câmbio com MsgRx OFF ou VOX ON gravados (o rádio só os ajusta quando o RX acaba) | Confira os requisitos da seção 12.3 e espere o próximo resync (até 16 s) |
 | HOP sai mudo (ou embaralhado) o câmbio todo | CryKey diferente, sinal fraco (os dois bursts do início chegaram com erros), firmware de versão anterior em um dos rádios (outra sequência de HOP), ou canal do receptor fora de HOP (Scramb ≠ HOP ou ScraEn OFF) com MsgRx ON: o burst é tratado como mensagem e o áudio costuma ficar mudo até o sinal acabar (com CTCSS/DCS no receptor pode sair embaralhado) | Use a mesma CryKey, a mesma versão do firmware e Scramb = HOP no canal de RX |
-| Início da fala cortado no HOP | Mic mudo durante os dois bursts do início | Espere cerca de 1 s após o PTT |
+| Início da fala cortado no HOP | Mic mudo durante os dois bursts do início | Só fale quando o LED vermelho acender, cerca de 0,8 s após o PTT |
 | F+0 só dá bipe duplo | Faltam `FMVFO.app` / `FMMemory.app` | Instale os dois |
 | F+4 / F+\* só dão bipe duplo | Falta `Search.app` | Instale-o |
 | `APP ERROR` ao abrir um app | App da API antiga, danificado ou que precisa de um recurso ausente (ex.: o AirCopy oficial) | Instale a versão compatível; veja as exceções na seção 19.3 |

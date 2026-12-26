@@ -34,6 +34,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
   less than 2 s after a HOP over was heard scrambled from start to end. The radio
   now leaves the HOP session 0.5 s after the over, if **STE** is ON in both radios,
   as it is by default.
+- **Red LED in HOP**: it tells when to talk. It stays off while the bursts cut the
+  microphone, for about 0.8 s after the PTT and 0.3 s at each resync. The radio is
+  already transmitting in that time.
 
 ## KLEANFW 0.5.1 — 2026-12-24
 
