@@ -700,24 +700,21 @@ void app_main(const app_api_t *api)
             held=APP_KEY_INVALID; heldMs=0; firedLong=false; dirty=true;
             waitRelease=true;
             invalidateRssi(); g.rssiTick=A->ticks_ms();
-            for(uint8_t i=0;i<5u;i++){ A->delay_ms(10); A->backlight_update(); }
-            continue;
+            goto pace;
         }
         uint8_t key=A->get_key();
         if(waitRelease){
-            if(key==APP_KEY_INVALID){
-                heldMs=(uint16_t)(heldMs+10u);             /* one 10 ms pass */
-                if(heldMs>=100u) waitRelease=false;
-            } else heldMs=0;
-            A->delay_ms(10); A->backlight_update();
-            continue;
+            heldMs=(uint16_t)(heldMs+50u);
+            if(key!=APP_KEY_INVALID) heldMs=0;
+            else if(heldMs>=100u) waitRelease=false;
+            goto pace;
         }
         bool rep=(key==APP_KEY_UP||key==APP_KEY_DOWN);
 
         if(key==APP_KEY_SAVER){
-            held=APP_KEY_INVALID; heldMs=0; firedLong=false;
-            A->delay_ms(10); A->backlight_update();
-            continue;
+            /* The saver may go away without a key: draw this screen again. */
+            held=APP_KEY_INVALID; heldMs=0; firedLong=false; dirty=true;
+            goto pace;
         } else if(key==APP_KEY_WAKE||key==APP_KEY_PTT){
             held=APP_KEY_INVALID; heldMs=0; firedLong=false; dirty=true;
         } else if(key==APP_KEY_INVALID){
@@ -755,8 +752,11 @@ void app_main(const app_api_t *api)
         }
 
         if(dirty){ show(); dirty=false; }
+    pace:
         /* Keep the resident 10 ms fade cadence while retaining this app's
-         * existing 50 ms key/scan state-machine tick. */
+         * existing 50 ms key/scan state-machine tick. Every pass takes the
+         * same time: fm_radio_service() counts passes, and a false opening of
+         * the squelch after tuning must stay inside its guard. */
         for(uint8_t i=0;i<5u;i++){
             A->delay_ms(10);
             A->backlight_update();
