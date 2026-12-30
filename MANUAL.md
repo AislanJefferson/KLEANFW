@@ -115,6 +115,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 | `SetMet` / `SetGUI` | CLASSIC / TINY |
 | `ScPri` / `PriCh1` | ON / canal 1024, criado com 146.520 MHz. Se o canal 1024 já estiver em uso, ele e o `PriCh1` não mudam |
 | `F Lock` | STOCK |
+| Rádio FM | Banda de 87,5–108 MHz. Se já houver um ajuste de FM gravado, ele não muda |
 
 O rádio sabe que é a primeira instalação pela versão gravada na memória, que não existe ou é de outro firmware. Isso acontece:
 
@@ -1061,7 +1062,7 @@ Configure em **Keys → F1Shrt, F1Long, F2Shrt, F2Long, M Long** (ou pelo CHIRP)
 | **NONE** | Nada |
 | **FLASH LIGHT** | Liga/desliga a lanterna |
 | **POWER** | Avança a potência (LOW1 → HIGH) e salva no canal |
-| **MONITOR** | Abre/fecha o squelch |
+| **MONITOR** | Abre/fecha o squelch. Abrir um app pelo F+7 desliga o MONITOR |
 | **SCAN** | Inicia o scan · durante o scan de memória, troca de lista |
 | **VOX** | Liga/desliga o VOX. Com o HOP ativo dá bipe duplo, mudo com `Beep` OFF, e não muda nada |
 | **FM RADIO** | Abre o rádio FM (igual a F+0) |
@@ -1398,8 +1399,9 @@ Requer **os dois** apps `FMVFO.app` e `FMMemory.app`. Sem eles, F+0 não abre na
 
 ### 15.1 Abrir e fechar
 
-- **F + 0** abre o último modo usado (VFO ou Memória).
+- **F + 0** abre o último modo usado (VFO ou Memória). Com o **MONITOR** ligado, não abre.
 - **EXIT** ou **F + 0** fecham e voltam exatamente à tela e ao modo VFO/MR de onde você saiu.
+- Na primeira instalação, o FM abre em **87,5–108 MHz**. Quem atualizou o firmware sem nunca ter usado o FM começa em 64–76 MHz: troque a banda com **F+1**.
 
 ### 15.2 Teclas
 
@@ -1410,19 +1412,27 @@ Requer **os dois** apps `FMVFO.app` e `FMMemory.app`. Sem eles, F+0 não abre na
 | **\*** | Scan manual (UP/DOWN continua em qualquer direção) |
 | **MENU** | Menu FM: Save e Live RSSI (VFO, abre no Save) ou Live RSSI/Name/Delete (Memória). Com o menu aberto só UP/DOWN, MENU e EXIT funcionam |
 | **EXIT** | Apaga dígito / fecha menu / para o scan / sai |
-| **F+1** ou segurar **1** | Troca a banda (4 bandas configuráveis) |
+| **F+1** ou segurar **1** | Troca a banda: 87,5–108, 76–108, 76–90 ou 64–76 MHz |
 | **F+3** ou segurar **3** | Alterna FM VFO ↔ FM Memória |
 | **F+\*** ou segurar **\*** | Scan automático (confirme com MENU ou \*); durante um scan, para o scan |
+| **PTT** | Fecha o FM durante uma chamada (seção 15.4). Com o FM tocando, não faz nada |
 | **F+0** ou segurar **0** | Sai |
 
 ### 15.3 Recursos
 
 - 48 memórias com nome (renomear e apagar pelo menu, editor da seção 23).
-- **Salvar no VFO**: MENU, MENU abre o Ch Save e um terceiro MENU grava. O Ch Save abre na memória que já tem a frequência, senão na primeira vazia, senão no CH-01. UP/DOWN ou 2 dígitos escolhem outra. Uma memória ocupada aparece como `05 - NOME` (ou `05 - 101.5` sem nome); `CH-05` é memória vazia. Salvar de novo a mesma frequência mantém o nome.
+- **Salvar no VFO**: MENU, MENU abre o Ch Save e um terceiro MENU grava. O Ch Save abre na memória que já tem a frequência, senão na primeira vazia, senão no CH-01. UP/DOWN ou 2 dígitos escolhem outra. Uma memória ocupada aparece como `05 - NOME` (ou `05 - 101.5` sem nome); `CH-05` é memória vazia. Salvar de novo a mesma frequência mantém o nome. Com um só dígito digitado, qualquer outra tecla apenas o apaga: o MENU sempre grava na memória que está na tela.
 - O cabeçalho do VFO mostra `VFO CH05` quando a frequência sintonizada já está salva. F+3 fica no VFO se a banda não tem memórias.
-- O scan automático para no fim da banda selecionada.
-- **LIVE RSSI**: medidor de sinal atualizado continuamente.
+- **Scan automático**: percorre a banda selecionada uma vez, do início ao fim, e troca as memórias pelas estações encontradas. UP/DOWN e F+1 não agem enquanto ele roda. Se não achar nenhuma, o FM abre no VFO.
+- **LIVE RSSI**: medidor de sinal atualizado continuamente. Em OFF, o sinal é medido uma vez a cada sintonia.
+
+### 15.4 Chamadas com o FM aberto
+
 - Se o canal de rádio selecionado receber sinal, o FM cede a tela e o áudio. Cinco segundos após o fim da recepção, o FM volta no mesmo modo, banda e frequência.
+- Isso vale também com o scan manual parado numa estação. Só enquanto um scan procura estações o rádio não interrompe.
+- **Para responder**: aperte o **PTT** durante a chamada ou nesses cinco segundos. O primeiro aperto fecha o FM e **não transmite**; solte e aperte de novo para falar. **EXIT** também fecha.
+- **Para o PTT não fechar o FM**: bloqueie o teclado com o FM aberto (segure **F**). Bloqueado, o PTT não faz nada, em qualquer opção do `SetLck`, e só o **EXIT** fecha o FM durante a chamada.
+- **Com o FM aberto, o rádio não recebe mensagens** do Messenger nem responde a elas, e uma chamada em **HOP** chega embaralhada. Feche o FM para usar os dois.
 
 ---
 
@@ -1976,7 +1986,7 @@ O módulo CHIRP é licenciado pela GNU GPL v2 ou posterior (`LICENSE-GPL-2.0.txt
 - Grave as frequências do grupo em canais de memória e use **listas de scan** (`ChList`) para separar grupos de canais.
 - Use **PriCh1/PriCh2** com Full Watch para nunca perder o canal principal do grupo.
 - Use **Search + SAVE** para gravar rapidamente frequência e tom de um rádio desconhecido.
-- Instale `FMVFO.app` e `FMMemory.app` **juntos**; com só um deles a troca de modo fica incompleta.
+- Instale `FMVFO.app` e `FMMemory.app` **juntos** e da mesma versão. Só com o `FMVFO.app`, o rádio FM funciona no VFO, mas não abre as memórias.
 
 ---
 

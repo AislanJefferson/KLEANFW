@@ -3,6 +3,51 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+Broadcast FM: calls are no longer missed while a scan is stopped on a station, the
+auto scan and Ch Save keep the right stations, and PTT answers a call. **Install both
+FM apps again**, `FMVFO.app` and `FMMemory.app` 3.6.4: most of this is in them.
+
+### Fixed
+
+- **Calls while an FM scan is stopped**: after `*` stopped on a station, the selected
+  channel stayed silent until EXIT. A call now interrupts FM there too. When FM comes
+  back, UP/DOWN goes on with the scan.
+- **FM silent for 5 seconds**: this could happen right after opening FM, or when it
+  came back from a call, with nothing on the channel.
+- **FM auto scan**: UP, DOWN and F+1 changed its direction or its band halfway, and the
+  memories ended up with repeated or missing stations. They now do nothing until it
+  ends. An auto scan that finds no station in FM Memory goes to FM VFO.
+- **Ch Save in FM**: with only one digit typed, MENU saved over a memory that was not
+  on the screen. Now any key other than a digit only drops it. Over a memory in use,
+  the box asks `SAVE?` instead of repeating its name.
+- **FM signal bars**: they could show the level of the station before, and with
+  **Live RSSI** OFF they stayed that way.
+- **FM manual scan**: its first step was too quick and could skip the next station.
+- **Typing an FM frequency**: `9`, EXIT, `1` `0` `1` `3` did not tune 101.3.
+- **FM without `FMMemory.app`**: an auto scan or F+3 closed FM, and F+0 did not open it
+  any more. FM now stays in the VFO. Both apps are still needed to use the memories.
+- **Battery icon in FM**: it kept showing the charge of when FM was opened.
+- **MONITOR and apps**: with MONITOR on, the first call received after opening an app
+  from F+7 never ended, even after leaving the app, and FM did not come back. Opening
+  an app now turns MONITOR off.
+- **FM right after a HOP call**: opened during the call or just after it, FM played with
+  the noise of the empty channel on top, until the next call.
+- **Memory wear**: an FM auto scan writes less to the radio's memory when no station
+  has a name.
+
+### Added
+
+- **PTT answers a call in FM**: during a call that interrupted FM, and in the 5 seconds
+  after it, PTT closes FM. That press does not transmit: release it and press again to
+  talk. With the keypad locked (hold `F`), PTT does nothing and only EXIT closes FM.
+
+### Changed
+
+- **FM band of a first install**: 87.5–108 MHz, instead of 64–76 MHz. An upgrade does
+  not change the band: if FM opens at 64 MHz, press F+1.
+
 ## KLEANFW 0.5.2 — 2026-12-26
 
 HOP no longer goes silent for seconds after a damaged burst, more of its overs start

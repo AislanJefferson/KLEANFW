@@ -1674,6 +1674,20 @@ static bool app_fm_names_valid(void)
            h.count == APP_FM_CH_MAX;
 }
 
+/* No name in any place, as an erase leaves them. Zeros do not count: a name
+ * could not be written over them without an erase. */
+static bool app_fm_names_blank(void)
+{
+    uint32_t name[APP_FM_NAME_LEN / sizeof(uint32_t)];
+    for (uint32_t i = 0u; i < APP_FM_CH_MAX; i++) {
+        PY25Q16_ReadBuffer(APP_FM_NAMES_ADDR + sizeof(app_fm_names_store_t) +
+                           i * APP_FM_NAME_LEN, name, sizeof(name));
+        if ((name[0] & name[1] & name[2] & name[3]) != 0xFFFFFFFFu)
+            return false;
+    }
+    return true;
+}
+
 static uint8_t app_fm_rssi_raw(void)
 {
     return (uint8_t)BK1080_REG_10_GET_RSSI(BK1080_ReadRegister(BK1080_REG_10));
@@ -1722,7 +1736,8 @@ static void app_fm_names_commit(void)
     if (!app_state.fm_names_erase && !app_state.fm_name_pending)
         return;
 
-    if (app_state.fm_names_erase || !app_fm_names_valid()) {
+    if (!app_fm_names_valid() ||
+        (app_state.fm_names_erase && !app_fm_names_blank())) {
         const app_fm_names_store_t h = {
             APP_FM_NAMES_MAGIC, 1u, APP_FM_CH_MAX, {0}
         };
@@ -1796,6 +1811,13 @@ static void app_fm_live_rssi(bool *enabled, bool write)
 
 static bool app_fm_radio_service(uint16_t fm_freq, uint8_t fm_band, bool fm_scanning)
 {
+    /* The 500 ms slice that measures the battery does not run under an app, and
+     * its icon would stay as it was when FM opened. The status line is drawn
+     * again below: one reading every 32 calls, about 2 s. */
+    static uint8_t battery_divider;
+    if ((++battery_divider & 31u) == 0u)
+        BATTERY_Sample(false);
+
     /* Match the resident FM priority rule: an FM band scan is sovereign, but
      * otherwise the selected transceiver channel may interrupt Broadcast FM. */
     if (fm_scanning) {
@@ -2936,6 +2958,10 @@ static uint8_t app_prepare_overlay(uint8_t slot)
     gEeprom.RX_VFO = gEeprom.TX_VFO;
     gRxVfo         = gTxVfo;
     gCurrentVfo    = gTxVfo;
+
+    /* Monitor ends here. With the flag left on, the next reception would be
+     * taken for Monitor, inside the app or after it, and never end. */
+    gMonitor = false;
 
     /* CTCSS and DCS only exist in FM: Search always gets the FM receiver.
      * Nothing sets the demodulator again while an app is open. */

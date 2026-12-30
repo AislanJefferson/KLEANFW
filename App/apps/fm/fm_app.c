@@ -104,7 +104,10 @@ static char *put_t(char *o, uint16_t off){ A->asset_read(off,o,TEXT_MAX); while(
 
 static void bandLimits(void){ g.lo=A->fm_lo(g.st.band); g.hi=A->fm_hi(g.st.band); }
 static uint16_t wrap(uint16_t f){ if(f<g.lo)return g.hi; if(f>g.hi)return g.lo; return f; }
-static void tune(void){ A->fm_set_freq(g.st.freq_playing, g.st.band); }
+/* The BK1080 keeps the RSSI of the last frequency until it settles on the new
+ * one: no bars until a reading 250 ms after each tuning. */
+static void invalidateRssi(void){ g.rssiLevel=0xFFu; g.rssiTick=A->ticks_ms(); }
+static void tune(void){ A->fm_set_freq(g.st.freq_playing, g.st.band); invalidateRssi(); }
 #ifdef FM_MEMORY_ONLY
 static void loadName(uint8_t channel)
 {
@@ -116,7 +119,6 @@ static void loadName(uint8_t channel)
 }
 #endif
 
-static void invalidateRssi(void){ g.rssiLevel=0xFFu; }
 static void sampleRssi(void)
 {
     uint8_t r=G->fm_rssi_raw(), level;
@@ -182,7 +184,13 @@ __attribute__((noinline)) static void line(int16_t x1,int16_t y1,int16_t x2,int1
 /* print_tiny with statusbar false and fill true, its only use here: the 5th
  * argument goes on the stack at every call otherwise. */
 __attribute__((noinline)) static void tiny(const char *t,uint8_t x,uint8_t y){ A->print_tiny(t,x,y,false,true); }
-__attribute__((noinline)) static void chainTo(uint16_t t){ char n[TEXT_MAX]; put_t(n,t); A->handoff(n,NULL,0); g.running=false; }
+__attribute__((noinline)) static void chainTo(uint16_t t){ char n[TEXT_MAX]; put_t(n,t);
+#ifdef FM_VFO_ONLY
+    if(!A->handoff(n,NULL,0)){ g.st.is_mr=false; return; }   /* no FM Memory in the radio: stay in the VFO */
+#else
+    A->handoff(n,NULL,0);
+#endif
+    g.running=false; }
 static void menuArrows(void)
 {
     for(uint8_t d=0;d<5u;d++){
@@ -252,7 +260,7 @@ static void draw(void)
     loadName(g.st.sel_ch);
 #endif
 #ifdef FM_VFO_ONLY
-    if(g.askSave){ put_t(b,T_SAVE); put_t(a,T_SAVE); label=a; }
+    if(g.askSave){ put_t(b,T_SAVE); label=b; }
     else
 #endif
     if(g.menuMode){
@@ -330,20 +338,19 @@ static void scanTuneNext(void)   /* FM_Tune(freq, scanState, false): step + mute
     A->fm_mute(true);
     g.st.freq_playing=wrap((uint16_t)(g.st.freq_playing+g.scanState));
     tune();
-    invalidateRssi();
     g.scanTimer=SCAN_SETTLE;
 }
 static void stopScan(void)       /* FM_PlayAndUpdate */
 {
-    if(g.autoScan){
-        g.st.is_mr=true; g.st.sel_ch=0;
-#ifdef FM_VFO_ONLY
-        chainTo(T_APP_MEM);
-#endif
-    }
-    if(!g.autoScan&&!g.st.is_mr) g.st.sel_freq=g.st.freq_playing;
+    if(g.autoScan){ g.st.is_mr=true; g.st.sel_ch=0; }
+    else if(!g.st.is_mr) g.st.sel_freq=g.st.freq_playing;
     g.scanState=0; g.autoScan=false; g.scanFound=false;
-    configChannel();
+    configChannel();                 /* an auto scan that found nothing leaves is_mr false */
+#ifdef FM_VFO_ONLY
+    if(g.st.is_mr) chainTo(T_APP_MEM);
+#else
+    if(!g.st.is_mr) chainTo(T_APP_VFO);
+#endif
     tune();
     A->fm_mute(false);
 }
@@ -354,7 +361,6 @@ static void scanStep(void)       /* FM_Play: one step when the settle timer expi
             if(!g.st.is_mr) g.st.sel_freq=g.st.freq_playing;
             g.scanFound=true;
             A->fm_mute(false);                       /* audio on */
-            invalidateRssi(); g.rssiTick=A->ticks_ms();
             return;
         }
         if(g.chPos<CHMAX) g.ch[g.chPos++]=g.st.freq_playing;
@@ -399,7 +405,7 @@ static void digit(uint8_t d)
 #ifdef FM_VFO_ONLY
             if(c<CHMAX) g.savePos=c;          /* only reached from Ch Save */
 #else
-            if(validCh(c)){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); invalidateRssi(); }
+            if(validCh(c)){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); }
 #endif
         }
         return;
@@ -409,7 +415,7 @@ static void digit(uint8_t d)
     if(g.inIdx==1 && g.inBox[0]>1){ g.inBox[1]=g.inBox[0]; g.inBox[0]=0; g.inIdx=2; }
     else if(g.inIdx>3){
         uint16_t f=(uint16_t)(g.inBox[0]*1000+g.inBox[1]*100+g.inBox[2]*10+g.inBox[3]); g.inIdx=0;
-        if(f>=g.lo && f<=g.hi){ g.st.sel_freq=f; g.st.freq_playing=f; tune(); invalidateRssi(); }
+        if(f>=g.lo && f<=g.hi){ g.st.sel_freq=f; g.st.freq_playing=f; tune(); }
     }
 }
 
@@ -504,16 +510,17 @@ static void upDown(int8_t step)
         return;
     }
 #endif
+    if(g.autoScan) return;                       /* one pass, from the bottom of the band to the top */
     if(g.scanState){ g.scanState=step; g.scanFound=false; scanTuneNext(); return; } /* continue scan, new direction */
 #ifdef FM_MEMORY_ONLY
     {
         uint8_t c=findNext((uint8_t)(g.st.sel_ch+step),step);
-        if(c!=0xFF && c!=g.st.sel_ch){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); invalidateRssi(); }
+        if(c!=0xFF && c!=g.st.sel_ch){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); }
     }
 #else
     {
-        g.st.sel_freq=wrap((uint16_t)(g.st.sel_freq+step));
-        g.st.freq_playing=g.st.sel_freq; tune(); invalidateRssi();
+        g.st.freq_playing=wrap((uint16_t)(g.st.freq_playing+step));
+        g.st.sel_freq=g.st.freq_playing; tune();
     }
 #endif
 }
@@ -537,7 +544,7 @@ static void cycleBand(void)
     for(uint8_t i=0;i<4u;i++){
         g.st.band=(uint8_t)((g.st.band+1u)&3u); bandLimits();
         uint8_t c=findNext(oldCh,+1);
-        if(c!=0xFF){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); invalidateRssi(); return; }
+        if(c!=0xFF){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); return; }
     }
     g.st.band=oldBand; g.st.sel_ch=oldCh; g.st.freq_playing=oldFreq; bandLimits();
     return;
@@ -545,7 +552,6 @@ static void cycleBand(void)
     g.st.band=(uint8_t)((g.st.band+1)&3u); bandLimits();
     if(g.st.freq_playing<g.lo||g.st.freq_playing>g.hi){ g.st.freq_playing=g.lo; g.st.sel_freq=g.lo; }
     tune();
-    invalidateRssi();
 #endif
 }
 /* F+key and long-press functions (band / VFO<->MR / auto-scan / quit). */
@@ -554,7 +560,7 @@ static void func(uint8_t key)
     g.inIdx=0;                                   /* F+key / long press drop a half-typed entry */
     switch(key){
         case APP_KEY_0:    g.running=false; break;
-        case APP_KEY_1:    cycleBand(); break;
+        case APP_KEY_1:    if(!g.autoScan) cycleBand(); break;
         case APP_KEY_3:    toggleMr(); break;
         case APP_KEY_STAR: if(g.scanState) stopScan(); else g.autoConfirm=true; break;   /* F+STAR toggles */
         default: break;
@@ -579,9 +585,10 @@ static void onShort(uint8_t key)
      * retained manual-scan direction, regardless of how saving was entered. */
     if(g.askSave){
         if(key<=APP_KEY_9) digit(key);
+        else if(g.inIdx) g.inIdx=0;              /* only shows again the memory that MENU will write */
         else if(key==APP_KEY_UP||key==APP_KEY_DOWN) upDown(A->nav_dir(key));
         else if(key==APP_KEY_MENU) menu();
-        else if(key==APP_KEY_EXIT){ if(g.inIdx)g.inIdx--;else g.askSave=false; }
+        else if(key==APP_KEY_EXIT) g.askSave=false;
         return;
     }
 #endif
@@ -614,7 +621,8 @@ static void onShort(uint8_t key)
         case APP_KEY_STAR: startManual(+1); break;
         case APP_KEY_MENU: menu(); break;
         case APP_KEY_EXIT:
-            if(g.inIdx) g.inIdx--;
+            /* the zero that digit() put before a 2..9 goes with it */
+            if(g.inIdx){ if(--g.inIdx==1u) g.inIdx=g.inBox[0]; }
             else if(g.scanState) stopScan();
             else g.running=false;
             break;
@@ -675,7 +683,6 @@ void app_main(const app_api_t *api)
 
     A->fm_enter(g.st.freq_playing,g.st.band);
     invalidateRssi();
-    g.rssiTick=A->ticks_ms();
 
     /* short = on release (held < ~0.5 s) · long = at the 0.5 s threshold ·
        UP/DOWN = immediate step on press, then auto-repeat while held. */
@@ -691,33 +698,46 @@ void app_main(const app_api_t *api)
         if(g.nameEdit){uint8_t p=g.namePos;nameKey(APP_KEY_INVALID,APP_TEXT_TICK_50MS);if(p!=g.namePos)dirty=true;}
 #endif
         /* Selected radio-channel RX temporarily owns audio and the LCD. The
-         * resident callback restores this exact FM frequency/mode after RX. */
-        if(G->fm_radio_service(g.st.freq_playing,g.st.band,g.scanState!=0)){
+         * resident callback restores this exact FM frequency/mode after RX.
+         * Only a scan that is stepping keeps it out, not one that has stopped
+         * on a station. */
+        const bool stepping=g.scanState&&!g.scanFound;
+        if(G->fm_radio_service(g.st.freq_playing,g.st.band,stepping)){
             /* RX may remain open indefinitely on noise or a digital signal.
              * Keep EXIT available so the modal overlay can never trap the
-             * user, and require a clean release before normal FM keys resume. */
-            if(A->get_key()==APP_KEY_EXIT) g.running=false;
+             * user, and require a clean release before normal FM keys resume.
+             * PTT closes FM as well, unless the keypad is locked: this press
+             * never transmits, the next one does. */
+            const uint8_t k=A->get_key();
+            if(k==APP_KEY_EXIT||(k==APP_KEY_PTT&&!(G->key_state(KEY_STATE_QUERY)&KEY_FLAG_LOCK))) g.running=false;
             held=APP_KEY_INVALID; heldMs=0; firedLong=false; dirty=true;
             waitRelease=true;
-            invalidateRssi(); g.rssiTick=A->ticks_ms();
-            for(uint8_t i=0;i<5u;i++){ A->delay_ms(10); A->backlight_update(); }
-            continue;
+            invalidateRssi();
+            goto pace;
         }
         uint8_t key=A->get_key();
         if(waitRelease){
-            if(key==APP_KEY_INVALID){
-                heldMs=(uint16_t)(heldMs+10u);             /* one 10 ms pass */
-                if(heldMs>=100u) waitRelease=false;
-            } else heldMs=0;
-            A->delay_ms(10); A->backlight_update();
-            continue;
+            heldMs=(uint16_t)(heldMs+50u);
+            if(key!=APP_KEY_INVALID) heldMs=0;
+            else if(heldMs>=100u) waitRelease=false;
+            goto pace;
         }
         bool rep=(key==APP_KEY_UP||key==APP_KEY_DOWN);
 
+        /* Non-blocking scan: one step each time the settle timer expires. Before
+         * the keys: a scan that starts in this pass waits its whole time. */
+        if(stepping){
+            /* Match resident FM: an active scan keeps the display awake. */
+            A->backlight_on();
+            if(g.scanTimer<=50) scanStep();
+            else g.scanTimer=(uint16_t)(g.scanTimer-50);
+            dirty=true;
+        }
+
         if(key==APP_KEY_SAVER){
-            held=APP_KEY_INVALID; heldMs=0; firedLong=false;
-            A->delay_ms(10); A->backlight_update();
-            continue;
+            /* The saver may go away without a key: draw this screen again. */
+            held=APP_KEY_INVALID; heldMs=0; firedLong=false; dirty=true;
+            goto pace;
         } else if(key==APP_KEY_WAKE||key==APP_KEY_PTT){
             held=APP_KEY_INVALID; heldMs=0; firedLong=false; dirty=true;
         } else if(key==APP_KEY_INVALID){
@@ -739,15 +759,6 @@ void app_main(const app_api_t *api)
             }
         }
 
-        /* non-blocking scan: one step each time the settle timer expires */
-        if(g.scanState&&!g.scanFound){
-            /* Match resident FM: an active scan keeps the display awake. */
-            A->backlight_on();
-            if(g.scanTimer<=50) scanStep();
-            else g.scanTimer=(uint16_t)(g.scanTimer-50);
-            dirty=true;
-        }
-
         if((!g.scanState||g.scanFound) && (g.liveRssi || g.rssiLevel==0xFFu) &&
            A->ticks_ms()-g.rssiTick>=250u){
             uint8_t old=g.rssiLevel; sampleRssi(); g.rssiTick=A->ticks_ms();
@@ -755,8 +766,11 @@ void app_main(const app_api_t *api)
         }
 
         if(dirty){ show(); dirty=false; }
+    pace:
         /* Keep the resident 10 ms fade cadence while retaining this app's
-         * existing 50 ms key/scan state-machine tick. */
+         * existing 50 ms key/scan state-machine tick. Every pass takes the
+         * same time: fm_radio_service() counts passes, and a false opening of
+         * the squelch after tuning must stay inside its guard. */
         for(uint8_t i=0;i<5u;i++){
             A->delay_ms(10);
             A->backlight_update();

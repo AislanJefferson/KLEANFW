@@ -14,7 +14,7 @@ a.text("T_FM", "FM")
 a.text("T_FM_RADIO", "FM RADIO")
 a.text("T_SAVE", "SAVE?")
 a.text("T_DEL", "DEL?")
-a.text("T_ASCAN", "A-SCAN(")
+a.text("T_ASCAN", "A-SCAN ")
 a.text("T_MSCAN", "M-SCAN")
 a.text("T_MR_CH", "MR(CH")
 a.text("T_APP_VFO", "FM VFO")   # app name for the hand-off; its tail is T_VFO

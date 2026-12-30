@@ -331,6 +331,17 @@ static void guard_mute(bool mute)
     }
 }
 
+/* End of a resync window. Only a radio that is listening gets its audio back.
+ * With the squelch closed, or the tone not found yet, it was silent before the
+ * window too, and the speaker may be playing Broadcast FM: APP_StartListening()
+ * turns the audio on when it is time. */
+static void end_resync_mute(void)
+{
+    gScrHop.rs_mute = 0;
+    if (gCurrentFunction == FUNCTION_RECEIVE || gCurrentFunction == FUNCTION_MONITOR)
+        BK4819_SetAF(BK4819_AF_FM);   // as RADIO_SetModulation() on FM
+}
+
 void SCR_HOP_Stop(void)
 {
     const bool rx_session = gScrHop.active && gScrHop.rx;
@@ -338,10 +349,8 @@ void SCR_HOP_Stop(void)
     gScrHop.active  = 0;
     gScrHop.rx_wait = 0;
     gUpdateDisplay  = true;   // back to the plain scrambler icon
-    if (gScrHop.rs_mute) {    // stopped inside a resync window
-        gScrHop.rs_mute = 0;
-        BK4819_SetAF(BK4819_AF_FM);
-    }
+    if (gScrHop.rs_mute)      // stopped inside a resync window
+        end_resync_mute();
     /* The RX VFO may already be a fixed-scrambler channel (channel change or
      * DW within the hang): restore its state instead of forcing REG_31<1> off. */
     if (rx_session)
@@ -405,10 +414,8 @@ void SCR_HOP_Tick(void)
     const uint32_t now      = elapsed();
     /* RX resync window over: the TX mic is back after its burst. An accepted
      * resync has re-anchored the clock, so this lands on the TX ms. */
-    if (gScrHop.rs_mute && now + HOP_SLOT_MS - boundary >= HOP_RS_MUTE_MS) {
-        gScrHop.rs_mute = 0;
-        BK4819_SetAF(BK4819_AF_FM);   // as RADIO_SetModulation() on FM
-    }
+    if (gScrHop.rs_mute && now + HOP_SLOT_MS - boundary >= HOP_RS_MUTE_MS)
+        end_resync_mute();
     if ((int32_t)(boundary - now) > (int32_t)(10u + HOP_GUARD_MS))
         return;
 

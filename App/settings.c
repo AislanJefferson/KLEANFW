@@ -142,6 +142,17 @@ static void SETTINGS_ApplyVersionChanges(uint8_t config[16])
         data[3] = ACTION_OPT_COMPANDER_RX;    // F2Shrt
         data[4] = ACTION_OPT_WN;              // F2Long
         PY25Q16_WriteBuffer(0x00A0A8, data, 5, false);
+
+#ifdef ENABLE_FMRADIO
+        // Broadcast FM starts at 87.5-108 MHz, in VFO mode with Live RSSI ON:
+        // an erased record reads as 64-76 MHz. Keep a record in use.
+        uint32_t fm;
+        PY25Q16_ReadBuffer(0x00A020, &fm, sizeof(fm));
+        if (fm == 0xFFFFFFFF) {
+            fm = 0xF8FFFFFF;
+            PY25Q16_WriteBuffer(0x00A020, &fm, sizeof(fm), false);
+        }
+#endif
     }
 
     config[4] &= 0xC0;  // Clear KEY_LOCK, MENU_LOCK and SET_KEY, keep SET_NAV.
