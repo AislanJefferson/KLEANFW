@@ -510,6 +510,7 @@ static void upDown(int8_t step)
         return;
     }
 #endif
+    if(g.autoScan) return;                       /* one pass, from the bottom of the band to the top */
     if(g.scanState){ g.scanState=step; g.scanFound=false; scanTuneNext(); return; } /* continue scan, new direction */
 #ifdef FM_MEMORY_ONLY
     {
@@ -559,7 +560,7 @@ static void func(uint8_t key)
     g.inIdx=0;                                   /* F+key / long press drop a half-typed entry */
     switch(key){
         case APP_KEY_0:    g.running=false; break;
-        case APP_KEY_1:    cycleBand(); break;
+        case APP_KEY_1:    if(!g.autoScan) cycleBand(); break;
         case APP_KEY_3:    toggleMr(); break;
         case APP_KEY_STAR: if(g.scanState) stopScan(); else g.autoConfirm=true; break;   /* F+STAR toggles */
         default: break;
