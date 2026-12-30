@@ -16,6 +16,9 @@ FM apps again**, `FMVFO.app` and `FMMemory.app` 3.6.4: most of this is in them.
   back, UP/DOWN goes on with the scan.
 - **FM silent for 5 seconds**: this could happen right after opening FM, or when it
   came back from a call, with nothing on the channel.
+- **FM on a channel with CTCSS/DCS**: a signal without the tone of the channel turned FM
+  off for as long as it lasted, and 5 seconds more, with nothing to hear. FM now goes on,
+  and only a call with the right tone interrupts it.
 - **FM auto scan**: UP, DOWN and F+1 changed its direction or its band halfway, and the
   memories ended up with repeated or missing stations. They now do nothing until it
   ends. An auto scan that finds no station in FM Memory goes to FM VFO.
