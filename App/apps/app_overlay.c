@@ -1796,6 +1796,13 @@ static void app_fm_live_rssi(bool *enabled, bool write)
 
 static bool app_fm_radio_service(uint16_t fm_freq, uint8_t fm_band, bool fm_scanning)
 {
+    /* The 500 ms slice that measures the battery does not run under an app, and
+     * its icon would stay as it was when FM opened. The status line is drawn
+     * again below: one reading every 32 calls, about 2 s. */
+    static uint8_t battery_divider;
+    if ((++battery_divider & 31u) == 0u)
+        BATTERY_Sample(false);
+
     /* Match the resident FM priority rule: an FM band scan is sovereign, but
      * otherwise the selected transceiver channel may interrupt Broadcast FM. */
     if (fm_scanning) {
