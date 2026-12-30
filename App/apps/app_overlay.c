@@ -2981,13 +2981,22 @@ static uint8_t app_prepare_overlay(uint8_t slot)
      * RADIO_SetTxParameters keys it, and dual watch may have left it on the
      * other VFO, so a TX app (APRS TX, Beacon, SSTV) would transmit there while
      * tx_freq() shows the selected one. Save all three pointers:
-     * radio apps such as BEAM temporarily replace them while they run. */
+     * radio apps such as BEAM temporarily replace them while they run.
+     *
+     * Broadcast FM only needs the receiver for the calls that interrupt it.
+     * Without dual watch, RX stays on the VFO that the main screen listens to:
+     * in CROSS BAND, the other one. */
     app_state.saved_rx_vfo = gEeprom.RX_VFO;
     app_state.saved_rx      = gRxVfo;
     app_state.saved_tx      = gTxVfo;
     app_state.saved_current = gCurrentVfo;
-    gEeprom.RX_VFO = gEeprom.TX_VFO;
-    gRxVfo         = gTxVfo;
+    const uint8_t id = app_shortcut_id(&h);
+    const bool fm = app_state.gogu_ext_allowed &&
+                    (id == APP_SHORTCUT_FM_VFO || id == APP_SHORTCUT_FM_MEMORY);
+    if (!fm || gEeprom.DUAL_WATCH != DUAL_WATCH_OFF) {
+        gEeprom.RX_VFO = gEeprom.TX_VFO;
+        gRxVfo         = gTxVfo;
+    }
     gCurrentVfo    = gTxVfo;
 
     /* Monitor ends here. With the flag left on, the next reception would be
@@ -2997,7 +3006,7 @@ static uint8_t app_prepare_overlay(uint8_t slot)
     /* CTCSS and DCS only exist in FM: Search always gets the FM receiver.
      * Nothing sets the demodulator again while an app is open. */
     const ModulationMode_t modulation = gTxVfo->Modulation;
-    if (app_shortcut_id(&h) == APP_SHORTCUT_SEARCH && app_state.gogu_ext_allowed)
+    if (id == APP_SHORTCUT_SEARCH && app_state.gogu_ext_allowed)
         gTxVfo->Modulation = MODULATION_FM;
     RADIO_SetupRegisters(true);
     gTxVfo->Modulation = modulation;
