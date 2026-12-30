@@ -705,8 +705,11 @@ void app_main(const app_api_t *api)
         if(G->fm_radio_service(g.st.freq_playing,g.st.band,stepping)){
             /* RX may remain open indefinitely on noise or a digital signal.
              * Keep EXIT available so the modal overlay can never trap the
-             * user, and require a clean release before normal FM keys resume. */
-            if(A->get_key()==APP_KEY_EXIT) g.running=false;
+             * user, and require a clean release before normal FM keys resume.
+             * PTT closes FM as well, unless the keypad is locked: this press
+             * never transmits, the next one does. */
+            const uint8_t k=A->get_key();
+            if(k==APP_KEY_EXIT||(k==APP_KEY_PTT&&!(G->key_state(KEY_STATE_QUERY)&KEY_FLAG_LOCK))) g.running=false;
             held=APP_KEY_INVALID; heldMs=0; firedLong=false; dirty=true;
             waitRelease=true;
             invalidateRssi();
