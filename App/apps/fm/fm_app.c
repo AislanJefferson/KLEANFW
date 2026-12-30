@@ -691,8 +691,11 @@ void app_main(const app_api_t *api)
         if(g.nameEdit){uint8_t p=g.namePos;nameKey(APP_KEY_INVALID,APP_TEXT_TICK_50MS);if(p!=g.namePos)dirty=true;}
 #endif
         /* Selected radio-channel RX temporarily owns audio and the LCD. The
-         * resident callback restores this exact FM frequency/mode after RX. */
-        if(G->fm_radio_service(g.st.freq_playing,g.st.band,g.scanState!=0)){
+         * resident callback restores this exact FM frequency/mode after RX.
+         * Only a scan that is stepping keeps it out, not one that has stopped
+         * on a station. */
+        const bool stepping=g.scanState&&!g.scanFound;
+        if(G->fm_radio_service(g.st.freq_playing,g.st.band,stepping)){
             /* RX may remain open indefinitely on noise or a digital signal.
              * Keep EXIT available so the modal overlay can never trap the
              * user, and require a clean release before normal FM keys resume. */
@@ -710,6 +713,16 @@ void app_main(const app_api_t *api)
             goto pace;
         }
         bool rep=(key==APP_KEY_UP||key==APP_KEY_DOWN);
+
+        /* Non-blocking scan: one step each time the settle timer expires. Before
+         * the keys: a scan that starts in this pass waits its whole time. */
+        if(stepping){
+            /* Match resident FM: an active scan keeps the display awake. */
+            A->backlight_on();
+            if(g.scanTimer<=50) scanStep();
+            else g.scanTimer=(uint16_t)(g.scanTimer-50);
+            dirty=true;
+        }
 
         if(key==APP_KEY_SAVER){
             /* The saver may go away without a key: draw this screen again. */
@@ -734,15 +747,6 @@ void app_main(const app_api_t *api)
             } else if(!firedLong && heldMs>=400){
                 firedLong=true; onLong(held); dirty=true;
             }
-        }
-
-        /* non-blocking scan: one step each time the settle timer expires */
-        if(g.scanState&&!g.scanFound){
-            /* Match resident FM: an active scan keeps the display awake. */
-            A->backlight_on();
-            if(g.scanTimer<=50) scanStep();
-            else g.scanTimer=(uint16_t)(g.scanTimer-50);
-            dirty=true;
         }
 
         if((!g.scanState||g.scanFound) && (g.liveRssi || g.rssiLevel==0xFFu) &&
