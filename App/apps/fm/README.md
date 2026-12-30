@@ -19,7 +19,8 @@ overlay. Install both `FMVFO.app` and `FMMemory.app`.
 - The normal main-screen `F+0` shortcut opens FM. Inside FM, `F+0` or `EXIT`
   returns to the screen and VFO/MR state that launched it.
 - Selected-channel RX temporarily suspends FM and shows the normal radio screen. On a
-  channel with CTCSS/DCS, only a signal with the right tone does.
+  channel with CTCSS/DCS, only a signal with the right tone does. In CROSS BAND, it is
+  the channel of the VFO that receives.
   Five seconds after RX ends, the same FM mode, band and frequency resume. Only a
   scan that is stepping keeps the radio out: one that has stopped on a station
   gives way like normal listening.
