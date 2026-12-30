@@ -621,7 +621,8 @@ static void onShort(uint8_t key)
         case APP_KEY_STAR: startManual(+1); break;
         case APP_KEY_MENU: menu(); break;
         case APP_KEY_EXIT:
-            if(g.inIdx) g.inIdx--;
+            /* the zero that digit() put before a 2..9 goes with it */
+            if(g.inIdx){ if(--g.inIdx==1u) g.inIdx=g.inBox[0]; }
             else if(g.scanState) stopScan();
             else g.running=false;
             break;
