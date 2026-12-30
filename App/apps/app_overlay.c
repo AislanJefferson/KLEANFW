@@ -187,6 +187,7 @@ static struct {
     bool fm_names_erase;
     bool fm_name_pending;
     bool fm_suspended;
+    bool fm_rx_filter;
     bool fm_host_active;
     bool fm_saved_dual_watch_active;
     uint8_t fm_resume_ticks;
@@ -1768,6 +1769,7 @@ static void app_fm_enter(uint16_t f, uint8_t b)
      * this guard to 1.5 s and releases it early once SQL is stably closed. */
     app_state.fm_tune_guard_ticks = 30u;
     BK1080_Init(f, b);
+    app_state.fm_rx_filter = false;
     BK4819_PickRXFilterPathBasedOnFrequency(10320000u);
     AUDIO_AudioPathOn();
     gEnableSpeaker = true;
@@ -1809,6 +1811,16 @@ static void app_fm_live_rssi(bool *enabled, bool write)
     }
 }
 
+/* The filter in front of the receiver, while FM plays: of the selected channel
+ * (rx), or of FM. */
+static void app_fm_pick_filter(bool rx)
+{
+    if (app_state.fm_rx_filter == rx)
+        return;
+    app_state.fm_rx_filter = rx;
+    BK4819_PickRXFilterPathBasedOnFrequency(rx ? gRxVfo->pRX->Frequency : 10320000u);
+}
+
 static bool app_fm_radio_service(uint16_t fm_freq, uint8_t fm_band, bool fm_scanning)
 {
     /* The 500 ms slice that measures the battery does not run under an app, and
@@ -1822,8 +1834,14 @@ static bool app_fm_radio_service(uint16_t fm_freq, uint8_t fm_band, bool fm_scan
      * otherwise the selected transceiver channel may interrupt Broadcast FM. */
     if (fm_scanning) {
         APP_OverlayRadioService();
+        app_state.fm_resume_ticks = 0u;
+        app_fm_pick_filter(false);
         return false;
     }
+
+    /* A carrier whose tone is being looked for came before the tuning. */
+    if (gCurrentFunction == FUNCTION_INCOMING)
+        app_state.fm_tune_guard_ticks = 0u;
 
     if (app_state.fm_tune_guard_ticks > 0u) {
         APP_OverlayRadioService();
@@ -1837,11 +1855,13 @@ static bool app_fm_radio_service(uint16_t fm_freq, uint8_t fm_band, bool fm_scan
     }
 
     APP_ModalRadioService();
-    if (FUNCTION_IsRx()) {
-        app_state.fm_resume_ticks = 100u; /* 100 x 50 ms = resident 5 s hold */
+    const bool incoming = gCurrentFunction == FUNCTION_INCOMING;
+    if (FUNCTION_IsRx() && !incoming) {
+        app_state.fm_resume_ticks = 120u; /* 20 more than the resident 5 s hold */
         bool redraw = gUpdateDisplay;
         if (!app_state.fm_suspended) {
-            app_fm_exit();
+            /* APP_StartListening() has turned FM off and the audio on. */
+            app_fm_pick_filter(true);
             app_state.fm_suspended = true;
             GUI_SelectNextDisplay(DISPLAY_MAIN);
             redraw = true;
@@ -1854,10 +1874,20 @@ static bool app_fm_radio_service(uint16_t fm_freq, uint8_t fm_band, bool fm_scan
         return true;
     }
 
-    if (!app_state.fm_suspended)
+    if (!app_state.fm_suspended) {
+        /* The radio is silent while it looks for the tone of a carrier, so FM
+         * goes on. The filter of the channel is in for that, and for 5 s more:
+         * a weak signal comes and goes. */
+        if (incoming)
+            app_state.fm_resume_ticks = 100u;
+        else if (app_state.fm_resume_ticks > 0u && --app_state.fm_resume_ticks == 0u)
+            app_state.fm_tune_guard_ticks = 30u;
+        app_fm_pick_filter(app_state.fm_resume_ticks > 0u);
         return false;
+    }
 
-    if (app_state.fm_resume_ticks > 0u) {
+    /* The last 20 are for a carrier that has just come, to find its tone. */
+    if (app_state.fm_resume_ticks > (incoming ? 0u : 20u)) {
         app_state.fm_resume_ticks--;
         if (gUpdateDisplay) {
             UI_DisplayMain();
@@ -1868,6 +1898,7 @@ static bool app_fm_radio_service(uint16_t fm_freq, uint8_t fm_band, bool fm_scan
     }
 
     app_fm_enter(fm_freq, fm_band);
+    app_state.fm_resume_ticks = 0u;
     app_state.fm_suspended = false;
     return false;
 }
