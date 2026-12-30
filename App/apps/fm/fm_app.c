@@ -585,9 +585,10 @@ static void onShort(uint8_t key)
      * retained manual-scan direction, regardless of how saving was entered. */
     if(g.askSave){
         if(key<=APP_KEY_9) digit(key);
+        else if(g.inIdx) g.inIdx=0;              /* only shows again the memory that MENU will write */
         else if(key==APP_KEY_UP||key==APP_KEY_DOWN) upDown(A->nav_dir(key));
         else if(key==APP_KEY_MENU) menu();
-        else if(key==APP_KEY_EXIT){ if(g.inIdx)g.inIdx--;else g.askSave=false; }
+        else if(key==APP_KEY_EXIT) g.askSave=false;
         return;
     }
 #endif
