@@ -14,6 +14,8 @@ FM apps again**, `FMVFO.app` and `FMMemory.app` 3.6.4: most of this is in them.
 - **Calls while an FM scan is stopped**: after `*` stopped on a station, the selected
   channel stayed silent until EXIT. A call now interrupts FM there too. When FM comes
   back, UP/DOWN goes on with the scan.
+- **FM in CROSS BAND**: FM listened to the VFO that transmits. Signals on it interrupted
+  FM, and calls on the VFO that receives were missed.
 - **FM silent for 5 seconds**: this could happen right after opening FM, or when it
   came back from a call, with nothing on the channel.
 - **FM on a channel with CTCSS/DCS**: a signal without the tone of the channel turned FM
