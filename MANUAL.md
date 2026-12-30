@@ -1430,6 +1430,7 @@ Requer **os dois** apps `FMVFO.app` e `FMMemory.app`. Sem eles, F+0 não abre na
 
 - Se o canal de rádio selecionado receber sinal, o FM cede a tela e o áudio. Cinco segundos após o fim da recepção, o FM volta no mesmo modo, banda e frequência.
 - Isso vale também com o scan manual parado numa estação. Só enquanto um scan procura estações o rádio não interrompe.
+- Num canal com **CTCSS/DCS**, só uma chamada com o tom certo interrompe o FM. Um sinal sem o tom apenas acende o LED verde (e, com `SetTmr` ON, conta o tempo de RX na barra de status), e o FM continua. Se o canal for de UHF, o FM pode enfraquecer enquanto esse sinal durar e nos 5 segundos seguintes.
 - **Para responder**: aperte o **PTT** durante a chamada ou nesses cinco segundos. O primeiro aperto fecha o FM e **não transmite**; solte e aperte de novo para falar. **EXIT** também fecha.
 - **Para o PTT não fechar o FM**: bloqueie o teclado com o FM aberto (segure **F**). Bloqueado, o PTT não faz nada, em qualquer opção do `SetLck`, e só o **EXIT** fecha o FM durante a chamada.
 - **Com o FM aberto, o rádio não recebe mensagens** do Messenger nem responde a elas, e uma chamada em **HOP** chega embaralhada. Feche o FM para usar os dois.
