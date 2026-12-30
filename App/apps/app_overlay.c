@@ -2944,6 +2944,10 @@ static uint8_t app_prepare_overlay(uint8_t slot)
     gRxVfo         = gTxVfo;
     gCurrentVfo    = gTxVfo;
 
+    /* Monitor ends here. With the flag left on, the next reception would be
+     * taken for Monitor, inside the app or after it, and never end. */
+    gMonitor = false;
+
     /* CTCSS and DCS only exist in FM: Search always gets the FM receiver.
      * Nothing sets the demodulator again while an app is open. */
     const ModulationMode_t modulation = gTxVfo->Modulation;
