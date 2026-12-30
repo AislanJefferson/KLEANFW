@@ -252,7 +252,7 @@ static void draw(void)
     loadName(g.st.sel_ch);
 #endif
 #ifdef FM_VFO_ONLY
-    if(g.askSave){ put_t(b,T_SAVE); put_t(a,T_SAVE); label=a; }
+    if(g.askSave){ put_t(b,T_SAVE); label=b; }
     else
 #endif
     if(g.menuMode){
