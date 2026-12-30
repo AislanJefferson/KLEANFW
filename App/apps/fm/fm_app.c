@@ -182,7 +182,13 @@ __attribute__((noinline)) static void line(int16_t x1,int16_t y1,int16_t x2,int1
 /* print_tiny with statusbar false and fill true, its only use here: the 5th
  * argument goes on the stack at every call otherwise. */
 __attribute__((noinline)) static void tiny(const char *t,uint8_t x,uint8_t y){ A->print_tiny(t,x,y,false,true); }
-__attribute__((noinline)) static void chainTo(uint16_t t){ char n[TEXT_MAX]; put_t(n,t); A->handoff(n,NULL,0); g.running=false; }
+__attribute__((noinline)) static void chainTo(uint16_t t){ char n[TEXT_MAX]; put_t(n,t);
+#ifdef FM_VFO_ONLY
+    if(!A->handoff(n,NULL,0)){ g.st.is_mr=false; return; }   /* no FM Memory in the radio: stay in the VFO */
+#else
+    A->handoff(n,NULL,0);
+#endif
+    g.running=false; }
 static void menuArrows(void)
 {
     for(uint8_t d=0;d<5u;d++){
@@ -335,15 +341,15 @@ static void scanTuneNext(void)   /* FM_Tune(freq, scanState, false): step + mute
 }
 static void stopScan(void)       /* FM_PlayAndUpdate */
 {
-    if(g.autoScan){
-        g.st.is_mr=true; g.st.sel_ch=0;
-#ifdef FM_VFO_ONLY
-        chainTo(T_APP_MEM);
-#endif
-    }
-    if(!g.autoScan&&!g.st.is_mr) g.st.sel_freq=g.st.freq_playing;
+    if(g.autoScan){ g.st.is_mr=true; g.st.sel_ch=0; }
+    else if(!g.st.is_mr) g.st.sel_freq=g.st.freq_playing;
     g.scanState=0; g.autoScan=false; g.scanFound=false;
-    configChannel();
+    configChannel();                 /* an auto scan that found nothing leaves is_mr false */
+#ifdef FM_VFO_ONLY
+    if(g.st.is_mr) chainTo(T_APP_MEM);
+#else
+    if(!g.st.is_mr) chainTo(T_APP_VFO);
+#endif
     tune();
     A->fm_mute(false);
 }
@@ -512,8 +518,8 @@ static void upDown(int8_t step)
     }
 #else
     {
-        g.st.sel_freq=wrap((uint16_t)(g.st.sel_freq+step));
-        g.st.freq_playing=g.st.sel_freq; tune(); invalidateRssi();
+        g.st.freq_playing=wrap((uint16_t)(g.st.freq_playing+step));
+        g.st.sel_freq=g.st.freq_playing; tune(); invalidateRssi();
     }
 #endif
 }
