@@ -1674,6 +1674,20 @@ static bool app_fm_names_valid(void)
            h.count == APP_FM_CH_MAX;
 }
 
+/* No name in any place, as an erase leaves them. Zeros do not count: a name
+ * could not be written over them without an erase. */
+static bool app_fm_names_blank(void)
+{
+    uint32_t name[APP_FM_NAME_LEN / sizeof(uint32_t)];
+    for (uint32_t i = 0u; i < APP_FM_CH_MAX; i++) {
+        PY25Q16_ReadBuffer(APP_FM_NAMES_ADDR + sizeof(app_fm_names_store_t) +
+                           i * APP_FM_NAME_LEN, name, sizeof(name));
+        if ((name[0] & name[1] & name[2] & name[3]) != 0xFFFFFFFFu)
+            return false;
+    }
+    return true;
+}
+
 static uint8_t app_fm_rssi_raw(void)
 {
     return (uint8_t)BK1080_REG_10_GET_RSSI(BK1080_ReadRegister(BK1080_REG_10));
@@ -1722,7 +1736,8 @@ static void app_fm_names_commit(void)
     if (!app_state.fm_names_erase && !app_state.fm_name_pending)
         return;
 
-    if (app_state.fm_names_erase || !app_fm_names_valid()) {
+    if (!app_fm_names_valid() ||
+        (app_state.fm_names_erase && !app_fm_names_blank())) {
         const app_fm_names_store_t h = {
             APP_FM_NAMES_MAGIC, 1u, APP_FM_CH_MAX, {0}
         };
