@@ -104,7 +104,10 @@ static char *put_t(char *o, uint16_t off){ A->asset_read(off,o,TEXT_MAX); while(
 
 static void bandLimits(void){ g.lo=A->fm_lo(g.st.band); g.hi=A->fm_hi(g.st.band); }
 static uint16_t wrap(uint16_t f){ if(f<g.lo)return g.hi; if(f>g.hi)return g.lo; return f; }
-static void tune(void){ A->fm_set_freq(g.st.freq_playing, g.st.band); }
+/* The BK1080 keeps the RSSI of the last frequency until it settles on the new
+ * one: no bars until a reading 250 ms after each tuning. */
+static void invalidateRssi(void){ g.rssiLevel=0xFFu; g.rssiTick=A->ticks_ms(); }
+static void tune(void){ A->fm_set_freq(g.st.freq_playing, g.st.band); invalidateRssi(); }
 #ifdef FM_MEMORY_ONLY
 static void loadName(uint8_t channel)
 {
@@ -116,7 +119,6 @@ static void loadName(uint8_t channel)
 }
 #endif
 
-static void invalidateRssi(void){ g.rssiLevel=0xFFu; }
 static void sampleRssi(void)
 {
     uint8_t r=G->fm_rssi_raw(), level;
@@ -336,7 +338,6 @@ static void scanTuneNext(void)   /* FM_Tune(freq, scanState, false): step + mute
     A->fm_mute(true);
     g.st.freq_playing=wrap((uint16_t)(g.st.freq_playing+g.scanState));
     tune();
-    invalidateRssi();
     g.scanTimer=SCAN_SETTLE;
 }
 static void stopScan(void)       /* FM_PlayAndUpdate */
@@ -360,7 +361,6 @@ static void scanStep(void)       /* FM_Play: one step when the settle timer expi
             if(!g.st.is_mr) g.st.sel_freq=g.st.freq_playing;
             g.scanFound=true;
             A->fm_mute(false);                       /* audio on */
-            invalidateRssi(); g.rssiTick=A->ticks_ms();
             return;
         }
         if(g.chPos<CHMAX) g.ch[g.chPos++]=g.st.freq_playing;
@@ -405,7 +405,7 @@ static void digit(uint8_t d)
 #ifdef FM_VFO_ONLY
             if(c<CHMAX) g.savePos=c;          /* only reached from Ch Save */
 #else
-            if(validCh(c)){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); invalidateRssi(); }
+            if(validCh(c)){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); }
 #endif
         }
         return;
@@ -415,7 +415,7 @@ static void digit(uint8_t d)
     if(g.inIdx==1 && g.inBox[0]>1){ g.inBox[1]=g.inBox[0]; g.inBox[0]=0; g.inIdx=2; }
     else if(g.inIdx>3){
         uint16_t f=(uint16_t)(g.inBox[0]*1000+g.inBox[1]*100+g.inBox[2]*10+g.inBox[3]); g.inIdx=0;
-        if(f>=g.lo && f<=g.hi){ g.st.sel_freq=f; g.st.freq_playing=f; tune(); invalidateRssi(); }
+        if(f>=g.lo && f<=g.hi){ g.st.sel_freq=f; g.st.freq_playing=f; tune(); }
     }
 }
 
@@ -514,12 +514,12 @@ static void upDown(int8_t step)
 #ifdef FM_MEMORY_ONLY
     {
         uint8_t c=findNext((uint8_t)(g.st.sel_ch+step),step);
-        if(c!=0xFF && c!=g.st.sel_ch){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); invalidateRssi(); }
+        if(c!=0xFF && c!=g.st.sel_ch){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); }
     }
 #else
     {
         g.st.freq_playing=wrap((uint16_t)(g.st.freq_playing+step));
-        g.st.sel_freq=g.st.freq_playing; tune(); invalidateRssi();
+        g.st.sel_freq=g.st.freq_playing; tune();
     }
 #endif
 }
@@ -543,7 +543,7 @@ static void cycleBand(void)
     for(uint8_t i=0;i<4u;i++){
         g.st.band=(uint8_t)((g.st.band+1u)&3u); bandLimits();
         uint8_t c=findNext(oldCh,+1);
-        if(c!=0xFF){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); invalidateRssi(); return; }
+        if(c!=0xFF){ g.st.sel_ch=c; g.st.freq_playing=g.ch[c]; tune(); return; }
     }
     g.st.band=oldBand; g.st.sel_ch=oldCh; g.st.freq_playing=oldFreq; bandLimits();
     return;
@@ -551,7 +551,6 @@ static void cycleBand(void)
     g.st.band=(uint8_t)((g.st.band+1)&3u); bandLimits();
     if(g.st.freq_playing<g.lo||g.st.freq_playing>g.hi){ g.st.freq_playing=g.lo; g.st.sel_freq=g.lo; }
     tune();
-    invalidateRssi();
 #endif
 }
 /* F+key and long-press functions (band / VFO<->MR / auto-scan / quit). */
@@ -681,7 +680,6 @@ void app_main(const app_api_t *api)
 
     A->fm_enter(g.st.freq_playing,g.st.band);
     invalidateRssi();
-    g.rssiTick=A->ticks_ms();
 
     /* short = on release (held < ~0.5 s) · long = at the 0.5 s threshold ·
        UP/DOWN = immediate step on press, then auto-repeat while held. */
@@ -708,7 +706,7 @@ void app_main(const app_api_t *api)
             if(A->get_key()==APP_KEY_EXIT) g.running=false;
             held=APP_KEY_INVALID; heldMs=0; firedLong=false; dirty=true;
             waitRelease=true;
-            invalidateRssi(); g.rssiTick=A->ticks_ms();
+            invalidateRssi();
             goto pace;
         }
         uint8_t key=A->get_key();
