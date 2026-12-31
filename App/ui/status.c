@@ -251,13 +251,16 @@ void UI_DisplayStatus()
     const unsigned int dwSlotEnd = x;
 #endif
 
-#ifdef ENABLE_VOX
+#if defined(ENABLE_VOX) || defined(ENABLE_MESSENGER)
     // VOX owns this slot whenever it is enabled.  Otherwise Auto Check may
     // reuse the already-reserved space without moving any following icons.
-    if (gEeprom.VOX_SWITCH) {
+    if (0) {}
+#ifdef ENABLE_VOX
+    else if (gEeprom.VOX_SWITCH) {
         memcpy(line + x, gFontVox, sizeof(gFontVox));
         x1 = x + sizeof(gFontVox) + 1;
     }
+#endif
 #ifdef ENABLE_MESSENGER
     else if (!gAirCopyBootMode && MSG_AutoCheckEnabled()) {
         if (MSG_AutoCheckResultValid() &&
