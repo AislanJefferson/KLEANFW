@@ -41,15 +41,16 @@ static const uint16_t FSK_RogerTable[7] = {0xF1A2, 0x7446, 0x61A4, 0x6544, 0x4E8
 
 static uint16_t gBK4819_GpioOutState;
 
-#define SHORT_DELAY()                                                          \
-  __asm volatile("nop\n nop\n nop\n nop\n nop\n"                               \
-                 "nop\n nop\n nop\n nop\n nop\n"                               \
-                 "nop\n nop\n nop\n nop\n nop\n"                               \
-                 "nop\n nop\n nop\n nop\n nop\n"                               \
-                 "nop\n nop\n nop\n nop\n nop\n"                               \
-                 "nop\n nop\n nop\n nop\n nop\n"                               \
-                 "nop\n nop\n nop\n nop\n nop\n"                               \
-                 "nop\n nop\n nop\n nop\n nop\n")
+/* The delay between two edges of the bus: about 40 cycles (0.8 us) with the call
+ * and the return, where the chip asks for 25 ns. One copy, because one per use
+ * took 80 bytes each. The call is written by hand because it changes LR alone:
+ * for a call in C the compiler gives up r0-r3, and the bus gets slower. */
+__attribute__((naked, used)) void BK4819_ShortDelay(void)
+{
+    __asm volatile(".rept 34\n nop\n .endr\n bx lr");
+}
+
+#define SHORT_DELAY() __asm volatile("bl BK4819_ShortDelay" ::: "lr")
 
 bool gRxIdleMode;
 

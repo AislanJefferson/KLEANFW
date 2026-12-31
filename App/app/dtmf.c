@@ -91,6 +91,7 @@ void DTMF_SendEndOfTransmission(void)
 #endif
     ) { // end-of-tx
         if (gEeprom.DTMF_SIDE_TONE) {
+            BK4819_EnterTxMute();   // the scrambler is off by now: no microphone during the delay
             AUDIO_AudioPathOn();
             gEnableSpeaker = true;
             SYSTEM_DelayMs(60);
@@ -502,5 +503,5 @@ void DTMF_Reply(void)
 
     gEnableSpeaker = false;
 
-    BK4819_ExitDTMF_TX(false);
+    BK4819_ExitDTMF_TX(true);   // FUNCTION_Transmit() turns the microphone on, after the scrambler
 }

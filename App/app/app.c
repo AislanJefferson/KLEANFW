@@ -3175,9 +3175,10 @@ static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 
                     gEnableSpeaker = false;
 
-                    BK4819_ExitDTMF_TX(false);
+                    BK4819_ExitDTMF_TX(true);
 
                     RADIO_ApplyScramble(gCurrentVfo, true);
+                    BK4819_ExitTxMute();   // the microphone comes back after the scrambler
                 }
             }
             else {
@@ -3186,6 +3187,7 @@ static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
                     gEnableSpeaker = true;
                 }
 
+                BK4819_EnterTxMute();      // and goes before it
                 BK4819_DisableScramble();
 
                 if (Code == 0xFE)

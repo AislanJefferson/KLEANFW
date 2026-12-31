@@ -21,6 +21,7 @@
 
 #include "../app/dtmf.h"
 #include "../app/menu.h"
+#include "../app/scr_hop.h"
 #include "../bitmaps.h"
 #include "../board.h"
 #include "../dcs.h"
@@ -31,6 +32,7 @@
 #include "../external/printf/printf.h"
 #include "../font.h"
 #include "../frequencies.h"
+#include "../functions.h"
 #include "../helper/battery.h"
 #include "../misc.h"
 #include "../settings.h"
@@ -1155,14 +1157,21 @@ void UI_DisplayMenu(void)
 #if !defined(ENABLE_FEAT_F4HWN) || defined(ENABLE_GOGUFW_SCRAMBLER)
         case MENU_SCR:
             strcpy(String, gSubMenu_SCRAMBLER[gSubMenuSelection]);
-            #if 1
-                /* Fixed carriers only (1..10); HOP has no preview carrier. */
-                if (gSubMenuSelection > 0 && gSubMenuSelection <= 10 && gSetting_ScrambleEnable &&
-                    gTxVfo->Modulation == MODULATION_FM)   // FM-only, like RADIO_ApplyScramble()
-                    BK4819_EnableScramble(gSubMenuSelection - 1);
-                else
-                    BK4819_DisableScramble();
-            #endif
+            /* A preview on what is being received. PTT does not close the menu:
+             * the voice on the air keeps the scrambler of its channel. */
+            if (gCurrentFunction == FUNCTION_TRANSMIT)
+                break;
+#ifdef ENABLE_GOGUFW_CRYPTO
+            /* HOP has no carrier to preview: the session keeps its own, if any. */
+            if (gSubMenuSelection == SCRAMBLE_TYPE_HOP)
+                SCR_HOP_Apply(false);
+            else
+#endif
+            if (gSubMenuSelection > 0 && gSetting_ScrambleEnable &&
+                gTxVfo->Modulation == MODULATION_FM)   // FM-only, like RADIO_ApplyScramble()
+                BK4819_EnableScramble(gSubMenuSelection - 1);
+            else
+                BK4819_DisableScramble();
             break;
 #endif
 

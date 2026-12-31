@@ -332,8 +332,8 @@ static void MAIN_SendPmrCallTone(void)
     gUpdateDisplay = true;
     GUI_DisplayScreen();
 
-    BK4819_DisableScramble();
     BK4819_EnterTxMute();
+    BK4819_DisableScramble();
 
     /* Clean single-tone TX path with quiet local monitor. */
     BK4819_SetAF(BK4819_AF_BEEP);

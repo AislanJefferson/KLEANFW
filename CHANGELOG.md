@@ -3,6 +3,19 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
+## Unreleased
+
+On a channel with **Scramb**, the scrambler now covers the voice for the whole over.
+
+### Fixed
+
+- **Scrambler**: on a channel with **Scramb**, fixed or HOP, every over began with a
+  moment of voice in the clear: 10 ms, or 0.3 s with **PTT ID**. With PTT ID at the end
+  and **D ST** ON, 60 ms more after PTT was released. The voice now only goes out with
+  the scrambler on.
+- **Scramb menu during HOP**: with the menu open on **Scramb**, part of an over sent in
+  HOP went out in the clear, and an over received in HOP could not be understood.
+
 ## KLEANFW 0.5.3 — 2026-12-31
 
 Broadcast FM: calls are no longer missed while a scan is stopped on a station, the
