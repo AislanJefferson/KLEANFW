@@ -185,6 +185,7 @@ void BK4819_SetCompander(const unsigned int mode) {}
 void BK4819_DisableVox(void) {}
 void BK4819_EnableDTMF(void) {}
 void BK4819_PrepareTransmit(void) {}
+void BK4819_EnterTxMute(void) {}
 void BK4819_ExitSubAu(void) {}
 bool SCANNER_IsScanning(void) { return false; }
 void APP_StartListening(FUNCTION_Type_t function) { assert(0); }
