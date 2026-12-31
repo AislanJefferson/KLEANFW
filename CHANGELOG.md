@@ -5,12 +5,18 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
+The call melody (F+9) arrives whole on the other radio.
+
 Broadcast FM: calls are no longer missed while a scan is stopped on a station, the
 auto scan and Ch Save keep the right stations, and PTT answers a call. **Install both
 FM apps again**, `FMVFO.app` and `FMMemory.app` 3.6.4: most of this is in them.
 
 ### Fixed
 
+- **CALLTX (F+9)**: from a Wide channel, the melody closed the squelch of the radio that
+  receives it, and only the first note of each half was heard. It is now always sent in
+  Narrow (N+ with **SetNFM** NARROWER), whatever the W/N of the channel. A radio in Wide
+  hears it quieter than before. Only the radio that sends needs this version.
 - **Calls while an FM scan is stopped**: after `*` stopped on a station, the selected
   channel stayed silent until EXIT. A call now interrupts FM there too. When FM comes
   back, UP/DOWN goes on with the scan.

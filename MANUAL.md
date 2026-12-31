@@ -1377,6 +1377,7 @@ Com **CryKey diferente**, o burst chega e é recusado: o câmbio fica **mudo** (
 - **Padrões**: canais e VFOs novos ficam em **Wide** (mesmo padrão do firmware F4HWN). O mesmo vale para o Reset e para o Search Frequency + SAVE; o Search Tone mantém o `W/N` do canal. Canais e VFOs já gravados mantêm o `W/N` escolhido. O Reset deixa `SetNFM = NARROW`.
 - N e N+ usam o mesmo filtro para sinal fraco, então **N+ não aumenta o alcance** e reduz o desvio de TX.
 - **Exceção, HOP**: num canal com `Scramb = HOP` (em FM), TX e RX usam sempre Wide, e a tela mostra `W` (ou `WIDE`). O `W/N` gravado volta a valer quando o HOP é desligado (seção 12.3).
+- **Exceção, CALLTX**: a melodia de chamada sai sempre em Narrow (ou N+, com `SetNFM = NARROWER`), mesmo num canal Wide ou HOP (seção 14).
 
 ---
 
@@ -1385,6 +1386,7 @@ Com **CryKey diferente**, o burst chega e é recusado: o câmbio fica **mudo** (
 - **F + 9** (ou a ação **CALLTX**) transmite a melodia de chamada uma vez (cerca de 1,7 s).
 - Não funciona durante RX, TX ou scan (bipe duplo, mudo com `Beep` OFF).
 - Sai sem Roger/MDC e sem scrambler.
+- Sai sempre em **Narrow** (ou N+, com `SetNFM = NARROWER`), mesmo num canal Wide ou HOP, para não fechar o squelch de quem recebe. Um rádio em Wide ouve o toque mais baixo.
 - **Melodia**: dois grupos de 8 notas rápidas, alternando 1568 e 1976 Hz, com uma pausa curta entre eles.
 - **Configuração** (Audio): `CllVol` escolhe LOW ou HIGH.
 
