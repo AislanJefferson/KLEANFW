@@ -139,7 +139,9 @@ void LAYOUT_Globals(void)
     PLACE(gDTMF_String);
     PLACE(gBatteryVoltages);
     PLACE(boot_counter_10ms);
+#if defined(ENABLE_USB)
     PLACE(VCP_RxBufPointer);
+#endif
     PLACE(gInputBoxIndex);
     PLACE(gUpdateDisplay);
     PLACE(gMonitor);
