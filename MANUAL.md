@@ -443,7 +443,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Quando mudar**: use a mesma largura dos outros rádios da conversa. Um rádio em WIDE ouve um sinal NARROW sem distorcer, só mais baixo e com um pouco mais de ruído; um rádio em NARROW distorce um sinal WIDE. Nos canais GMRS/FRS, use NARROW (seção 21.3).
 - **Atenção**:
   - A tabela completa de filtros está na seção 13. A ação lateral **WIDE NARROW** troca a largura temporariamente.
-  - Num canal com `Scramb = HOP` (em FM), o rádio usa sempre **WIDE** no TX e no RX, e a tela mostra `W` (ou `WIDE`, com `SetGUI` TINY). O valor de `W/N` continua gravado e volta a valer quando o HOP é desligado (seção 12.3).
+  - Num canal com `Scramb = HOP` (em FM), o rádio usa sempre **WIDE** no TX e no RX (as mensagens e o toque do CALLTX saem em Narrow), e a tela mostra `W` (ou `WIDE`, com `SetGUI` TINY). O valor de `W/N` continua gravado e volta a valer quando o HOP é desligado (seção 12.3).
 
 #### `SetNFM`: significado de "Narrow"
 
@@ -1324,7 +1324,7 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 
 **Como funciona:**
 
-- Enquanto o HOP está ativo, o canal opera sempre em **WIDE** (25 kHz) no TX e no RX, seja qual for o `W/N` do canal ou o `SetNFM`. Assim os dois lados sempre usam o mesmo filtro. Na tela aparece `W` (ou `WIDE`, com `SetGUI` TINY). O `W/N` gravado não muda e volta a valer quando o HOP é desligado. A ação **WIDE NARROW** não muda nada num canal HOP. As mensagens do Messenger e o burst continuam saindo com o desvio estreito de sempre.
+- Enquanto o HOP está ativo, o canal opera sempre em **WIDE** (25 kHz) no TX e no RX, seja qual for o `W/N` do canal ou o `SetNFM`. Assim os dois lados sempre usam o mesmo filtro. Na tela aparece `W` (ou `WIDE`, com `SetGUI` TINY). O `W/N` gravado não muda e volta a valer quando o HOP é desligado. A ação **WIDE NARROW** não muda nada num canal HOP. As mensagens do Messenger, o burst e o toque do CALLTX saem com desvio estreito.
 - O burst é lido pelo receptor do Messenger, que `MsgRx = OFF` ou `VOX` ligado desligam. Por isso, enquanto o HOP está ativo, o rádio põe **`MsgRx = ON`** e **`VOX = OFF`** e grava os dois, assim que estiver parado (fora de RX e TX). O HOP está ativo quando o canal em escuta ou o de TX está em HOP (com Dual/Full Watch, também o VFO A ou B), fora de scan. Nesse tempo o menu (`MsgRx`, `VOX`) e a ação **VOX** dão bipe duplo (mudo com `Beep` OFF). Ao sair do HOP os dois continuam assim; mude de novo se quiser.
 - A cada PTT, o rádio envia a semente num curto **burst FSK** (cerca de 0,25 s) e o repete 0,5 s depois, porque o receptor FSK do UV-K1 às vezes perde um quadro isolado. Quem perdeu o primeiro sincroniza no segundo. O microfone fica mudo durante os dois bursts e só se abre por cerca de 0,2 s entre eles: **só fale quando o LED vermelho acender**, cerca de 0,8 s depois de apertar o PTT. O rádio já está transmitindo antes disso.
 - A portadora salta entre **8 valores de 2600 a 3500 Hz** (128,6 Hz entre eles), a faixa inteira que o chip permite.
@@ -1356,7 +1356,7 @@ Com **CryKey diferente**, o burst chega e é recusado: o câmbio fica **mudo** (
 
 - O burst sai mesmo em canais com No FSK TX.
 - Um TX HOP sem sessão usa uma portadora fixa derivada da chave, então nunca sai em claro.
-- O CALLTX sempre sai **sem** scrambler.
+- O CALLTX sempre sai **sem** scrambler e em Narrow (seção 14).
 
 ---
 
