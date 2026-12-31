@@ -2120,7 +2120,7 @@ Técnicas já usadas no projeto:
 - Gravação adiada na Flash SPI (seção 27.5): o driver `App/driver/py25q16.c` mantém o setor alterado no cache e chama `PY25Q16_Flush()` no tick ocioso de 2 s, ao trocar de setor e antes de reset, troca de banco, apps, Spectrum e multiboot. Código novo que reinicie o rádio ou reaproveite o cache deve chamar `PY25Q16_Flush()` antes.
 - Pilha mínima de **4 KiB** verificada no link. A RAM está praticamente cheia (15.768 de 16.384 bytes no link, com a reserva de pilha), então evite novos buffers globais.
 
-Os recursos ficam em flags `ENABLE_*` no `CMakePresets.json`. Para liberar espaço, desligue os que você não usa no preset `Fusion` (por exemplo `ENABLE_GOGUFW_CALLTX` ou `ENABLE_FEAT_F4HWN_SCAN_RSSI`) e recompile.
+Os recursos ficam em flags `ENABLE_*` no `CMakePresets.json`. Para liberar espaço, desligue os que você não usa no preset `Fusion` (por exemplo `ENABLE_GOGUFW_CALLTX` ou `ENABLE_FEAT_F4HWN_SCAN_RSSI`) e recompile. Se a imagem não couber ou não diminuir, rode `tools/layout_globals.py` (requer Docker) e recompile: ele refaz a ordem das variáveis na RAM para as opções escolhidas, o que pode poupar centenas de bytes.
 
 ---
 
