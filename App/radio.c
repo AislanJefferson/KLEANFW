@@ -816,15 +816,22 @@ void RADIO_SetRxFilter(ModulationMode_t modulation, BK4819_FilterBandwidth_t bw)
 
 BK4819_FilterBandwidth_t RADIO_GetFmBandwidth(const VFO_Info_t *pVfo, bool tx)
 {
-#ifdef ENABLE_GOGUFW_CRYPTO
-    /* The stored W/N is kept for when HOP is off. Only the TX of a Messenger
-     * frame, which is always Narrow, does not use Wide. */
-    if (SCR_HOP_VfoUsesHop(pVfo) && !(tx && MSG_RF_NarrowLockActive()))
-        return BK4819_FILTER_BW_WIDE;
+    /* CALLTX is always sent as on a Narrow channel. In Wide, its tone closed
+     * the squelch of the radio that receives it. */
+#ifdef ENABLE_GOGUFW_CALLTX
+    const bool callTone = tx && gCallToneTxActive;
 #else
+    const bool callTone = false;
     (void)tx;
 #endif
-    BK4819_FilterBandwidth_t Bandwidth = pVfo->CHANNEL_BANDWIDTH;
+
+#ifdef ENABLE_GOGUFW_CRYPTO
+    /* The stored W/N is kept for when HOP is off. Only the TX of CALLTX and of
+     * a Messenger frame, which are always Narrow, does not use Wide. */
+    if (SCR_HOP_VfoUsesHop(pVfo) && !callTone && !(tx && MSG_RF_NarrowLockActive()))
+        return BK4819_FILTER_BW_WIDE;
+#endif
+    BK4819_FilterBandwidth_t Bandwidth = callTone ? BK4819_FILTER_BW_NARROW : pVfo->CHANNEL_BANDWIDTH;
 
 #ifdef ENABLE_FEAT_F4HWN_NARROWER
     // N+ is an FM width: AM and USB have their own filters (RADIO_SetRxFilter).
