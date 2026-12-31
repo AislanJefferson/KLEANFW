@@ -3104,12 +3104,6 @@ static void UpdateListening()
             CloseListening();
             return;
         }
-#else
-        if (currentState == STILL)
-        {
-            CloseListening();
-            return;
-        }
 #endif
     }
 
