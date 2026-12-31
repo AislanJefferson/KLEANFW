@@ -17,6 +17,8 @@
 #ifndef _DRIVER_VCP_H
 #define _DRIVER_VCP_H
 
+#ifdef ENABLE_USB
+
 #include <stdint.h>
 #include <string.h>
 #include <stdbool.h>
@@ -51,5 +53,7 @@ static inline void VCP_SendAsync(const uint8_t *Buf, uint32_t Size)
 {
     cdc_acm_data_send_with_dtr_async(Buf, Size);
 }
+
+#endif // ENABLE_USB
 
 #endif // _DRIVER_VCP_H

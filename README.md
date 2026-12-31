@@ -6,6 +6,7 @@ text, hopping voice inversion and a firmware that goes easy on its own flash.**
 [![Latest release](https://img.shields.io/github/v/release/AislanJefferson/KLEANFW?style=flat-square&label=release)](https://github.com/AislanJefferson/KLEANFW/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/AislanJefferson/KLEANFW/total?style=flat-square&label=downloads&color=blue)](https://github.com/AislanJefferson/KLEANFW/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green?style=flat-square)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/AislanJefferson/KLEANFW?label=stars&color=yellow)](https://github.com/AislanJefferson/KLEANFW)
 
 > [!IMPORTANT]
 > Only for UV-K1 / UV-K5 V3 radios with the **PY32F071 MCU and BK4829 RF chip**.

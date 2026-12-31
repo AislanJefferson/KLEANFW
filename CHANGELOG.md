@@ -47,6 +47,9 @@ FM apps again**, `FMVFO.app` and `FMMemory.app` 3.6.4: most of this is in them.
   the noise of the empty channel on top, until the next call.
 - **Memory wear**: an FM auto scan writes less to the radio's memory when no station
   has a name.
+- **Building with an option off**: the firmware did not compile without CALLTX, VOX, FM,
+  UART, USB or nine other options of the `Fusion` preset. This does not affect the
+  published image.
 
 ### Added
 

@@ -20,6 +20,7 @@
 
 #include <stdbool.h>
 
+#if defined(ENABLE_UART) || defined(ENABLE_USB)
 enum
 {
 #if defined(ENABLE_UART)
@@ -29,6 +30,7 @@ enum
     UART_PORT_VCP,
 #endif
 };
+#endif
 
 bool UART_IsCommandAvailable(uint32_t Port);
 #if defined(ENABLE_USB) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)

@@ -60,34 +60,48 @@ __attribute__((used, noinline, no_reorder, section(".discard.layout")))
 void LAYOUT_Globals(void)
 {
     PLACE(g_CTCSS_Lost);
+#if defined(ENABLE_FEAT_F4HWN) && defined(ENABLE_FEAT_F4HWN_AUDIO)
     PLACE(gSetting_set_audio_am);
+#endif
     PLACE(gFoundCDCSSCountdown_10ms);
     PLACE(gNextTimeslice40ms);
     PLACE(gBatteryVoltageIndex);
+#if defined(ENABLE_AUDIO_BAR)
     PLACE(gSetting_mic_bar);
+#endif
+#if defined(ENABLE_FEAT_F4HWN) && defined(ENABLE_FEAT_F4HWN_AUDIO)
     PLACE(gSetting_set_audio_fm);
+#endif
     PLACE(gCDCSSCodeType);
     PLACE(g_CxCSS_TAIL_Found);
     PLACE(gFoundCDCSS);
     PLACE(gSerialConfigCountDown_500ms);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gSetting_set_tmr);
+#endif
     PLACE(gLowBatteryBlink);
     PLACE(gRTTECountdown_10ms);
     PLACE(gLowBattery);
     PLACE(gLowBatteryConfirmed);
     PLACE(gSetting_battery_text);
+#if defined(ENABLE_VOX)
     PLACE(g_VOX_Lost);
+#endif
     PLACE(g_CDCSS_Lost);
     PLACE(gFoundCTCSSCountdown_10ms);
     PLACE(gSchedulePowerSave);
     PLACE(gFlagEndTransmission);
     PLACE(gPowerSaveCountdownExpired);
     PLACE(gSetting_ScrambleEnable);
+#if defined(ENABLE_FEAT_F4HWN_SLEEP)
     PLACE(gWakeUp);
+#endif
     PLACE(gNextTimeslice);
     PLACE(gTxTimeoutReached);
     PLACE(gFlagTailNoteEliminationComplete);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gTxTimeoutReachedAlert);
+#endif
     PLACE(gFoundCTCSS);
     PLACE(gBatteryDisplayLevel);
     PLACE(gNextTimeslice_500ms);
@@ -95,25 +109,39 @@ void LAYOUT_Globals(void)
     PLACE(gBacklightCountdown_500ms);
     PLACE(gPowerSave_10ms);
     PLACE(gEndOfRxDetectedMaybe);
+#if defined(ENABLE_VOX)
     PLACE(gVoxPauseCountdown);
+#endif
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gTxTimerCountdownAlert_500ms);
+#endif
+#if defined(ENABLE_FEAT_F4HWN_SLEEP)
     PLACE(gSleepModeCountdown_500ms);
+#endif
     PLACE(gBatteryCurrent);
     PLACE(gTailNoteEliminationCountdown_10ms);
     PLACE(gDebounceCounter);
+#if defined(ENABLE_USB) && defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
     PLACE(VCP_ReadIndex);
+#endif
     PLACE(bHasCustomAesKey);
+#if defined(ENABLE_VOX)
     PLACE(gVoxStopCountdown_10ms);
+#endif
     PLACE(gFlashLightBlinkCounter);
     PLACE(gTxTimerCountdown_500ms);
     PLACE(gBatteryVoltageAverage);
     PLACE(gBatteryCalibration);
+#if defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
     PLACE(cdc_acm_rx_total);
+#endif
     PLACE(gMessengerConfig);
     PLACE(gDTMF_String);
     PLACE(gBatteryVoltages);
     PLACE(boot_counter_10ms);
+#if defined(ENABLE_USB)
     PLACE(VCP_RxBufPointer);
+#endif
     PLACE(gInputBoxIndex);
     PLACE(gUpdateDisplay);
     PLACE(gMonitor);
@@ -121,7 +149,9 @@ void LAYOUT_Globals(void)
     PLACE(gCallTxVol);
     PLACE(gDualWatchActive);
     PLACE(gKeyInputCountdown);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gSaveRxMode);
+#endif
     PLACE(gDTMF_InputBox_Index);
     PLACE(gSetting_backlight_on_tx_rx);
     PLACE(gBeepToPlay);
@@ -133,40 +163,62 @@ void LAYOUT_Globals(void)
     PLACE(gIsInSubMenu);
     PLACE(gVfoConfigureMode);
     PLACE(gCurrentFunction);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gSetting_set_gui);
+#endif
     PLACE(gWasFKeyPressed);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gSetting_set_ptt_session);
+#endif
     PLACE(gHasVfoBackup);
     PLACE(gRxVfoIsActive);
     PLACE(gRequestSaveSettings);
     PLACE(gScreenToDisplay);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gVfoStateChanged);
+#endif
     PLACE(g_SquelchLost);
     PLACE(gRequestSaveVFO);
     PLACE(gKeypadLocked);
     PLACE(gEnableSpeaker);
+#if defined(ENABLE_FEAT_F4HWN) && defined(ENABLE_FEAT_F4HWN_NARROWER)
     PLACE(gSetting_set_nfm);
+#endif
     PLACE(gMenuCountdown);
     PLACE(gChargingWithTypeC);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gVfoSaveCountdown_10ms);
+#endif
     PLACE(gRequestSaveChannel);
     PLACE(gDualWatchCountdown_10ms);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gScheduleVfoSave);
+#endif
+#if defined(ENABLE_VOX)
     PLACE(gVoxResumeCountdown);
+#endif
     PLACE(gBatteryCheckCounter);
     PLACE(gScanPauseDelayIn_10ms);
     PLACE(gKeyLockCountdown);
+#if defined(ENABLE_FEAT_F4HWN) && defined(ENABLE_FEAT_F4HWN_RX_TX_TIMER)
     PLACE(gRxTimerCountdown_500ms);
+#endif
     PLACE(gVFOStateResumeCountdown_500ms);
     PLACE(VfoState);
     PLACE(gSubMenuSelection);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gMute);
     PLACE(gBlinkCounter);
+#endif
+#if defined(ENABLE_GOGUFW_CALLTX)
     PLACE(gCallToneTxActive);
+#endif
     PLACE(gAskToSave);
     PLACE(gCurrentCodeType);
     PLACE(gInputBoxStartFreq);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gSquelchDisplayCountdown_500ms);
+#endif
     PLACE(gCurrentVfo);
     PLACE(gDTMF_InputBox);
     PLACE(gAskForConfirmation);
@@ -176,37 +228,61 @@ void LAYOUT_Globals(void)
     PLACE(gTxVfo);
     PLACE(edit_index);
     PLACE(gFlagPrepareTX);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gCB);
+#endif
     PLACE(gFlagRefreshSetting);
     PLACE(gPttWasReleased);
     PLACE(gFlagResetVfos);
     PLACE(edit_is_uppercase);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gSetting_set_eot);
     PLACE(gDW);
     PLACE(gSetting_set_tot);
+#endif
     PLACE(gF_LOCK);
+#if defined(ENABLE_SCAN_RANGES) && defined(ENABLE_FEAT_F4HWN_SCAN_SUBAUDIBLE) && ENABLE_FEAT_F4HWN_SCAN_SUBAUDIBLE
     PLACE(gScanRangeCssType);
+#endif
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gSetting_set_ptt);
+#endif
     PLACE(gPttWasPressed);
     PLACE(gMenuCursor);
+#if defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
     PLACE(ep_tx_busy_flag);
     PLACE(cdc_acm_config_count);
+#endif
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gSetting_set_met);
+#endif
     PLACE(gPttDebounceCounter);
+#if defined(ENABLE_FEAT_F4HWN_MENU_CAT)
     PLACE(gMenuLevel);
+#endif
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gSetting_set_lck);
     PLACE(gSetting_set_inv);
     PLACE(gBackLight);
+#endif
     PLACE(gSetting_F_LOCK);
+#if defined(ENABLE_FEAT_F4HWN)
     PLACE(gBacklightTimeOriginal);
+#endif
     PLACE(gUnlockAllTxConfCnt);
     PLACE(gPttIsPressed);
     PLACE(gFlagAcceptSetting);
+#if defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
     PLACE(dtr_enable);
+#endif
     PLACE(gMenuListCount);
     PLACE(gSetting_350EN);
+#if defined(ENABLE_VOX)
     PLACE(gVOX_NoiseDetected);
+#endif
+#if defined(ENABLE_FEAT_F4HWN_MENU_CAT)
     PLACE(gMenuCatCursor);
     PLACE(gCatLastPos);
     PLACE(gCatOrder);
+#endif
 }

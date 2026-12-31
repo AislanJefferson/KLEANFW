@@ -2690,6 +2690,7 @@ uint8_t APP_LaunchSearch(uint8_t mode)
     return rc;
 }
 
+#ifdef ENABLE_FMRADIO
 uint8_t APP_LaunchFm(void)
 {
     const uint8_t rc = app_launch_shortcut(gEeprom.FM_IsMrMode ? APP_SHORTCUT_FM_MEMORY
@@ -2697,6 +2698,7 @@ uint8_t APP_LaunchFm(void)
                                            APP_CAP_GOGU_EXT2);
     return rc == APP_ERR_SLOT ? app_launch_shortcut(APP_SHORTCUT_FM, 0u) : rc;
 }
+#endif
 
 static uint8_t app_launched_by(void) { return app_state.launch_shortcut; }
 
@@ -2849,10 +2851,10 @@ static const gogu_api_t gogu_api = {
 #ifdef ENABLE_FMRADIO
     .fm_rssi_raw=app_fm_rssi_raw, .fm_name_load=app_fm_name_load,
     .fm_name_save=app_fm_name_save, .fm_names_erase=app_fm_names_erase,
-    .fm_live_rssi=app_fm_live_rssi, .draw_header=UI_GOGU_DrawHeader,
-    .draw_dotted=UI_GOGU_DrawDottedSeparator, .draw_footer=UI_GOGU_DrawFooter,
-    .draw_text_editor=UI_GOGU_DrawTextEditor, .fm_radio_service=app_fm_radio_service,
+    .fm_live_rssi=app_fm_live_rssi, .fm_radio_service=app_fm_radio_service,
 #endif
+    .draw_header=UI_GOGU_DrawHeader, .draw_dotted=UI_GOGU_DrawDottedSeparator,
+    .draw_footer=UI_GOGU_DrawFooter, .draw_text_editor=UI_GOGU_DrawTextEditor,
     .set_text_editor_cursor=app_set_text_editor_cursor,
     .text_editor=app_text_editor_service,
     .key_state=app_key_state,

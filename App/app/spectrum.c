@@ -39,9 +39,7 @@
 #include "screenshot.h"
 #endif
 
-#ifdef ENABLE_FEAT_F4HWN_SPECTRUM
 #include "driver/py25q16.h"
-#endif
 
 #define F_MIN frequencyBandTable[0].lower
 #define F_MAX frequencyBandTable[BAND_N_ELEM - 1].upper
@@ -3102,12 +3100,6 @@ static void UpdateListening()
         listen.sinceCheck++;
 #ifdef ENABLE_FEAT_F4HWN_SPECTRUM
         if (checkIfTailFound())
-        {
-            CloseListening();
-            return;
-        }
-#else
-        if (currentState == STILL)
         {
             CloseListening();
             return;

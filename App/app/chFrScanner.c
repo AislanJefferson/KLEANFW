@@ -296,6 +296,8 @@ static struct {
 #define scanFastLastFullTuneCandidate scanFast.LastFullTuneCandidate
 #define scanFastDisplayVfoValid       scanFast.DisplayVfoValid
 #define scanFastDisplayVfo            scanFast.DisplayVfo
+#endif
+
 #ifdef ENABLE_FEAT_F4HWN_SCAN_RSSI
 static uint16_t scanRssiSparkline[CHFRSCANNER_RSSI_SPARKLINE_WIDTH];
 static uint8_t  scanRssiSparklineWrite;
@@ -338,7 +340,7 @@ bool CHFRSCANNER_HasScanRssiSparkline(void)
 
 uint8_t CHFRSCANNER_GetScanRssiSparklineLevel(uint8_t index)
 {
-    uint16_t minRssi = SCAN_FAST_RSSI_MAX;
+    uint16_t minRssi = UINT16_MAX;
     uint16_t rssi = 0;
     uint8_t oldest;
 
@@ -360,7 +362,7 @@ uint8_t CHFRSCANNER_GetScanRssiSparklineLevel(uint8_t index)
     }
 
     rssi = scanRssiSparkline[(oldest + index) % CHFRSCANNER_RSSI_SPARKLINE_WIDTH];
-    if (rssi == 0 || minRssi == SCAN_FAST_RSSI_MAX || rssi <= minRssi + 2)
+    if (rssi == 0 || minRssi == UINT16_MAX || rssi <= minRssi + 2)
         return 0;
 
     // 48 RSSI units ~= 24 dB. This keeps quiet jitter low while strong hits pop.
@@ -368,6 +370,7 @@ uint8_t CHFRSCANNER_GetScanRssiSparklineLevel(uint8_t index)
 }
 #endif
 
+#ifdef ENABLE_FEAT_F4HWN_SCAN_FASTER
 static void ScanFastResetState(void)
 {
     // Called on every scan (re)start, after a reception, and on each
@@ -1205,7 +1208,9 @@ static void NextMemChannel(void)
 
     if (!gScanPriorityHop)
     {
+#ifdef ENABLE_FEAT_F4HWN_SCAN_FASTER
         const uint16_t searchStart = gNextMrChannel;
+#endif
         chan = RADIO_FindNextChannel(gNextMrChannel + gScanStateDir, gScanStateDir, true, gEeprom.SCAN_LIST_DEFAULT);
         if (chan == 0xFFFF)
         {   // no valid channel found -> wrapping back to the first channel

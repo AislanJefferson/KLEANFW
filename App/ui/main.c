@@ -1812,7 +1812,7 @@ void UI_DisplayMain(void)
             }
             else {
                 if(RxSource == displayVfo && RxOnVfofrequency == frequency && !isMainOnly()
-#if defined(ENABLE_FEAT_F4HWN_SCAN_FASTER) && defined(ENABLE_FEAT_F4HWN_SCAN_RSSI)
+#ifdef ENABLE_FEAT_F4HWN_SCAN_RSSI
                     && !CHFRSCANNER_HasScanRssiSparkline()
 #endif
                 ) {
