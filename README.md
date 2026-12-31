@@ -64,7 +64,7 @@ What sets KLEANFW apart:
   </tr>
 </table>
 
-<sub>Screens drawn by the KLEANFW 0.5.2 release firmware, running in an emulator
+<sub>Screens drawn by the KLEANFW 0.5.3 release firmware, running in an emulator
 of the radio. Names and signals are examples.</sub>
 
 ## Highlights
@@ -119,9 +119,9 @@ of the radio. Names and signals are examples.</sub>
 
    | File | What it is for |
    | --- | --- |
-   | `KLEANFW-v0.5.2.bin` | The firmware |
-   | `KLEANFW-v0.5.2-multiboot.bin` | The same image, named for a multiboot slot |
-   | `KLEANFW_0.5.2_chirp_module.py` | CHIRP module for this version |
+   | `KLEANFW-v0.5.3.bin` | The firmware |
+   | `KLEANFW-v0.5.3-multiboot.bin` | The same image, named for a multiboot slot |
+   | `KLEANFW_0.5.3_chirp_module.py` | CHIRP module for this version |
    | `FM-Search-Apps.zip` | Only `FMVFO.app`, `FMMemory.app` and `Search.app` |
    | `Apps.zip` | 27 apps, those three included. Games and demos are in the UV Studio catalog |
    | `SHA256SUMS.txt` | Checksums |
@@ -210,7 +210,7 @@ default HOP sequence.
   settings. Only the ones in the last positions (49 to 64) have to be installed
   again.
 - **UV Studio and CHIRP** see `KLEANFW v8.0.0` over USB, which selects the F4HWN
-  v8 app catalog. The radio itself shows `KLEANFW v0.5.2`.
+  v8 app catalog. The radio itself shows `KLEANFW v0.5.3`.
 
 ## Documentation
 
@@ -224,7 +224,7 @@ start:
 - [Troubleshooting](MANUAL.md#28-solução-de-problemas) and
   [legal notices](MANUAL.md#30-avisos-legais-e-licenças)
 
-What changed: [0.5.2 release notes](docs/releases/v0.5.2.md) and the full
+What changed: [0.5.3 release notes](docs/releases/v0.5.3.md) and the full
 [CHANGELOG](CHANGELOG.md). Found a bug? Open a
 [GitHub issue](https://github.com/AislanJefferson/KLEANFW/issues) with the
 firmware version, the channel settings and the steps to reproduce.
@@ -239,8 +239,8 @@ firmware version, the channel settings and the steps to reproduce.
 cmake --preset Fusion --fresh && cmake --build --preset Fusion
 ```
 
-The image must fit in **120,832 bytes**, multiboot loader included; 0.5.2 uses
-119,976. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
+The image must fit in **120,832 bytes**, multiboot loader included; 0.5.3 uses
+120,344. Setup guides: [VS Code with Docker](BUILD_WITH_VSCODE.md) and
 [native on macOS](BUILD_VSCODE_MAC.md).
 
 ## Credits and license

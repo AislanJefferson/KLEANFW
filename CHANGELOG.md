@@ -3,13 +3,13 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
-
-The call melody (F+9) arrives whole on the other radio.
+## KLEANFW 0.5.3 — 2026-12-31
 
 Broadcast FM: calls are no longer missed while a scan is stopped on a station, the
 auto scan and Ch Save keep the right stations, and PTT answers a call. **Install both
-FM apps again**, `FMVFO.app` and `FMMemory.app` 3.6.4: most of this is in them.
+FM apps again**, `FMVFO.app` and `FMMemory.app` 3.6.4: most of this is in them. The
+other apps are those of 0.5.2. The call melody (F+9) arrives whole on the other radio.
+Image 120,344 / 120,832 bytes (488 bytes free).
 
 ### Fixed
 

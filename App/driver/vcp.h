@@ -12,6 +12,8 @@
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
  *
+ *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 #ifndef _DRIVER_VCP_H
