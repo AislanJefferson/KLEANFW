@@ -842,16 +842,28 @@ BK4819_FilterBandwidth_t RADIO_GetFmBandwidth(const VFO_Info_t *pVfo, bool tx)
     return Bandwidth;
 }
 
-void RADIO_ApplyScramble(const VFO_Info_t *pVfo, bool tx)
+/* The voice of this VFO goes through the scrambler: FM only, with ScraEn on. */
+static bool RADIO_VfoScrambles(const VFO_Info_t *pVfo)
 {
 #if !defined(ENABLE_FEAT_F4HWN) || defined(ENABLE_GOGUFW_SCRAMBLER)
     const uint8_t type = pVfo->SCRAMBLING_TYPE;
 
-    if (type == 0 || type >= ARRAY_SIZE(gSubMenu_SCRAMBLER) ||
-        pVfo->Modulation != MODULATION_FM || !gSetting_ScrambleEnable) {
+    return type != 0 && type < ARRAY_SIZE(gSubMenu_SCRAMBLER) &&
+           pVfo->Modulation == MODULATION_FM && gSetting_ScrambleEnable;
+#else
+    (void)pVfo;
+    return false;
+#endif
+}
+
+void RADIO_ApplyScramble(const VFO_Info_t *pVfo, bool tx)
+{
+    if (!RADIO_VfoScrambles(pVfo)) {
         BK4819_DisableScramble();
         return;
     }
+#if !defined(ENABLE_FEAT_F4HWN) || defined(ENABLE_GOGUFW_SCRAMBLER)
+    const uint8_t type = pVfo->SCRAMBLING_TYPE;
 #ifdef ENABLE_GOGUFW_CRYPTO
     if (type == SCRAMBLE_TYPE_HOP) {
         SCR_HOP_Apply(tx);
@@ -859,8 +871,6 @@ void RADIO_ApplyScramble(const VFO_Info_t *pVfo, bool tx)
     }
 #endif
     BK4819_EnableScramble(type - 1);
-#else
-    BK4819_DisableScramble();
 #endif
     (void)tx;
 }
@@ -1081,7 +1091,7 @@ void RADIO_SetupRegisters(bool switchToForeground)
 // register table does not document REG_31<0>, so do not rely on reading it back.
 static bool sAmRegisters;
 
-static void RADIO_SetTxParametersEx(bool fm)
+static void RADIO_SetTxParametersEx(bool fm, bool voice)
 {
     BK4819_FilterBandwidth_t Bandwidth = RADIO_GetFmBandwidth(gCurrentVfo, true);
 
@@ -1128,6 +1138,14 @@ static void RADIO_SetTxParametersEx(bool fm)
 
     BK4819_PrepareTransmit();
 
+    /* PrepareTransmit() leaves the microphone on, and the scrambler only comes
+     * back after the clear signalling: without this, every over on a scrambled
+     * channel begins in the clear. FUNCTION_Transmit() lifts the mute. Only it
+     * asks for it: messages, AirCopy, BEAM and the apps send their data from
+     * here on, and the mute would leave them with a bare carrier. */
+    if (voice && RADIO_VfoScrambles(gCurrentVfo))
+        BK4819_EnterTxMute();
+
     SYSTEM_DelayMs(fm ? 10u : 0u);
 
     BK4819_PickRXFilterPathBasedOnFrequency(gCurrentVfo->pTX->Frequency);
@@ -1158,8 +1176,9 @@ static void RADIO_SetTxParametersEx(bool fm)
     }
 }
 
-void RADIO_SetTxParameters(void) { RADIO_SetTxParametersEx(true); }
-void RADIO_PrepareTx(void) { RADIO_SetTxParametersEx(false); }
+void RADIO_SetTxParameters(void) { RADIO_SetTxParametersEx(true, false); }
+void RADIO_SetVoiceTxParameters(void) { RADIO_SetTxParametersEx(true, true); }
+void RADIO_PrepareTx(void) { RADIO_SetTxParametersEx(false, false); }
 
 /* Compander mode in use: the stored one, with the RX bit inverted by the
  * COMPANDER RX shortcut (shown by the Compnd menu).  RADIO_RxCompander() is

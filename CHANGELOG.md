@@ -13,6 +13,12 @@ FM apps again**, `FMVFO.app` and `FMMemory.app` 3.6.4: most of this is in them.
 
 ### Fixed
 
+- **Scrambler**: on a channel with **Scramb**, fixed or HOP, every over began with a
+  moment of voice in the clear: 10 ms, or 0.3 s with **PTT ID**. With PTT ID at the end
+  and **D ST** ON, 60 ms more after PTT was released. The voice now only goes out with
+  the scrambler on.
+- **Scramb menu during HOP**: with the menu open on **Scramb**, part of an over sent in
+  HOP went out in the clear, and an over received in HOP could not be understood.
 - **CALLTX (F+9)**: from a Wide channel, the melody closed the squelch of the radio that
   receives it, and only the first note of each half was heard. It is now always sent in
   Narrow (N+ with **SetNFM** NARROWER), whatever the W/N of the channel. A radio in Wide

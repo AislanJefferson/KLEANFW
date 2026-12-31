@@ -180,6 +180,7 @@ void     RADIO_SetRxFilter(ModulationMode_t modulation, BK4819_FilterBandwidth_t
  * setup (tx) defers to the Messenger narrow-lock (FSK frame on HOP). */
 BK4819_FilterBandwidth_t RADIO_GetFmBandwidth(const VFO_Info_t *pVfo, bool tx);
 void     RADIO_SetTxParameters(void);
+void     RADIO_SetVoiceTxParameters(void);
 void     RADIO_PrepareTx(void);
 void     RADIO_SetupAGC(bool listeningAM, bool disable);
 void     RADIO_SetModulation(ModulationMode_t modulation);

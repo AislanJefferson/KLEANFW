@@ -200,7 +200,7 @@ void FUNCTION_Transmit()
 
     GUI_DisplayScreen();
 
-    RADIO_SetTxParameters();
+    RADIO_SetVoiceTxParameters();
 
     // turn the RED LED on
     BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, true);
@@ -239,6 +239,7 @@ void FUNCTION_Transmit()
         gScrHop.active = 0;
 #endif
     RADIO_ApplyScramble(gCurrentVfo, true);
+    BK4819_ExitTxMute();   // the microphone was waiting for the scrambler
 #ifdef ENABLE_GOGUFW_CRYPTO
     /* HOP: send the seed burst (NO_FSK_TX does not apply: HOP needs it). */
 #ifdef ENABLE_GOGUFW_CALLTX
