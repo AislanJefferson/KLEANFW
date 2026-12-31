@@ -241,7 +241,11 @@ void FUNCTION_Transmit()
     RADIO_ApplyScramble(gCurrentVfo, true);
 #ifdef ENABLE_GOGUFW_CRYPTO
     /* HOP: send the seed burst (NO_FSK_TX does not apply: HOP needs it). */
+#ifdef ENABLE_GOGUFW_CALLTX
     if (SCR_HOP_VfoUsesHop(gCurrentVfo) && !gCallToneTxActive)
+#else
+    if (SCR_HOP_VfoUsesHop(gCurrentVfo))
+#endif
         SCR_HOP_TxBurst(0);
 #endif
 
