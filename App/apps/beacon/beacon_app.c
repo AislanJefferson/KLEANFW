@@ -217,8 +217,11 @@ static void foxLabel(char *out){
     char t[TEXT_MAX];
     char *o=put(out,T(t,T_FOX));
     if(g.foxFox==FOX_CALL||g.foxFox==FOX_CALL_MOE){
-        o=put(o,T(t,T_CALL));
-        if(g.foxFox==FOX_CALL_MOE){ *o++=' '; o=put(o,T(t,FOX_ID)); }
+        if(!g.foxCall[0]) o=put(out,T(t,T_NOCALL));   /* a bare MOE is sent */
+        else {
+            o=put(o,T(t,T_CALL));
+            if(g.foxFox==FOX_CALL_MOE){ *o++=' '; o=put(o,T(t,FOX_ID)); }
+        }
     } else o=put(o,T(t,FOX_ID+g.foxFox*FOX_ID_STRIDE));
     *o='\0';
 }

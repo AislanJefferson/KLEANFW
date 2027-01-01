@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Modified by AislanJefferson for KLEANFW, 2026 (see git history).
 # Beacon read-only assets: texts, fox identifiers, Morse table and icons.
 #
 #   ./gen_assets.py beacon_assets.bin beacon_assets.h
@@ -13,6 +14,7 @@ a.text("T_TX", "TX")
 a.text("T_IDLE", "IDLE")
 a.text("T_FOX", "FOX ")
 a.text("T_CALL", "CALL")
+a.text("T_NOCALL", "Set CllSgn")   # in place of the FOX tag of a CALL id while there is no callsign
 a.text("T_A1A", "A1A")
 a.text("T_F2A", "F2A")
 a.text("T_XTAL", "XTAL ")
