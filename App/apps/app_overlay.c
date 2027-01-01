@@ -1295,6 +1295,7 @@ static uint16_t app_serial_read(uint8_t port, void *buf, uint16_t len)
         app_state.serial_evt |= APP_SERIAL_LOST;
     }
     const uint8_t w = (uint8_t)VCP_RxBufPointer;
+    __COMPILER_BARRIER();   // the interrupt fills the ring: read the bytes after w
     uint8_t r = (uint8_t)VCP_ReadIndex;
     uint8_t *p = buf;
     uint16_t n = 0;

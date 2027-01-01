@@ -719,6 +719,11 @@ bool UART_IsCommandAvailable(uint32_t Port)
     if (*pReadPointer >= ReadBufSize && DmaLength != *pReadPointer)
         *pReadPointer = 0;
 
+    /* The ring is filled by DMA (UART) or by the USB interrupt (VCP), which the
+     * compiler does not see: its bytes are to be read after the write position
+     * above, and never kept from an earlier call. Emits no instruction. */
+    __COMPILER_BARRIER();
+
     // Limit iterations to prevent long loops when buffer is full of non-command data
     uint16_t maxIterations = ReadBufSize + 1;
 
