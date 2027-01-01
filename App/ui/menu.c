@@ -1157,6 +1157,12 @@ void UI_DisplayMenu(void)
 #if !defined(ENABLE_FEAT_F4HWN) || defined(ENABLE_GOGUFW_SCRAMBLER)
         case MENU_SCR:
             strcpy(String, gSubMenu_SCRAMBLER[gSubMenuSelection]);
+#ifdef ENABLE_GOGUFW_CRYPTO
+            /* The key of an empty CryKey is in the source code: any KLEANFW
+             * without a CryKey understands the voice. */
+            if (gSubMenuSelection == SCRAMBLE_TYPE_HOP && !CRYPTO_HasKey())
+                strcpy(String, "HOP\nNO KEY");
+#endif
             /* A preview on what is being received. PTT does not close the menu:
              * the voice on the air keeps the scrambler of its channel. */
             if (gCurrentFunction == FUNCTION_TRANSMIT)
