@@ -2216,7 +2216,7 @@ static uint8_t first_install_bits(uint32_t addr, uint8_t before)
         case 0xA150: return 0xFF;            // F Lock
         case 0xA130: return 0x80;            // ScPri
         case 0xA15C: return 0x01;            // SetTmr, not SetOff
-        case 0xA15D: return 0xC0;            // SetMet, SetGUI
+        case 0xA15D: return 0xCF;            // SetMet, SetGUI, SetCtr
         case 0xA15F: return before == 0xFF ? 0xFF : 0; // see SetMet when loading
         default: return 0;
     }
@@ -2266,6 +2266,7 @@ static void test_first_install(void)
                 assert(flash[0xA0C0] == 1);
                 assert(gSetting_set_audio_am == 3);           // SOFT
                 assert(gSetting_set_met && !gSetting_set_gui); // CLASSIC, TINY
+                assert((flash[0xA15D] & 0x0F) == 10);         // SetCtr: this build has no ENABLE_FEAT_F4HWN_CTR to load it
             }
             else if (seed == 0) // never saved
             {
@@ -2274,6 +2275,7 @@ static void test_first_install(void)
                 assert(gEeprom.BEEP_CONTROL && gSetting_set_tmr);
                 assert(gSetting_set_audio_am == 0);           // SHARP
                 assert(!gSetting_set_met && gSetting_set_gui); // TINY, CLASSIC
+                assert((flash[0xA15D] & 0x0F) == 15);         // SetCtr
             }
             else // the hook left them as they were
                 for (unsigned a = SECTOR; a < STAMP; ++a)

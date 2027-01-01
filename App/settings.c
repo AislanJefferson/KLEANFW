@@ -164,7 +164,7 @@ static void SETTINGS_ApplyVersionChanges(uint8_t config[16])
         displayByte[5] &= (uint8_t)~0x10;  // Reset SET_INV
         if (firstInstall) {
             displayByte[4] &= (uint8_t)~0x01;  // SetTmr OFF, keep SetOff
-            displayByte[5] = (displayByte[5] & 0x3F) | 0x40;  // SetMet CLASSIC, SetGUI TINY
+            displayByte[5] = (displayByte[5] & 0x30) | 0x4A;  // SetMet CLASSIC, SetGUI TINY, SetCtr 10
             // While this byte is erased SetMet loads as TINY. Store what a save
             // would: SetPwr, SetPTT and SetScn at the defaults they already have.
             if (displayByte[7] == 0xFF)

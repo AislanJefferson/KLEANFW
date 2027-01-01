@@ -114,6 +114,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 | `SetTmr` | OFF |
 | `BLMin` / `BLMax` | 0 / 1 |
 | `SetMet` / `SetGUI` | CLASSIC / TINY |
+| `SetCtr` | 10 |
 | `ScPri` / `PriCh1` | ON / canal 1024, criado com 146.520 MHz. Se o canal 1024 já estiver em uso, ele e o `PriCh1` não mudam |
 | `F Lock` | STOCK |
 | Rádio FM | Banda de 87,5–108 MHz. Se já houver um ajuste de FM gravado, ele não muda |
@@ -707,7 +708,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 | **BLMin** | 0–9 | 0 | Brilho com a luz "apagada" |
 | **BLMax** | 1–10 | 1 | Brilho com a luz acesa |
 | **BLTxRx** | OFF, TX, RX, TX/RX | TX/RX | Acende a luz em TX/RX |
-| **SetCtr** | 1–15 | 15 | Contraste do LCD |
+| **SetCtr** | 1–15 | 10 | Contraste do LCD |
 | **SetInv** | OFF, ON | OFF | Inverte as cores do LCD |
 | **SetMet** | TINY, CLASSIC | CLASSIC | Estilo do S-meter |
 | **SetGUI** | TINY, CLASSIC | TINY | Estilo da tela principal |
@@ -753,7 +754,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 
 - **O que faz**: ajusta o contraste do LCD.
 - **Opções**: 1 a 15. A tela muda na hora, enquanto você ajusta.
-- **Padrão**: 15.
+- **Padrão**: 10 na primeira instalação e depois de `Reset ALL`. Ao atualizar um KLEANFW, o valor gravado é mantido: um rádio que já o usava pode estar em 15, o padrão anterior.
 - **Quando mudar**: se a tela parecer apagada ou escura demais, ou se o ângulo de visão estiver ruim.
 
 #### `SetInv`: cores invertidas
