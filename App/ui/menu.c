@@ -1114,9 +1114,9 @@ void UI_DisplayMenu(void)
             if (gSubMenuSelection == 0)
                 strcpy(String, gSubMenu_OFF_ON[0]);
             else if (gSubMenuSelection < 105)
-                sprintf(String, "D%03oN", DCS_Options[gSubMenuSelection -   1]);
+                sprintf(String, "D%03oN", DCS_GetOption(gSubMenuSelection -   1));
             else
-                sprintf(String, "D%03oI", DCS_Options[gSubMenuSelection - 105]);
+                sprintf(String, "D%03oI", DCS_GetOption(gSubMenuSelection - 105));
             break;
 
         case MENU_R_CTCS:

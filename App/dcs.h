@@ -12,6 +12,8 @@
  *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
+ *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 #ifndef DCS_H
@@ -35,7 +37,10 @@ enum {
 };
 
 extern const uint16_t CTCSS_Options[50];
-extern const uint16_t DCS_Options[104];
+#define DCS_OPTION_COUNT 104u
+
+// The DCS code of an index, which must be less than DCS_OPTION_COUNT.
+uint16_t DCS_GetOption(uint8_t Option);
 
 uint32_t DCS_GetGolayCodeWord(DCS_CodeType_t CodeType, uint8_t Option);
 uint8_t DCS_GetCdcssCode(uint32_t Code);

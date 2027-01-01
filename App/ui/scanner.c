@@ -12,6 +12,8 @@
  *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
+ *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 #include <stdbool.h>
@@ -102,7 +104,7 @@ void UI_DisplayScanner(void)
         sprintf(tone, "TONE:%u.%uHZ", CTCSS_Options[gScanCssResultCode] / 10u,
                 CTCSS_Options[gScanCssResultCode] % 10u);
     } else {
-        sprintf(tone, "TONE:D%03oN", DCS_Options[gScanCssResultCode]);
+        sprintf(tone, "TONE:D%03oN", DCS_GetOption(gScanCssResultCode));
     }
     UI_GOGU_PrintSmallAtY(tone, 0u, 34u, false);
 
