@@ -20,6 +20,9 @@ The changes to PTT, the light, the USB and Beacon were tested on a radio. Those 
 scrambler and HOP, **SetRxG** after an upgrade and the incomplete commands were only
 checked in a simulator of the radio.
 
+Published again on the same day, with **SetCtr** 10 on a first install. Only the firmware
+image changed: the apps and the CHIRP module are the same files.
+
 ### Fixed
 
 - **Scrambler**: on a channel with **Scramb**, fixed or HOP, every over began with a
@@ -80,6 +83,11 @@ checked in a simulator of the radio.
   screen off. **BLTime** goes on counting from the last key.
 - **Beacon 1.6+klean**: with CALL or CALL MOE chosen and no callsign in the radio, the
   screen now asks for it with `Set CllSgn`, instead of showing `FOX CALL`.
+- **SetCtr on a first install**: the contrast of the screen now starts at 10 instead of 15,
+  on a radio that comes from the original firmware or from another one, after `Reset ALL`
+  and on a settings bank never used. An upgrade of KLEANFW keeps the value that the radio
+  has, and so does a radio already on 0.5.4: choose 10 in the menu if you want it. Only
+  checked in the simulator. Added when 0.5.4 was published again on 2027-01-01.
 
 ## KLEANFW 0.5.3 — 2026-12-31
 
