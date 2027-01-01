@@ -56,7 +56,14 @@ typedef struct {
     uint32_t stamp;     /* ms: RX time of the pending FSK IRQ        */
     uint32_t ref_stamp; /* RX: precise stamp the drift is measured from */
     uint32_t last_rx;   /* ms: last tick seen in RX (fade hang)      */
+    uint32_t tail;      /* ms: last tail heard with STE OFF          */
 } SCR_HOP_State_t;
+
+/* With STE OFF it is the squelch that ends a reception, this long after the tail
+ * was found at most: what is left of its 200 ms, and the time the squelch takes
+ * to close. No document tells that time: REG_4E asks for 15 of 15, and with 6 of
+ * 15 the squelch opens within 90 ms. */
+#define SCR_HOP_TAIL_MS 500u
 
 extern SCR_HOP_State_t gScrHop;
 

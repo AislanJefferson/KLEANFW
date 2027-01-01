@@ -55,7 +55,6 @@
 #endif
 #if defined(ENABLE_UART) || defined(ENABLE_USB)
     #include "app/uart.h"
-    #include "scheduler.h"
 #endif
 #include "py32f0xx.h"
 #include "audio.h"
@@ -81,6 +80,7 @@
 #include "helper/battery.h"
 #include "misc.h"
 #include "radio.h"
+#include "scheduler.h"
 #include "settings.h"
 
 #if defined(ENABLE_OVERLAY)
@@ -652,7 +652,11 @@ static void HandleReceive(void)
     if (!gEndOfRxDetectedMaybe         &&
          Mode == END_OF_RX_MODE_SKIP   &&
          gNextTimeslice40ms            &&
+#ifdef ENABLE_GOGUFW_CRYPTO
+         (gEeprom.TAIL_TONE_ELIMINATION || gScrHop.active) &&
+#else
          gEeprom.TAIL_TONE_ELIMINATION &&
+#endif
          (gCurrentCodeType == CODE_TYPE_DIGITAL || gCurrentCodeType == CODE_TYPE_REVERSE_DIGITAL) &&
          BK4819_GetCTCType() == 1)
         Mode = END_OF_RX_MODE_TTE;
@@ -667,7 +671,9 @@ Skip:
 
         case END_OF_RX_MODE_END:
 #ifdef ENABLE_GOGUFW_CRYPTO
-            if (gEndOfRxDetectedMaybe)
+            /* The over ended: by its tail or, with STE OFF, by the squelch right after it. */
+            if (gEndOfRxDetectedMaybe ||
+                SCHEDULER_GetMs() - gScrHop.tail < SCR_HOP_TAIL_MS)
                 SCR_HOP_OverEnded();
 #endif
             RADIO_SetupRegisters(true);
@@ -760,6 +766,10 @@ Skip:
                 gEndOfRxDetectedMaybe = true;
                 gEnableSpeaker        = false;
             }
+#ifdef ENABLE_GOGUFW_CRYPTO
+            else   // the audio goes on; if the squelch closes now, a HOP over has ended
+                gScrHop.tail = SCHEDULER_GetMs();
+#endif
             break;
     }
 }
