@@ -1745,6 +1745,9 @@ void APP_Update(void)
 #ifdef ENABLE_MESSENGER
         && !MSG_RF_TransactionActive()
 #endif
+#ifdef ENABLE_GOGUFW_CRYPTO
+        && !gScrHop.active  // a weak signal: its voice may open the squelch after the bursts, or after a fade
+#endif
         && gEeprom.DUAL_WATCH != DUAL_WATCH_OFF
         && gScheduleDualWatch
         && gScanStateDir == SCAN_OFF
