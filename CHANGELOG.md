@@ -3,17 +3,22 @@
 KLEANFW is a modified version of GOGUFW by Gogu-Qs. The KLEANFW releases come
 first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
-## Unreleased
+## KLEANFW 0.5.4 — 2027-01-01
 
 On a channel with **Scramb**, the scrambler now covers the voice for the whole over.
 A HOP over no longer goes silent when the radio that listens is busy, nor garbled when
 the signal fades for less than 2 s with Dual or Full Watch on. An answer without the
 scrambler after a HOP over is now heard with **STE** OFF too.
 
-An upgrade no longer turns **SetRxG** back ON, and a program on the cable no longer gets
-in the way of PTT. Most of what is not about the scrambler comes from F4HWN 8.0.0.
-**Install the Beacon and KISS TNC apps again**: UV Studio only offers the first one,
-because the version number of KISS TNC did not change.
+An upgrade no longer turns **SetRxG** back ON, and a program on the cable gets less in
+the way of PTT. Most of what is not about the scrambler comes from F4HWN 8.0.0.
+**Install the Beacon and KISS TNC apps again**, from `Apps.zip`: UV Studio offers
+neither, because its catalog only has the official apps. The other apps are those of
+0.5.3. Image 119,336 / 120,832 bytes (1,496 bytes free).
+
+The changes to PTT, the light, the USB and Beacon were tested on a radio. Those to the
+scrambler and HOP, **SetRxG** after an upgrade and the incomplete commands were only
+checked in a simulator of the radio.
 
 ### Fixed
 
@@ -54,7 +59,8 @@ because the version number of KISS TNC did not change.
   but it erased the number being typed, and the first press of PTT after the program was
   done could be ignored.
 - **Transmission cut by UV Studio**: when UV Studio read the list of firmware slots, a
-  transmission in progress ended, with any **SetPTT**. It now goes on.
+  transmission in progress ended, with any **SetPTT**. It now goes on. Connecting a
+  program, or reading and writing the radio, still ends it.
 - **KISS TNC**: the test packet (key 2) cut a longer callsign to 6 characters, which made
   it someone else's, and let a `/` through. It now only carries a callsign of 1 to 6
   letters and digits, and `NOCALL` in any other case.
