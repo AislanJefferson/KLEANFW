@@ -61,6 +61,10 @@ because the version number of KISS TNC did not change.
 - **Commands over the cable**: a write command that arrived incomplete could put old
   bytes in the channels or settings. It is now ignored. CHIRP, UV Studio and
   `install_app.py` work as before.
+- **Radio not found over USB after installing the firmware**: with the cable connected,
+  the computer could go on seeing the radio in install mode, and UV Studio or CHIRP only
+  found it after you switched it off and on. At each start the radio now leaves the USB
+  and comes back, which adds 0.05 s.
 
 ### Changed
 
