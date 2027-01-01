@@ -312,7 +312,8 @@ static void SendVersion(uint32_t Port)
 
     Reply.Header.ID = 0x0515;
     Reply.Header.Size = sizeof(Reply.Data);
-    strcpy(Reply.Data.Version, HostVersion);
+    strncpy(Reply.Data.Version, HostVersion, sizeof(Reply.Data.Version));
+    Reply.Data.Padding[0] = Reply.Data.Padding[1] = 0;
     Reply.Data.bHasCustomAesKey = bHasCustomAesKey;
     Reply.Data.bIsInLockScreen = bIsInLockScreen;
     Reply.Data.Challenge[0] = gChallenge[0];
@@ -470,8 +471,8 @@ static void CMD_051D(uint32_t Port, const uint8_t *pBuffer)
 
     gSerialConfigCountDown_500ms = 12; // 6 sec
     
-    /* Size comes from the host: the data must lie inside the command buffer. */
-    if (pCmd->Size > sizeof(SharedCommand.Buffer) - offsetof(CMD_051D_t, Data))
+    /* Size comes from the host: that much data must have come with the command. */
+    if (pCmd->Header.Size < offsetof(CMD_051D_t, Data) - sizeof(Header_t) + pCmd->Size)
         return;
 
     bReloadEeprom = false;
@@ -829,7 +830,11 @@ bool UART_IsCommandAvailable(uint32_t Port)
 
     Crc = pUART_Command->Buffer[Size] | (pUART_Command->Buffer[Size + 1] << 8);
 
-    return CRC_Calculate(pUART_Command->Buffer, Size) == Crc;
+    /* A handler may trust Header.Size: that much came in this frame. Without it
+     * a short frame would be completed with what the last command left here. */
+    return Size >= sizeof(Header_t) &&
+           pUART_Command->Header.Size <= Size - sizeof(Header_t) &&
+           CRC_Calculate(pUART_Command->Buffer, Size) == Crc;
 }
 
 #ifdef ENABLE_FEAT_F4HWN_MULTIBOOT
@@ -989,10 +994,7 @@ void UART_HandleCommand(uint32_t Port)
             uint8_t status;
             if (ts != mb_port_timestamp(Port))
                 status = MB_ERR_AUTH;
-            /* Header.Size is host data, not the received length: bound len by
-             * the command buffer too, or the copy runs past RAM. */
-            else if (len > pUART_Command->Header.Size - 12u ||
-                     len > sizeof(pUART_Command->Data) - 12u)
+            else if (len > pUART_Command->Header.Size - 12u)
                 status = MB_ERR_SIZE;
             else
                 status = MB_SlotWrite(slot, offset, &pUART_Command->Data[12], len);
@@ -1128,10 +1130,7 @@ void UART_HandleCommand(uint32_t Port)
             uint8_t status;
             if (ts != mb_port_timestamp(Port))
                 status = APP_ERR_AUTH;
-            /* Header.Size is host data, not the received length: bound len by
-             * the command buffer too, or the copy runs past RAM. */
-            else if (len > pUART_Command->Header.Size - 12u ||
-                     len > sizeof(pUART_Command->Data) - 12u)
+            else if (len > pUART_Command->Header.Size - 12u)
                 status = APP_ERR_SIZE;
             else
                 status = APP_SlotWrite(slot, offset, &pUART_Command->Data[12], len);
