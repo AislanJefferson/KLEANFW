@@ -2211,6 +2211,7 @@ static uint8_t first_install_bits(uint32_t addr, uint8_t before)
         case 0xA008:                         // BLMin, BLMax
         case 0xA00A: case 0xA00C:            // RxMode
         case 0xA0A8 ... 0xA0AC:              // Beep, M Long, F1 and F2
+        case 0xA0C0:                         // SetRxG
         case 0xA131: case 0xA132:            // PriCh1
         case 0xA150: return 0xFF;            // F Lock
         case 0xA130: return 0x80;            // ScPri
@@ -2248,6 +2249,7 @@ static void test_first_install(void)
             SETTINGS_InitEEPROM();
             if (i == 0)
                 memcpy(kept, flash + SECTOR, SIZE);
+            assert(gSetting_set_rxg == (first || start[0xA0C0]));
             for (unsigned a = SECTOR; a < STAMP; ++a)
                 assert(!((flash[a] ^ kept[a - SECTOR]) & (first ? ~first_install_bits(a, start[a]) : 0xFF)));
 
@@ -2261,6 +2263,7 @@ static void test_first_install(void)
                 assert(gEeprom.DUAL_WATCH == DUAL_WATCH_FULL && gEeprom.CROSS_BAND_RX_TX);
                 assert(gEeprom.BACKLIGHT_MIN == 0 && gEeprom.BACKLIGHT_MAX == 1);
                 assert(!gEeprom.BEEP_CONTROL && !gSetting_set_tmr);
+                assert(flash[0xA0C0] == 1);
                 assert(gSetting_set_audio_am == 3);           // SOFT
                 assert(gSetting_set_met && !gSetting_set_gui); // CLASSIC, TINY
             }
