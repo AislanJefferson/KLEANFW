@@ -1879,6 +1879,16 @@ void MSG_RF_OnRadioInterrupt(uint16_t status)
 
     if (!s_sidecar_armed) return;
 
+#ifdef ENABLE_GOGUFW_CRYPTO
+    /* When the main loop was busy at the end of a HOP seed burst, a notice about
+     * its last bytes can come after the FIFO was cleared: a capture of nothing
+     * would keep the audio muted until the next burst, up to 16 s later. For a
+     * moment after a burst, only the notice of another sync counts. */
+    if (!fsk_sync && !s_rx_capture_active && SCR_HOP_VfoUsesHop(gRxVfo) &&
+        SCHEDULER_GetMs() - gScrHop.stamp < 50u)
+        return;
+#endif
+
     const bool modem_sync = fsk_sync ||
         (BK4819_ReadRegister(BK4819_REG_0B) & ((1u << 6) | (1u << 7)));
 

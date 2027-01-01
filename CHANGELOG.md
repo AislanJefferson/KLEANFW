@@ -5,7 +5,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
-On a channel with **Scramb**, the scrambler now covers the voice for the whole over.
+On a channel with **Scramb**, the scrambler now covers the voice for the whole over,
+and a HOP over no longer goes silent when the radio that listens is busy.
 
 ### Fixed
 
@@ -15,6 +16,9 @@ On a channel with **Scramb**, the scrambler now covers the voice for the whole o
   the scrambler on.
 - **Scramb menu during HOP**: with the menu open on **Scramb**, part of an over sent in
   HOP went out in the clear, and an over received in HOP could not be understood.
+- **HOP over that went silent**: when the radio that listens was busy just as a burst
+  ended, for example saving the second of two settings changed during the over, it could
+  stay silent for up to 16 s. It was rare. Only the radio that listens needs this version.
 
 ## KLEANFW 0.5.3 — 2026-12-31
 
