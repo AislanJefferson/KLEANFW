@@ -1516,7 +1516,13 @@ void RADIO_SendCssTail(void)
     /* Sub-audio signalling must not inherit voice inversion. */
     BK4819_DisableScramble();
 
-    if (gEeprom.TAIL_TONE_ELIMINATION) {
+    if (gEeprom.TAIL_TONE_ELIMINATION
+#ifdef ENABLE_GOGUFW_CRYPTO
+        /* On a HOP channel whatever STE says: without the tail, the radios that
+         * listen take the end of the over for a fade, and wait for 2 s. */
+        || SCR_HOP_VfoUsesHop(gCurrentVfo)
+#endif
+       ) {
         switch (gCurrentVfo->pTX->CodeType) {
         case CODE_TYPE_DIGITAL:
         case CODE_TYPE_REVERSE_DIGITAL:
