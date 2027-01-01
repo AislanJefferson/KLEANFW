@@ -7,7 +7,8 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 On a channel with **Scramb**, the scrambler now covers the voice for the whole over.
 A HOP over no longer goes silent when the radio that listens is busy, nor garbled when
-the signal fades for less than 2 s with Dual or Full Watch on.
+the signal fades for less than 2 s with Dual or Full Watch on. An answer without the
+scrambler after a HOP over is now heard with **STE** OFF too.
 
 ### Fixed
 
@@ -25,13 +26,22 @@ the signal fades for less than 2 s with Dual or Full Watch on.
   signal faded for more than 1 s with **RxMode** on `MAIN TX DUAL RX` or
   `MAIN TX FULL RX`, the one of a first install. It also happened in any Dual or Full
   Watch mode when a weak signal only opened the squelch after the start of the over. Once
-  it has received a burst, the radio now stays on the HOP channel until 2 s pass without
-  a signal. Only the radio that listens needs this version.
-- **The cost of that fix**, in `MAIN TX DUAL RX` and `MAIN TX FULL RX`, when the radio does
-  not receive the end of a HOP over (**STE** OFF on either radio, or a signal that fades
-  before it): it goes back to its other channels after 2 s instead of 1 s, and an answer
-  without the scrambler that starts in that time sounds garbled to its end, as it
-  already did in the other modes.
+  it has received a burst, the radio now stays on the HOP channel until the over ends, or
+  until 2 s pass without a signal. Only the radio that listens needs this version.
+- **Answer without the scrambler after a HOP over**: with **STE** OFF on either radio, an
+  answer that started in the first 2 s after the over (1 s in `MAIN TX DUAL RX` and
+  `MAIN TX FULL RX`) sounded garbled to its end. A HOP over now always ends with the 0.2 s
+  tone that **STE** sends, and a radio with **STE** OFF listens for it too, without cutting
+  its audio. The answer is clear from 0.5 s after the over on. For the full effect, both
+  radios need this version.
+  - It still sounds garbled when the end of the over does not arrive: a signal that fades
+    before it, a radio on 0.5.3 or older with **STE** OFF, or a repeater, which usually
+    does not pass that tone on. To hear it, hold SIDE1 twice (the **SCRAMBLE** action):
+    once turns the scrambler off, twice turns it on again for the next HOP over.
+  - With **STE** OFF, each HOP over is 0.2 s longer.
+  - A rare case is worse with **STE** OFF on the radio that listens, and is now as with
+    **STE** ON: if it mistakes a sound for that tone and the signal then fades for 0.5
+    to 2 s, the voice is garbled until the next burst, up to 16 s later.
 
 ### Changed
 

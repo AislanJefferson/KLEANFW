@@ -912,6 +912,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Padrão**: ON.
 - **Atenção**: só funciona por completo quando o outro rádio também usa STE ou tom subaudível.
 - **Detecção falsa**: numa repetidora, o rádio pode confundir o tom subaudível ou a voz com o aviso de fim de transmissão. Aí o áudio corta e o LED verde apaga por um instante, mesmo com sinal forte, e o som sai picotado. Nesses canais deixe `STE` em OFF; para a cauda da repetidora use `RP STE`.
+- **Num canal HOP**: o aviso de fim de transmissão sai mesmo com `STE` OFF, porque é ele que encerra a sessão em quem escuta (seção 12.3). O `STE` decide só se o seu rádio corta o áudio ao receber o aviso.
 
 #### `RP STE`: cauda da repetidora
 
@@ -1334,7 +1335,7 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 - A ordem é escolhida para ficar longe de um scrambler fixo: cada valor sai uma vez a cada 4 s, e a portadora seguinte fica a pelo menos 386 Hz da anterior (257 Hz dois slots depois), exceto na troca de bloco, que cai num resync silenciado. Um rádio com scrambler fixo, em qualquer valor, passa a pegar em geral só trechos curtos e soltos de fala, em vez dos longos trechos quase claros de antes.
 - Aos **8 s** de TX e depois a cada **16 s** (24 s, 40 s…), um novo burst ressincroniza os receptores. O microfone fica mudo cerca de 0,3 s em cada um, com o LED vermelho apagado, e o receptor fica em silêncio nesse instante (em vez de tocar o tom de dados).
 - No RX, um leve "tique" a cada 0,5 s é normal (o áudio é silenciado ±8 ms em cada troca).
-- O receptor tolera desvanecimentos: a sessão só termina 2 s após o último sinal. Quando o câmbio acaba de fato, com `STE` ON nos dois rádios, ela termina em 0,5 s, e uma resposta sem scrambler é ouvida em claro. Com `STE` OFF em um deles, ou se o sinal sumir antes do fim do câmbio, a sessão dura os 2 s, e uma resposta sem scrambler que comece nesse tempo sai embaralhada até o fim.
+- O receptor tolera desvanecimentos: a sessão só termina 2 s após o último sinal. Quando o câmbio acaba de fato, ela termina em 0,5 s, e uma resposta sem scrambler é ouvida em claro. Quem mostra o fim é o aviso do `STE`, um tom subaudível de 0,2 s que todo câmbio HOP manda, com `STE` ON ou OFF.
 - **Com Dual ou Full Watch**, depois de receber um burst o rádio fica no canal HOP até a sessão terminar, e só então volta a escutar os outros canais. Assim ele entende a voz que só abre o squelch depois dos bursts e a que volta depois de sumir por menos de 2 s. Se o sinal for fraco demais para abrir o squelch, a espera acaba 2 s depois do último burst recebido.
 - **Sincronismo na tela**: o ícone de onda dupla fica **invertido** enquanto a sessão HOP está ativa naquele VFO. No RX isso significa que o burst foi recebido e conferido; no TX, que foi enviado. Com o ícone normal num câmbio HOP, o receptor não sincronizou: confira os requisitos abaixo e espere o próximo resync (até 16 s).
 - Em câmbios longos, a partir do primeiro resync (8 s) o receptor mede a diferença de relógio para o transmissor e passa a acompanhá-la entre os resyncs.
@@ -1353,6 +1354,12 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 - **Os dois primeiros**, ou se você entrou no meio do câmbio: o áudio sai embaralhado, ou mudo se o burst chegou com erros, até o próximo ressincronismo, em até 16 s.
 - **Um ressincronismo**: a voz continua, com o relógio que o receptor já tinha.
 - **Com um único bit errado nos dados**: o burst é corrigido e aproveitado. Já a sincronização, que vem antes dos dados, tem de chegar sem nenhum erro: senão o burst se perde.
+
+**Se o fim do câmbio não chegar ao receptor:**
+
+- A sessão dura até 2 s depois do último sinal, e uma resposta sem scrambler que comece antes disso sai embaralhada até o fim. Acontece se o sinal sumir antes do fim, se quem falou usa a versão 0.5.3 ou anterior com `STE` OFF, ou numa repetidora: em geral ela não repassa o aviso do `STE`, e os 2 s só contam depois que a portadora dela cai.
+- Para ouvir essa resposta, com o canal HOP como principal, segure SIDE1 **duas vezes** (ação **SCRAMBLE**, a de fábrica): a primeira desliga o scrambler, e a segunda o liga de novo, pronto para o próximo câmbio HOP. Se você parar na primeira, a sua voz sai em claro.
+- O contrário é raro: o receptor toma um som por esse aviso e, logo depois, o sinal some por 0,5 a 2 s. A sessão termina antes da hora, e a voz volta no próximo ressincronismo, em até 16 s.
 
 Com **CryKey diferente**, o burst chega e é recusado: o câmbio fica **mudo** (muito raramente, embaralhado).
 
@@ -2068,6 +2075,7 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | Tons/offset sumiram ao digitar uma frequência | Frequência digitada entra em simplex limpo | Configure tons e offset depois de digitar, ou use F+1 a partir de um canal |
 | HOP sai embaralhado | Receptor perdeu o burst (entrou no meio do câmbio), ou entrou no canal HOP durante um câmbio com MsgRx OFF ou VOX ON gravados (o rádio só os ajusta quando o RX acaba) | Confira os requisitos da seção 12.3 e espere o próximo resync (até 16 s) |
 | HOP sai mudo (ou embaralhado) o câmbio todo | CryKey diferente, sinal fraco (os dois bursts do início chegaram com erros), firmware de versão anterior em um dos rádios (outra sequência de HOP), ou canal do receptor fora de HOP (Scramb ≠ HOP) com MsgRx ON: o burst é tratado como mensagem e o áudio costuma ficar mudo até o sinal acabar (com CTCSS/DCS no receptor pode sair embaralhado) | Use a mesma CryKey, a mesma versão do firmware e Scramb = HOP no canal de RX |
+| Uma resposta sem scrambler sai embaralhada logo depois de um câmbio HOP | O fim do câmbio não chegou ao receptor: sinal que sumiu antes, outro rádio na versão 0.5.3 ou anterior com `STE` OFF, ou repetidora | Segure SIDE1 duas vezes (ação **SCRAMBLE**), como explica a seção 12.3 |
 | Início da fala cortado no HOP | Mic mudo durante os dois bursts do início | Só fale quando o LED vermelho acender, cerca de 0,8 s após o PTT |
 | F+0 não abre nada (com `Beep` ON, dá bipe duplo) | Faltam `FMVFO.app` / `FMMemory.app` | Instale os dois |
 | F+4 / F+\* não abrem nada (com `Beep` ON, dão bipe duplo) | Falta `Search.app` | Instale-o |
