@@ -94,7 +94,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 ### 2.3 Primeiro boot após instalar ou atualizar
 
 - Na primeira vez, o multiboot cria um backup do firmware principal no slot 0 (`Init Main`). **Não desligue o rádio durante essa etapa.**
-- **Quem já usava o KLEANFW mantém seus ajustes.** Quando a versão muda, o firmware só zera uma vez KEY_LOCK, MENU_LOCK, SET_KEY e SET_INV, volta o `SetRxG` para ON e corrige linhas do logo com caracteres inválidos e correções de dBm apagadas.
+- **Quem já usava o KLEANFW mantém seus ajustes.** Quando a versão muda, o firmware só zera uma vez KEY_LOCK, MENU_LOCK, SET_KEY e SET_INV e corrige linhas do logo com caracteres inválidos e correções de dBm apagadas.
 - **Na primeira instalação**, além disso, os ajustes da tabela abaixo passam para os valores do KLEANFW. Os canais, a calibração e as demais configurações ficam.
 - **O `TXLock` é desligado em todos os canais e VFOs** na primeira instalação e ao vir do KLEANFW 0.4.0 ou anterior. Religue-o nos canais que só devem receber.
 - Se você usava a CryKey pelo antigo `Crypto.app`, digite-a de novo em **MENU → Msg → CryKey** (seção 11).
@@ -110,6 +110,7 @@ O KLEANFW mantém o conjunto de recursos de rádio do F4HWN e do GOGUFW. Princip
 | `RxMode` | MAIN TX FULL RX |
 | `Beep` | OFF |
 | `SetRxA` | SOFT em AM e USB (em FM, não muda) |
+| `SetRxG` | ON |
 | `SetTmr` | OFF |
 | `BLMin` / `BLMax` | 0 / 1 |
 | `SetMet` / `SetGUI` | CLASSIC / TINY |
@@ -1673,7 +1674,7 @@ Quando o UV Studio não consegue ler o catálogo na Internet, ele mostra uma lis
 - **EPIRB 406** oficial: **8** e **9**, com **MENU** para confirmar, abrem o **Sig Finder** em 121,5 ou 243 MHz. Ao sair do Sig Finder, o EPIRB 406 volta e o VFO fica como estava; se o rádio estava numa memória, ele termina no modo VFO, com os dados dela. O EPIRB 406 do KLEANFW não tem essas teclas.
 - **F+4** e **F+\*** abrem sempre o **Search** do KLEANFW, mesmo com o RFLog ou o Beam oficiais instalados.
 - **F+0** abre os apps de FM do KLEANFW. Sem eles, abre o **BroadcastFM** oficial, se estiver instalado.
-- **Indicativo**: os apps que transmitem indicativo (Beacon, KISS TNC, CW Mem e, com o indicativo do perfil vazio, APRS TX e APRS DIGI) usam o que foi definido no **CW Mem Edit** oficial, até 10 caracteres. Sem ele, usam o `CllSgn` do Messenger e, por último, a mensagem de boot. O `UVK1` de fábrica não conta como indicativo. O CW Mem Edit não altera o `CllSgn`.
+- **Indicativo**: os apps que transmitem indicativo (Beacon, KISS TNC, CW Mem e, com o indicativo do perfil vazio, APRS TX e APRS DIGI) usam o que foi definido no **CW Mem Edit** oficial, até 10 caracteres. Sem ele, usam o `CllSgn` do Messenger e, por último, a mensagem de boot. O `UVK1` de fábrica não conta como indicativo. O CW Mem Edit não altera o `CllSgn`. Sem indicativo nenhum, o Beacon mostra `Set CllSgn` nas opções com CALL. O pacote de teste do KISS TNC (tecla **2**) só leva indicativos de 1 a 6 letras e números; com qualquer outro, sai `NOCALL`.
 
 ### 19.4 Apps instalados com a versão 0.4.7 ou anterior
 
