@@ -459,7 +459,7 @@ Cada categoria começa com uma tabela de consulta rápida. Abaixo dela, cada ite
 - **Opções**:
   - `OFF`;
   - `2600Hz` a `3500Hz` (passos de 100 Hz): scrambler fixo, compatível com outros rádios Quansheng;
-  - `HOP`: a portadora muda a cada 500 ms, e o canal opera sempre em WIDE (seção 12).
+  - `HOP`: a portadora muda a cada 500 ms, e o canal opera sempre em WIDE (seção 12). `NO KEY` abaixo dele avisa que não há CryKey: qualquer KLEANFW sem CryKey entende a voz.
 - **Padrão**: OFF.
 - **Quando mudar**: para conversas reservadas entre rádios configurados igualmente. Os dois lados precisam usar o mesmo valor.
 - **Atenção**:
@@ -1269,6 +1269,9 @@ Lista as últimas 6 estações ouvidas pelo Messenger. Cada linha mostra:
 
 Também dá para editar a CryKey pelo CHIRP (seção 25).
 
+> [!TIP]
+> Quem gravar uma mensagem cifrada ou um câmbio em HOP pode tentar adivinhar a frase num computador. Use os 10 caracteres, misture maiúsculas, minúsculas e números, e evite palavras, nomes e datas.
+
 A chave vale assim que é salva. Ela fica no setor do Messenger, junto do `CllSgn`: no multiboot, cada banco de configuração (seção 20.1) tem a sua. Só grava na Flash quando o texto muda.
 
 > [!IMPORTANT]
@@ -1295,7 +1298,7 @@ Com uma CryKey definida, **todo** texto do Messenger sai cifrado (XTEA-CTR, salt
 | CryKey diferente ou ausente no receptor | Descartada em silêncio (sem Inbox e sem ACK); o remetente vê `x` |
 | Receptor com firmware antigo | Rejeita o pacote cifrado |
 | Rádio com CryKey recebendo texto em claro | Recebe normalmente |
-| Frase vazia | Chave padrão comum a todos: HOP funciona entre todos e o texto vai **em claro** |
+| Frase vazia | Chave padrão comum a todos: o HOP funciona entre todos (`Scramb` mostra `NO KEY`) e o texto vai **em claro** |
 
 ---
 
@@ -1331,7 +1334,8 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 - A ordem é escolhida para ficar longe de um scrambler fixo: cada valor sai uma vez a cada 4 s, e a portadora seguinte fica a pelo menos 386 Hz da anterior (257 Hz dois slots depois), exceto na troca de bloco, que cai num resync silenciado. Um rádio com scrambler fixo, em qualquer valor, passa a pegar em geral só trechos curtos e soltos de fala, em vez dos longos trechos quase claros de antes.
 - Aos **8 s** de TX e depois a cada **16 s** (24 s, 40 s…), um novo burst ressincroniza os receptores. O microfone fica mudo cerca de 0,3 s em cada um, com o LED vermelho apagado, e o receptor fica em silêncio nesse instante (em vez de tocar o tom de dados).
 - No RX, um leve "tique" a cada 0,5 s é normal (o áudio é silenciado ±8 ms em cada troca).
-- O receptor tolera desvanecimentos: a sessão só termina 2 s após o último sinal. Quando o câmbio acaba de fato, com `STE` ON nos dois rádios, ela termina em 0,5 s, e uma resposta sem scrambler é ouvida em claro.
+- O receptor tolera desvanecimentos: a sessão só termina 2 s após o último sinal. Quando o câmbio acaba de fato, com `STE` ON nos dois rádios, ela termina em 0,5 s, e uma resposta sem scrambler é ouvida em claro. Com `STE` OFF em um deles, a sessão dura os 2 s, e uma resposta sem scrambler nesse tempo sai embaralhada.
+- **Com Dual ou Full Watch**, depois de receber um burst o rádio fica no canal HOP até a sessão terminar, e só então volta a escutar os outros canais. Assim ele entende a voz que só abre o squelch depois dos bursts e a que volta depois de sumir por menos de 2 s. Se o sinal for fraco demais para abrir o squelch, a espera acaba 2 s depois do último burst recebido.
 - **Sincronismo na tela**: o ícone de onda dupla fica **invertido** enquanto a sessão HOP está ativa naquele VFO. No RX isso significa que o burst foi recebido e conferido; no TX, que foi enviado. Com o ícone normal num câmbio HOP, o receptor não sincronizou: confira os requisitos abaixo e espere o próximo resync (até 16 s).
 - Em câmbios longos, a partir do primeiro resync (8 s) o receptor mede a diferença de relógio para o transmissor e passa a acompanhá-la entre os resyncs.
 - Num canal HOP o receptor não entra em economia de bateria (BatSav), para não perder o burst.
@@ -1351,6 +1355,8 @@ O HOP troca a portadora de inversão a cada **500 ms**, numa sequência derivada
 - **Com um único bit errado nos dados**: o burst é corrigido e aproveitado. Já a sincronização, que vem antes dos dados, tem de chegar sem nenhum erro: senão o burst se perde.
 
 Com **CryKey diferente**, o burst chega e é recusado: o câmbio fica **mudo** (muito raramente, embaralhado).
+
+**Sem CryKey**, o HOP usa uma chave padrão, que é pública: qualquer KLEANFW sem CryKey entende a voz. O menu avisa: `Scramb` mostra `NO KEY` abaixo de `HOP`.
 
 **Outros detalhes:**
 
@@ -1592,6 +1598,7 @@ Configure em **Radio → RxMode** (ou com a ação **RX MODE**):
 | **FULL RX RESPOND** | Escuta A, B, PriCh1 (C) e PriCh2 (D); responde no que recebeu |
 | **MAIN TX FULL RX** | Escuta A, B, C e D; transmite no principal |
 
+- Num câmbio em HOP, o rádio fica no canal até a sessão terminar, mesmo que o sinal suma por um instante (seção 12.3).
 - No Full Watch, **F+2** percorre A → B → C → D (entradas inválidas ou repetidas são puladas). Depois de uma escolha manual, o alvo exibido vira o alvo do PTT.
 - Em C/D, **UP/DOWN** e a digitação do número de memória mudam o canal em uso na RAM. A/B e os valores de `PriCh1` e `PriCh2` ficam preservados. Ao desligar o rádio, C/D voltam aos canais configurados.
 - **F+3** num canal C/D alterna o modo VFO/MR desse canal prioritário sem mexer no A/B.
@@ -2060,7 +2067,7 @@ A memória Flash do rádio suporta um número limitado de apagamentos por setor.
 | Áudio picota e o LED verde apaga num sinal forte de repetidora | `STE` ON detectando em falso o fim de transmissão | Use `STE` OFF nesse canal (e `RP STE` para a cauda da repetidora) |
 | Tons/offset sumiram ao digitar uma frequência | Frequência digitada entra em simplex limpo | Configure tons e offset depois de digitar, ou use F+1 a partir de um canal |
 | HOP sai embaralhado | Receptor perdeu o burst (entrou no meio do câmbio), ou entrou no canal HOP durante um câmbio com MsgRx OFF ou VOX ON gravados (o rádio só os ajusta quando o RX acaba) | Confira os requisitos da seção 12.3 e espere o próximo resync (até 16 s) |
-| HOP sai mudo (ou embaralhado) o câmbio todo | CryKey diferente, sinal fraco (os dois bursts do início chegaram com erros), firmware de versão anterior em um dos rádios (outra sequência de HOP), ou canal do receptor fora de HOP (Scramb ≠ HOP ou ScraEn OFF) com MsgRx ON: o burst é tratado como mensagem e o áudio costuma ficar mudo até o sinal acabar (com CTCSS/DCS no receptor pode sair embaralhado) | Use a mesma CryKey, a mesma versão do firmware e Scramb = HOP no canal de RX |
+| HOP sai mudo (ou embaralhado) o câmbio todo | CryKey diferente, sinal fraco (os dois bursts do início chegaram com erros), firmware de versão anterior em um dos rádios (outra sequência de HOP), ou canal do receptor fora de HOP (Scramb ≠ HOP) com MsgRx ON: o burst é tratado como mensagem e o áudio costuma ficar mudo até o sinal acabar (com CTCSS/DCS no receptor pode sair embaralhado) | Use a mesma CryKey, a mesma versão do firmware e Scramb = HOP no canal de RX |
 | Início da fala cortado no HOP | Mic mudo durante os dois bursts do início | Só fale quando o LED vermelho acender, cerca de 0,8 s após o PTT |
 | F+0 não abre nada (com `Beep` ON, dá bipe duplo) | Faltam `FMVFO.app` / `FMMemory.app` | Instale os dois |
 | F+4 / F+\* não abrem nada (com `Beep` ON, dão bipe duplo) | Falta `Search.app` | Instale-o |

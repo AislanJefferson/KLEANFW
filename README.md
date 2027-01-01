@@ -183,8 +183,8 @@ until it is back. A soft tick every half second on receive is normal.
 
 With a CryKey set, message **text** is encrypted. Callsigns, message IDs,
 receipts, PING/PONG and battery voltage still go out in clear, and there is no
-message authentication. An empty CryKey means plain-text messages and a common
-default HOP sequence.
+message authentication. Without a CryKey the messages go out in plain text, and any
+KLEANFW without a CryKey understands your HOP: **Scramb** then shows `NO KEY`.
 
 > [!WARNING]
 > HOP is spectrum inversion with a changing carrier, not encryption, and the

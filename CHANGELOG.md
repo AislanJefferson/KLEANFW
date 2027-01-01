@@ -5,8 +5,9 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 ## Unreleased
 
-On a channel with **Scramb**, the scrambler now covers the voice for the whole over,
-and a HOP over no longer goes silent when the radio that listens is busy.
+On a channel with **Scramb**, the scrambler now covers the voice for the whole over.
+A HOP over no longer goes silent when the radio that listens is busy, nor garbled when
+a weak signal fades with Dual or Full Watch on.
 
 ### Fixed
 
@@ -19,6 +20,21 @@ and a HOP over no longer goes silent when the radio that listens is busy.
 - **HOP over that went silent**: when the radio that listens was busy just as a burst
   ended, for example saving the second of two settings changed during the over, it could
   stay silent for up to 16 s. It was rare. Only the radio that listens needs this version.
+- **HOP with Dual or Full Watch**: the radio could go back to its other channels in the
+  middle of a HOP over, and the rest was garbled for up to 16 s. This happened when the
+  signal faded for more than 1 s with **RxMode** on `MAIN TX DUAL RX` or
+  `MAIN TX FULL RX`, the one of a first install. It also happened in any Dual or Full
+  Watch mode when a weak signal only opened the squelch after the start of the over. The
+  radio now stays on the HOP channel until 2 s pass without a signal. In those two
+  modes, with **STE** OFF on either radio, it goes back to its other channels 2 s after
+  a HOP over, instead of 1 s. An answer sent without the scrambler in that time sounds
+  garbled, as it already did in the other modes. Only the radio that listens needs this
+  version.
+
+### Changed
+
+- **HOP without a CryKey**: **Scramb** now shows `NO KEY` under `HOP`, because any KLEANFW
+  without a CryKey understands that voice.
 
 ## KLEANFW 0.5.3 — 2026-12-31
 
