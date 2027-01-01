@@ -7,7 +7,7 @@ first. The GOGUFW history (upstream, by Gogu-Qs) is kept unchanged below them.
 
 On a channel with **Scramb**, the scrambler now covers the voice for the whole over.
 A HOP over no longer goes silent when the radio that listens is busy, nor garbled when
-a weak signal fades with Dual or Full Watch on.
+the signal fades for less than 2 s with Dual or Full Watch on.
 
 ### Fixed
 
@@ -24,12 +24,14 @@ a weak signal fades with Dual or Full Watch on.
   middle of a HOP over, and the rest was garbled for up to 16 s. This happened when the
   signal faded for more than 1 s with **RxMode** on `MAIN TX DUAL RX` or
   `MAIN TX FULL RX`, the one of a first install. It also happened in any Dual or Full
-  Watch mode when a weak signal only opened the squelch after the start of the over. The
-  radio now stays on the HOP channel until 2 s pass without a signal. In those two
-  modes, with **STE** OFF on either radio, it goes back to its other channels 2 s after
-  a HOP over, instead of 1 s. An answer sent without the scrambler in that time sounds
-  garbled, as it already did in the other modes. Only the radio that listens needs this
-  version.
+  Watch mode when a weak signal only opened the squelch after the start of the over. Once
+  it has received a burst, the radio now stays on the HOP channel until 2 s pass without
+  a signal. Only the radio that listens needs this version.
+- **The cost of that fix**, in `MAIN TX DUAL RX` and `MAIN TX FULL RX`, when the radio does
+  not receive the end of a HOP over (**STE** OFF on either radio, or a signal that fades
+  before it): it goes back to its other channels after 2 s instead of 1 s, and an answer
+  without the scrambler that starts in that time sounds garbled to its end, as it
+  already did in the other modes.
 
 ### Changed
 
