@@ -925,10 +925,9 @@ void UART_HandleCommand(uint32_t Port)
         /* UV Studio "Firmware Slots" command family. These operations touch
          * external flash only; the mb_flash layer supplies all bounds, CRC and
          * power-loss checks. */
-        case 0x0720: // slot info
+        case 0x0720: // slot info: a read, it opens no session and cuts no transmission
         {
             if (pUART_Command->Header.Size < 1u) break;
-            gSerialConfigCountDown_500ms = 12;
             const uint8_t slot = pUART_Command->Data[0];
             mb_slot_header_t hdr;
             memset(&hdr, 0, sizeof(hdr));
