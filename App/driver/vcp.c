@@ -12,11 +12,14 @@
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
  *
+ * Modified by AislanJefferson for KLEANFW, 2026 (see git history).
  */
 
 #include "driver/vcp.h"
 #include "usb_config.h"
 #include "py32f071_ll_bus.h"
+#include "py32f071_ll_gpio.h"
+#include "driver/system.h"
 
 #ifdef ENABLE_FEAT_F4HWN_K5VIEWER
 #include "driver/keyboard.h"
@@ -29,6 +32,20 @@ void VCP_Init()
 {
     LL_APB1_GRP2_EnableClock(LL_APB1_GRP2_PERIPH_SYSCFG);
     LL_IOP_GRP1_EnableClock(LL_IOP_GRP1_PERIPH_GPIOA); // PA12:11
+
+    /* Leave the bus before enumerating. The bootloader can hand over with its own
+     * USB device still attached: a computer that sees no disconnect keeps that
+     * device and never asks for this one, so UV Studio and CHIRP do not find the
+     * radio until it is switched off and on. Reset the peripheral, which forgets
+     * its address, and hold D+ (PA12) low against its pull-up: the computer sees
+     * the cable pulled, and then plugged in again. */
+    LL_APB1_GRP1_ForceReset(LL_APB1_GRP1_PERIPH_USBD);
+    LL_GPIO_ResetOutputPin(GPIOA, LL_GPIO_PIN_12);
+    LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_12, LL_GPIO_MODE_OUTPUT);
+    SYSTEM_DelayMs(50);
+    LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_12, LL_GPIO_MODE_ANALOG);   // as after a reset
+    LL_APB1_GRP1_ReleaseReset(LL_APB1_GRP1_PERIPH_USBD);
+
     LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_USBD);
 
     cdc_acm_rx_buf_t rx_buf = {
