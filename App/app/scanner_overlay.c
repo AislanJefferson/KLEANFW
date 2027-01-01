@@ -49,8 +49,8 @@ bool SCANNER_OverlaySave(uint32_t frequency, uint16_t tone, uint8_t toneType,
         type = CODE_TYPE_CONTINUOUS_TONE;
     } else if (toneType == 2u) {
         type = CODE_TYPE_DIGITAL;
-        for (uint8_t i = 0; i < ARRAY_SIZE(DCS_Options); i++)
-            if (DCS_Options[i] == tone) { code = i; break; }
+        for (uint8_t i = 0; i < DCS_OPTION_COUNT; i++)
+            if (DCS_GetOption(i) == tone) { code = i; break; }
     } else return false;
     if (code == 0xFFu) return false;
 

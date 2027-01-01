@@ -138,10 +138,10 @@ of the radio. Names and signals are examples.</sub>
 > [!NOTE]
 > The first boot copies the firmware to the multiboot backup slot and shows
 > `Init Main`: **do not switch the radio off** until it finishes. A version
-> change also unlocks the keypad, turns display inversion off and turns
-> `SetRxG` back ON. Coming from KLEANFW, your other settings stay. Coming from
-> the original or another firmware, the side keys, light, beep and display start
-> with [KLEANFW's own values](MANUAL.md#23-primeiro-boot-após-instalar-ou-atualizar),
+> change also unlocks the keypad and turns display inversion off. Coming from
+> KLEANFW, your other settings stay. Coming from the original or another
+> firmware, the side keys, light, beep and display start with
+> [KLEANFW's own values](MANUAL.md#23-primeiro-boot-após-instalar-ou-atualizar),
 > and `TXLock` is turned off on every channel: turn it on again where you only
 > want to receive. Channels and calibration stay.
 

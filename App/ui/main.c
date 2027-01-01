@@ -1481,7 +1481,7 @@ static void UI_PrintScanRangeCss(char *String, uint8_t LabelX, uint8_t ValueX, u
     if (ctcss)
         sprintf(String, "%u.%uHz", CTCSS_Options[gScanRangeCssCode] / 10, CTCSS_Options[gScanRangeCssCode] % 10);
     else
-        sprintf(String, "D%03o%c", DCS_Options[gScanRangeCssCode], gScanRangeCssType == CODE_TYPE_REVERSE_DIGITAL ? 'I' : 'N');
+        sprintf(String, "D%03o%c", DCS_GetOption(gScanRangeCssCode), gScanRangeCssType == CODE_TYPE_REVERSE_DIGITAL ? 'I' : 'N');
 
     UI_PrintStringSmallNormal(String, ValueX, 0, Line);
 }
@@ -2246,7 +2246,7 @@ void UI_DisplayMain(void)
 
             case 2:
             case 3:
-            sprintf(String, code_type == 2 ? "%03oN" : "%03oI", DCS_Options[pConfig->Code]);
+            sprintf(String, code_type == 2 ? "%03oN" : "%03oI", DCS_GetOption(pConfig->Code));
             break;
 
             default:

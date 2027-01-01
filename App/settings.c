@@ -205,11 +205,13 @@ static void SETTINGS_ApplyVersionChanges(uint8_t config[16])
             PY25Q16_WriteBuffer(0x00A0B9, dBmCorrTable, erased ? sizeof(corr) : 2, false);
     }
 
-    /* 0x00A0C0 was unused in the Fusion build. Preserve the previous
-     * receive behaviour on upgrade by enabling the new BK4829 AF
-     * noise gate once; subsequent saves keep the user's SetRxG value. */
-    uint8_t rxg = 1u;
-    PY25Q16_WriteBuffer(0x00A0C0, &rxg, 1u, false);
+    /* 0x00A0C0 was unused before GOGUFW 3.6.0 and F4HWN 7, and may hold
+     * anything: start with the BK4829 AF noise gate ON. Every KLEANFW has
+     * SetRxG there, so an upgrade keeps the user's value. */
+    if (firstInstall) {
+        const uint8_t rxg = 1u;
+        PY25Q16_WriteBuffer(0x00A0C0, &rxg, 1u, false);
+    }
 
     // The stamp goes last: if the power fails before it, the next boot does
     // all of this again.

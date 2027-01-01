@@ -10,6 +10,11 @@ A HOP over no longer goes silent when the radio that listens is busy, nor garble
 the signal fades for less than 2 s with Dual or Full Watch on. An answer without the
 scrambler after a HOP over is now heard with **STE** OFF too.
 
+An upgrade no longer turns **SetRxG** back ON, and a program on the cable no longer gets
+in the way of PTT. Most of what is not about the scrambler comes from F4HWN 8.0.0.
+**Install the Beacon and KISS TNC apps again**: UV Studio only offers the first one,
+because the version number of KISS TNC did not change.
+
 ### Fixed
 
 - **Scrambler**: on a channel with **Scramb**, fixed or HOP, every over began with a
@@ -42,11 +47,29 @@ scrambler after a HOP over is now heard with **STE** OFF too.
   - A rare case is worse with **STE** OFF on the radio that listens, and is now as with
     **STE** ON: if it mistakes a sound for that tone and the signal then fades for 0.5
     to 2 s, the voice is garbled until the next burst, up to 16 s later.
+- **SetRxG after an upgrade**: each new version turned it back ON. It now stays as you
+  left it. It still starts ON when you come from the original or another firmware.
+- **PTT in ONEPUSH with a program connected**: with **SetPTT** on ONEPUSH, CHIRP or UV
+  Studio made the radio press its own PTT about 25 times a second. It did not transmit,
+  but it erased the number being typed, and the first press of PTT after the program was
+  done could be ignored.
+- **Transmission cut by UV Studio**: when UV Studio read the list of firmware slots, a
+  transmission in progress ended, with any **SetPTT**. It now goes on.
+- **KISS TNC**: the test packet (key 2) cut a longer callsign to 6 characters, which made
+  it someone else's, and let a `/` through. It now only carries a callsign of 1 to 6
+  letters and digits, and `NOCALL` in any other case.
+- **Commands over the cable**: a write command that arrived incomplete could put old
+  bytes in the channels or settings. It is now ignored. CHIRP, UV Studio and
+  `install_app.py` work as before.
 
 ### Changed
 
 - **HOP without a CryKey**: **Scramb** now shows `NO KEY` under `HOP`, because any KLEANFW
   without a CryKey understands that voice.
+- **Light with the cable**: connecting CHIRP or UV Studio no longer turns the light of the
+  screen off. **BLTime** goes on counting from the last key.
+- **Beacon 1.6+klean**: with CALL or CALL MOE chosen and no callsign in the radio, the
+  screen now asks for it with `Set CllSgn`, instead of showing `FOX CALL`.
 
 ## KLEANFW 0.5.3 — 2026-12-31
 
